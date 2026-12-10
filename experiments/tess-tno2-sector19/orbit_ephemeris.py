@@ -16,7 +16,7 @@ from orbit_fit import (
 )
 
 
-def dense_from_state(state, jd_values, margin_days=2.0):
+def dense_from_state(state, jd_values, margin_days=2.0, planetary=False):
     reference_jd = float(state["jd"])
     # Observation times are reception times; emission is earlier by up to about
     # half a day at the distances of interest.  The margin covers that offset.
@@ -26,6 +26,8 @@ def dense_from_state(state, jd_values, margin_days=2.0):
         np.array(state["v_au_day"], dtype=float),
         float(np.min(offsets) - margin_days),
         float(np.max(offsets) + margin_days),
+        planetary=planetary,
+        reference_jd=reference_jd,
     ), reference_jd
 
 
@@ -39,8 +41,8 @@ def direction_from_dense(dense, reference_jd, jd, light_time=True):
     return geocentric / np.linalg.norm(geocentric), float(np.linalg.norm(geocentric))
 
 
-def ephemeris_from_state(state, jd_values, light_time=True):
-    dense, reference_jd = dense_from_state(state, jd_values)
+def ephemeris_from_state(state, jd_values, light_time=True, planetary=False):
+    dense, reference_jd = dense_from_state(state, jd_values, planetary=planetary)
     rows = []
     for jd in jd_values:
         direction, distance = direction_from_dense(dense, reference_jd, float(jd), light_time=light_time)

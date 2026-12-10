@@ -1,0 +1,79 @@
+{
+  "mode": "leave-one-ground-night-out planetary Cartesian orbit validation",
+  "ground_night_count": 3,
+  "omitted_night_results": [
+    {
+      "label": "ps1-anchor-2010-11-17",
+      "position_residual_arcsec": [
+        -8.74645063847854,
+        8.934261899716489
+      ],
+      "position_separation_arcsec": 12.502857052052837,
+      "rate_residual_deg_day": [
+        -0.0007646596317028714,
+        0.00025168379740476347
+      ],
+      "elements": {
+        "semimajor_axis_au": 66.42185738845377,
+        "eccentricity": 0.46192917208951667,
+        "inclination_deg": 16.38768804667528,
+        "perihelion_au": 35.73966379635738,
+        "heliocentric_distance_au": 61.938532008011215,
+        "speed_au_day": 0.0022583147441473553,
+        "angular_momentum_z": 0.11929110611950255
+      },
+      "chi2": 9.671444893064168
+    },
+    {
+      "label": "ps1-2013-11-28",
+      "position_residual_arcsec": [
+        1.886663179251063,
+        -2.3785842173197125
+      ],
+      "position_separation_arcsec": 3.035977738855171,
+      "rate_residual_deg_day": [
+        0.0010492428605266505,
+        -9.550982122297105e-05
+      ],
+      "elements": {
+        "semimajor_axis_au": 66.76496367438145,
+        "eccentricity": 0.45928930832248926,
+        "inclination_deg": 16.400990937624204,
+        "perihelion_au": 36.10052968819867,
+        "heliocentric_distance_au": 62.03921216530196,
+        "speed_au_day": 0.002259949927275843,
+        "angular_momentum_z": 0.11977536117216639
+      },
+      "chi2": 4.4326842143961995
+    },
+    {
+      "label": "ps1-2014-12-03",
+      "position_residual_arcsec": [
+        -2.3485941951444693,
+        3.184990898321871
+      ],
+      "position_separation_arcsec": 3.9572795852529117,
+      "rate_residual_deg_day": [
+        -0.0013032302651628577,
+        -2.465263669327363e-05
+      ],
+      "elements": {
+        "semimajor_axis_au": 66.90036093835376,
+        "eccentricity": 0.4582489365659245,
+        "inclination_deg": 16.40467789875673,
+        "perihelion_au": 36.243341682476625,
+        "heliocentric_distance_au": 62.081649652806576,
+        "speed_au_day": 0.0022604917072743596,
+        "angular_momentum_z": 0.11996697992183182
+      },
+      "chi2": 9.78194000770575
+    }
+  ],
+  "median_position_separation_arcsec": 3.9572795852529117,
+  "max_position_separation_arcsec": 12.502857052052837,
+  "limitations": [
+    "Only three compressed ground-night observations are available, so omitting one leaves little ground-arc leverage.",
+    "The force model includes major planets but uses heliocentric Earth rather than spacecraft/topocentric observer states.",
+    "The local least-squares refit is a validation diagnostic, not a posterior sample or calibrated covariance."
+  ]
+}

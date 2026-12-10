@@ -16,6 +16,8 @@ try:
         dense_two_body_span,
         predict_observation,
         propagate_two_body,
+        planetary_acceleration,
+        planetary_ephemeris,
     )
 except ImportError as exc:
     np = None
@@ -123,6 +125,34 @@ class OrbitFit(unittest.TestCase):
             direction_offsets=[5.0, 0.0, 0.0, 0.0],
         )
         self.assertGreater(abs(result["epochs"][0]["position_residual_arcsec"][0]), 1.0)
+
+
+    def test_planetary_perturbation_is_finite_and_cancels_at_sun(self):
+        jd = 2455500.0
+        ephemeris = planetary_ephemeris(jd - 1.0, jd + 1.0)
+        np.testing.assert_allclose(planetary_acceleration(np.zeros(3), jd, ephemeris), np.zeros(3), atol=1e-14)
+        r1 = np.array([50.0, 0.0, 0.0])
+        v1 = np.array([0.0, np.sqrt(0.0002959122082855911 / 50.0), 0.0])
+        two_body, _ = propagate_two_body(r1, v1, 365.0)
+        perturbed, _ = propagate_two_body(r1, v1, 365.0, planetary=True, reference_jd=jd)
+        self.assertTrue(np.all(np.isfinite(perturbed)))
+        self.assertGreater(np.linalg.norm(perturbed - two_body), 1e-5)
+
+
+    def test_planetary_dense_span_includes_reference_when_offsets_are_positive(self):
+        jd = 2455500.0
+        r1 = np.array([50.0, 0.0, 0.0])
+        v1 = np.array([0.0, np.sqrt(0.0002959122082855911 / 50.0), 0.0])
+        dense = dense_two_body_span(
+            r1,
+            v1,
+            10.0,
+            20.0,
+            planetary=True,
+            reference_jd=jd,
+        )
+        self.assertTrue(np.all(np.isfinite(dense(10.0))))
+        self.assertTrue(np.all(np.isfinite(dense(20.0))))
 
     def test_dense_two_body_span_interpolates_backward_and_forward(self):
         r1 = np.array([8.0, 43.0, 35.0])

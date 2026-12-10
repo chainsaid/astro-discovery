@@ -18,7 +18,7 @@ from fit_refined_orbit import load_refined_observations
 from orbit_fit import evaluate_chain, json_ready
 
 
-def evaluate_parameters(observations, parameters, position_sigma_arcsec, rate_sigma_deg_day, light_time=True):
+def evaluate_parameters(observations, parameters, position_sigma_arcsec, rate_sigma_deg_day, light_time=True, planetary=False):
     rho1, rho2, east1, north1, east2, north2 = parameters
     return evaluate_chain(
         observations,
@@ -28,6 +28,7 @@ def evaluate_parameters(observations, parameters, position_sigma_arcsec, rate_si
         rate_sigma_deg_day=rate_sigma_deg_day,
         light_time=light_time,
         direction_offsets=[east1, north1, east2, north2],
+        planetary=planetary,
     )
 
 
@@ -50,6 +51,7 @@ def fit_orbit_parameters(
     light_time=True,
     rho_bounds=(20.0, 120.0),
     offset_bound_arcsec=30.0,
+    planetary=False,
 ):
     lower = [rho_bounds[0], rho_bounds[0], -offset_bound_arcsec, -offset_bound_arcsec, -offset_bound_arcsec, -offset_bound_arcsec]
     upper = [rho_bounds[1], rho_bounds[1], offset_bound_arcsec, offset_bound_arcsec, offset_bound_arcsec, offset_bound_arcsec]
@@ -57,7 +59,7 @@ def fit_orbit_parameters(
     def residuals(parameters):
         try:
             result = evaluate_parameters(
-                observations, parameters, position_sigma_arcsec, rate_sigma_deg_day, light_time=light_time
+                observations, parameters, position_sigma_arcsec, rate_sigma_deg_day, light_time=light_time, planetary=planetary
             )
         except (ValueError, FloatingPointError):
             return np.full(len(observations) * 4 + 2, 100.0)
@@ -77,7 +79,7 @@ def fit_orbit_parameters(
         max_nfev=300,
     )
     result = evaluate_parameters(
-        observations, optimum.x, position_sigma_arcsec, rate_sigma_deg_day, light_time=light_time
+        observations, optimum.x, position_sigma_arcsec, rate_sigma_deg_day, light_time=light_time, planetary=planetary
     )
     result["parameter_values"] = dict(zip(parameter_names(), [float(x) for x in optimum.x]))
     result["astrometric_parameter_dof"] = int(len(result["normalized_residuals"]) - len(optimum.x))
@@ -109,6 +111,7 @@ def posterior_sampler(
     steps=400,
     burn=150,
     seed=12,
+    planetary=False,
 ):
     lower = np.array([rho_bounds[0], rho_bounds[0], -offset_bound_arcsec, -offset_bound_arcsec, -offset_bound_arcsec, -offset_bound_arcsec])
     upper = np.array([rho_bounds[1], rho_bounds[1], offset_bound_arcsec, offset_bound_arcsec, offset_bound_arcsec, offset_bound_arcsec])
@@ -120,7 +123,7 @@ def posterior_sampler(
             return -np.inf
         try:
             result = evaluate_parameters(
-                observations, parameters, position_sigma_arcsec, rate_sigma_deg_day, light_time=light_time
+                observations, parameters, position_sigma_arcsec, rate_sigma_deg_day, light_time=light_time, planetary=planetary
             )
         except (ValueError, FloatingPointError):
             return -np.inf
@@ -142,7 +145,7 @@ def posterior_sampler(
     elements = {key: [] for key in ["semimajor_axis_au", "eccentricity", "inclination_deg", "perihelion_au", "heliocentric_distance_au"]}
     for parameters in chain[thinned_flat_indices(len(chain), seed=seed)]:
         result = evaluate_parameters(
-            observations, parameters, position_sigma_arcsec, rate_sigma_deg_day, light_time=light_time
+            observations, parameters, position_sigma_arcsec, rate_sigma_deg_day, light_time=light_time, planetary=planetary
         )
         rows.append(result)
         thinned_parameters.append([float(x) for x in parameters])
@@ -166,10 +169,10 @@ def posterior_sampler(
         }
     best_index = int(np.argmax(log_prob))
     best_result = evaluate_parameters(
-        observations, chain[best_index], position_sigma_arcsec, rate_sigma_deg_day, light_time=light_time
+        observations, chain[best_index], position_sigma_arcsec, rate_sigma_deg_day, light_time=light_time, planetary=planetary
     )
     return {
-        "model": "astrometric two-body posterior over two epochs' sky positions and distances; retarded light time; heliocentric Earth observer approximation",
+        "model": ("astrometric planetary-perturbed posterior" if planetary else "astrometric two-body posterior") + " over two epochs' sky positions and distances; retarded light time; heliocentric Earth observer approximation",
         "walkers": int(walkers),
         "steps": int(steps),
         "burn": int(burn),

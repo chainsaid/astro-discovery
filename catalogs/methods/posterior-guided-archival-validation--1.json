@@ -14,7 +14,7 @@
   "entrypoint": "experiments/tess-tno2-sector19/ps1_validate.py",
   "id": "posterior-guided-archival-validation",
   "kind": "methods",
-  "limitations": "Validation is posterior-guided rather than an independent all-sky archival survey. ZTF scanning currently uses integer-pixel shifts and remains subtraction-artifact limited; PS1 astrometry is compressed to one linear moving track per night and the orbit model remains two-body plus light-time.",
+  "limitations": "Validation is posterior-guided rather than an independent all-sky archival survey. ZTF scanning currently uses integer-pixel shifts and remains subtraction-artifact limited; PS1 astrometry is compressed to one linear moving track per night; the orbit chain is initialized with two-body Lambert arcs and refined in Cartesian state space with major-planet perturbations, but not yet sampled as a perturbed posterior.",
   "sources": [
     "https://arxiv.org/abs/2611.18452v1",
     "https://catalogs.mast.stsci.edu/panstarrs/",

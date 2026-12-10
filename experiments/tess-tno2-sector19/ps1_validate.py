@@ -30,6 +30,7 @@ from orbit_fit import (
     ra_dec,
 )
 from orbit_posterior import fit_orbit_parameters
+from orbit_state_fit import fit_state_orbit
 
 PS1_DETECTION_API = "https://catalogs.mast.stsci.edu/api/v0.1/panstarrs/dr2/detection.csv"
 PS1_COLUMNS = "[objID,detectID,filterID,obsTime,ra,dec,raErr,decErr,zp,psfFlux,psfFluxErr,psfQfPerfect,psfChiSq,infoFlag2]"
@@ -117,8 +118,8 @@ def unique_rows(rows):
 
 
 class OrbitPredictor:
-    def __init__(self, state, jd_values, margin_days=2.0):
-        self.dense, self.reference_jd = dense_from_state(state, jd_values, margin_days=margin_days)
+    def __init__(self, state, jd_values, margin_days=2.0, planetary=False):
+        self.dense, self.reference_jd = dense_from_state(state, jd_values, margin_days=margin_days, planetary=planetary)
         self.cache = {}
 
     def position(self, jd):
@@ -159,7 +160,7 @@ def find_opposition_jd(state, start_jd, end_jd, step_days=1.0):
     return best_jd, best_dot
 
 
-def filtered_rows(rows, mag_min=20.2, mag_max=22.8, qf_min=0.8):
+def filtered_rows(rows, mag_min=20.2, mag_max=22.8, qf_min=0.5):
     return [
         row for row in rows
         if mag_min < row["mag"] < mag_max and row["qf"] >= qf_min
@@ -215,9 +216,9 @@ def scan_moving_pairs(rows, predictor, max_dt_days=0.08, reference_rows=None):
     nights = object_nights(filtered_rows(reference_rows) if reference_rows is not None else rows)
     grouped = defaultdict(list)
     for row in rows:
-        grouped[(row["night"], row["filter"])].append(row)
+        grouped[row["night"]].append(row)
     candidates = []
-    for (night, filter_id), group in grouped.items():
+    for night, group in grouped.items():
         group = sorted(group, key=lambda row: row["mjd"])
         for index, a in enumerate(group):
             for b in group[index + 1:]:
@@ -227,15 +228,17 @@ def scan_moving_pairs(rows, predictor, max_dt_days=0.08, reference_rows=None):
                 if not 0.1 < metrics["separation_arcsec"] < 2.2:
                     continue
                 static = len(nights[a["objID"]]) > 1 or len(nights[b["objID"]]) > 1
+                min_qf = min(a["qf"], b["qf"])
                 penalty = (
                     (1.0 - metrics["direction_dot"]) * 20.0
                     + abs(np.log(max(metrics["rate_ratio"], 1e-12))) * 10.0
                     + metrics["residual_arcsec"] / 100.0
+                    + max(0.0, 0.8 - min_qf) * 5.0
                     + (20.0 if static else 0.0)
                 )
                 candidates.append({
                     "night": int(night),
-                    "filter": int(filter_id),
+                    "filter": int(a["filter"]),
                     "detections": [a, b],
                     "static": bool(static),
                     "score": float(penalty),
@@ -273,16 +276,15 @@ def fit_linear_track(points):
         "rms_arcsec": float(np.sqrt(np.mean(np.array(residuals) ** 2))),
         "max_residual_arcsec": float(np.max(residuals)),
         "mean_mag": float(np.mean([row["mag"] for row in points])),
-        "position_sigma_arcsec": float(max(0.15, np.mean([max(row["ra_err"], row["dec_err"]) for row in points]))),
+        "position_sigma_arcsec": float(max(0.08, np.mean([max(row["ra_err"], row["dec_err"]) for row in points]))),
     }
 
 
 def grow_track(seed, rows, match_radius_arcsec=0.4):
     night = seed["night"]
-    filter_id = seed["filter"]
     candidates = [
         row for row in filtered_rows(rows)
-        if row["night"] == night and row["filter"] == filter_id
+        if row["night"] == night
     ]
     points = list(seed["detections"])
     for _ in range(4):
@@ -302,6 +304,15 @@ def grow_track(seed, rows, match_radius_arcsec=0.4):
             break
         points = matched
     return fit_linear_track(points)
+
+
+def track_rate_noise_sigma(track):
+    points = track.get("detections", track.get("points", []))
+    times = [row["mjd"] for row in points]
+    baseline = max(times) - min(times) if len(times) >= 2 else 0.01
+    return (
+        np.sqrt(2.0) * float(track["position_sigma_arcsec"]) / 3600.0 / max(baseline, 1e-6)
+    )
 
 
 def track_direction_metrics(track, predictor):
@@ -326,19 +337,26 @@ def track_direction_metrics(track, predictor):
         ((track["ra"] - pred_ra + 180.0) % 360.0 - 180.0) * pred_cos * 3600.0,
         (track["dec"] - pred_dec) * 3600.0,
     ))
+    observed_east_rate = track["dra_deg_day"] * cos_dec
+    observed_north_rate = track["ddec_deg_day"]
+    predicted_east_rate = pred_east / 3600.0 / dt
+    predicted_north_rate = pred_north / 3600.0 / dt
+    noise_sigma = float(track_rate_noise_sigma(track))
+    east_sigma = float((observed_east_rate - predicted_east_rate) / max(noise_sigma, 1e-12))
+    north_sigma = float((observed_north_rate - predicted_north_rate) / max(noise_sigma, 1e-12))
     return {
         "direction_dot": dot,
         "rate_ratio": ratio,
         "residual_arcsec": residual,
+        "rate_noise_sigma_deg_day": noise_sigma,
+        "east_rate_residual_sigma": east_sigma,
+        "north_rate_residual_sigma": north_sigma,
+        "rate_chi2": float(east_sigma**2 + north_sigma**2),
     }
 
 
 def track_observation(track, rate_sigma):
-    times = [row["mjd"] for row in track.get("detections", [])]
-    baseline = max(times) - min(times) if len(times) >= 2 else 0.01
-    noise_sigma = (
-        np.sqrt(2.0) * float(track["position_sigma_arcsec"]) / 3600.0 / max(baseline, 1e-6)
-    )
+    noise_sigma = track_rate_noise_sigma(track)
     return SkyObservation(
         f"ps1-{Time(track['center_mjd'], format='mjd').iso[:10]}",
         float(track["center_jd"]),
@@ -361,25 +379,41 @@ def choose_anchor(candidates):
     return None
 
 
+def choose_followup_seed(candidates):
+    for row in candidates:
+        if row["static"]:
+            continue
+        if row["direction_dot"] < 0.7 or not 0.4 < row["rate_ratio"] < 2.5:
+            continue
+        return row
+    return None
+
+
 def validate_night(rows, predictor, residual_limit_arcsec=60.0, reference_rows=None, night=None):
     if night is not None:
         rows = [row for row in rows if row["night"] == int(night)]
     candidates = scan_moving_pairs(rows, predictor, reference_rows=reference_rows)
-    best = choose_anchor(candidates)
+    best = choose_followup_seed(candidates)
     if best is None:
         return {"accepted": False, "reason": "no non-recurring within-night moving pair consistent with the predicted direction and rate"}
     track = grow_track(best, rows)
     metrics = track_direction_metrics(track, predictor)
+    baseline = max(row["mjd"] for row in track["points"]) - min(row["mjd"] for row in track["points"])
+    mean_qf = float(np.mean([row["qf"] for row in track["points"]]))
+    well_sampled_track = len(track["points"]) >= 3 and baseline > 0.03 and track["rms_arcsec"] < 0.15
+    high_quality_pair = len(track["points"]) >= 2 and mean_qf >= 0.8 and track["rms_arcsec"] < 0.25
     accepted = (
-        len(track["points"]) >= 2
-        and track["rms_arcsec"] < 0.25
+        (well_sampled_track or high_quality_pair)
         and metrics["direction_dot"] > 0.7
-        and 0.8 < metrics["rate_ratio"] < 1.25
+        and 0.5 < metrics["rate_ratio"] < 2.0
+        and metrics["rate_chi2"] < 9.0
         and metrics["residual_arcsec"] < residual_limit_arcsec
     )
     return {
         "accepted": bool(accepted),
         "reason": "accepted" if accepted else "moving sequence failed orbit-position, direction, rate, or linearity cuts",
+        "well_sampled_track": bool(well_sampled_track),
+        "high_quality_pair": bool(high_quality_pair),
         "seed_score": best["score"],
         "track": {
             "center_mjd": track["center_mjd"],
@@ -391,6 +425,8 @@ def validate_night(rows, predictor, residual_limit_arcsec=60.0, reference_rows=N
             "rms_arcsec": track["rms_arcsec"],
             "mean_mag": track["mean_mag"],
             "position_sigma_arcsec": track["position_sigma_arcsec"],
+            "mean_qf": mean_qf,
+            "baseline_days": float(baseline),
             "detections": [
                 {
                     "detectID": row["detectID"],
@@ -524,17 +560,46 @@ def main():
         followup[str(night)] = validate_night(rows, predictor, residual_limit_arcsec=args.residual_limit_arcsec, reference_rows=rows, night=night)
 
     accepted_tracks = [row for row in followup.values() if row.get("accepted")]
-    accepted_observations = [
+    strong_tracks = [row for row in accepted_tracks if row.get("well_sampled_track")]
+    # Multi-point, hour-scale tracks are much harder to imitate in this crowded
+    # field than a single close pair.  When present, use only those tracks plus
+    # the anchor in the orbit fit, then score pair-only nights as held-out
+    # associations instead of letting them distort the orbit.
+    orbit_tracks = strong_tracks or accepted_tracks
+    orbit_track_observations = [
         track_observation(row["track"], rate_sigma=0.0015)
-        for row in accepted_tracks
+        for row in orbit_tracks
     ]
-    final_observations = sorted([anchor_observation, *accepted_observations, *tess_observations], key=lambda row: row.jd)
+    final_observations = sorted([anchor_observation, *orbit_track_observations, *tess_observations], key=lambda row: row.jd)
     final_fit, final_parameters = fit_orbit_parameters(
         final_observations,
         [55.0, 55.0, 0.0, 0.0, 0.0, 0.0],
         offset_bound_arcsec=30.0,
         position_sigma_arcsec=10.5,
     )
+    planetary_state_fit, planetary_state_vector = fit_state_orbit(
+        final_observations,
+        final_fit["initial_state_ecliptic"],
+        position_sigma_arcsec=10.5,
+        planetary=True,
+        max_nfev=150,
+    )
+
+    heldout_pair_assessments = {}
+    if strong_tracks:
+        pair_rows = [row for row in accepted_tracks if not row.get("well_sampled_track")]
+        if pair_rows:
+            final_predictor = OrbitPredictor(
+                planetary_state_fit["initial_state_ecliptic"],
+                [row["track"]["center_jd"] for row in pair_rows],
+                margin_days=2.0,
+                planetary=True,
+            )
+            for night_key, row in followup.items():
+                if not row.get("accepted") or row.get("well_sampled_track"):
+                    continue
+                track = {**row["track"], "points": row["track"]["detections"]}
+                heldout_pair_assessments[night_key] = track_direction_metrics(track, final_predictor)
 
     output = {
         "mode": "posterior-guided Pan-STARRS moving-detection validation",
@@ -561,9 +626,14 @@ def main():
         "first_joint_fit": first_fit,
         "followup_queries": query_rows,
         "followup_nights": followup,
-        "accepted_followup_count": len(accepted_tracks),
-        "accepted_followup_nights": sorted(int(key) for key, row in followup.items() if row.get("accepted")),
+        "moving_track_count": len(accepted_tracks),
+        "moving_track_nights": sorted(int(key) for key, row in followup.items() if row.get("accepted")),
+        "accepted_followup_count": len(orbit_tracks),
+        "accepted_followup_nights": sorted(int(row["track"]["center_mjd"]) for row in orbit_tracks),
+        "heldout_pair_assessments": heldout_pair_assessments,
+        "heldout_pair_note": "Pair-only moving candidates are not used in the orbit fit. Their offsets are diagnostics of the crowded-field false-match problem, not calibrated accept/reject decisions.",
         "final_joint_fit": final_fit,
+        "final_planetary_state_fit": planetary_state_fit,
         "input_observations": [dict(row.__dict__) for row in final_observations],
         "uncertainty_model": {
             "tess_position_sigma_arcsec": 10.5,
@@ -575,8 +645,8 @@ def main():
             "rho1_au", "rho2_au", "east1_offset_arcsec", "north1_offset_arcsec", "east2_offset_arcsec", "north2_offset_arcsec"
         ], [float(x) for x in final_parameters])),
         "limitations": [
-            "The orbit model is two-body plus light-time; planetary perturbations are not yet included.",
-            "PS1 catalog astrometry is compressed to one linear moving track per night before orbit fitting.",
+            "The orbit-chain initialization is two-body plus light-time; a Cartesian state refinement includes planetary perturbations, but the posterior itself remains astrometric rather than a full image-likelihood posterior.",
+            "PS1 catalog astrometry is compressed to one linear moving track per night before orbit fitting; hour-scale multi-point tracks constrain the orbit, while pair-only nights are treated as held-out associations when such tracks exist.",
             "The initial broad cone is centered on a TESS-posterior opposition prediction, not on a published TNO-2 position.",
             "The default opposition-season anchor grid is a benchmark-scale validation search, not a full-sky archival survey.",
             "PS1 cone centers currently use the least-squares orbit rather than marginalizing over the full posterior cloud.",
@@ -590,6 +660,8 @@ def main():
         "accepted_followup_nights": output["accepted_followup_nights"],
         "final_elements": final_fit["elements"],
         "final_chi2": final_fit["chi2"],
+        "final_planetary_elements": planetary_state_fit["elements"],
+        "final_planetary_chi2": planetary_state_fit["chi2"],
     }), indent=2, allow_nan=False), flush=True)
 
 

@@ -32,6 +32,80 @@ EQUATORIAL_TO_ECLIPTIC = np.array([
 ])
 ECLIPTIC_TO_EQUATORIAL = EQUATORIAL_TO_ECLIPTIC.T
 
+AU_KM = 149597870.7
+SECONDS_PER_DAY = 86400.0
+PLANET_GM_KM3_S2 = {
+    "mercury": 22031.86855,
+    "venus": 324858.592,
+    "earth": 398600.435436,
+    "mars": 42828.375214,
+    "jupiter": 126686534.0,
+    "saturn": 37931187.0,
+    "uranus": 5793939.0,
+    "neptune": 6836529.0,
+}
+PLANET_MU_AU3_DAY2 = {
+    name: gm * SECONDS_PER_DAY**2 / AU_KM**3
+    for name, gm in PLANET_GM_KM3_S2.items()
+}
+PLANET_NAMES = tuple(PLANET_GM_KM3_S2)
+
+
+@lru_cache(maxsize=32)
+def _planet_heliocentric_positions(start_jd_key, end_jd_key, step_days=1.0):
+    """Interpolable heliocentric planet positions from astropy's builtin ephemeris."""
+    start_jd_key = int(start_jd_key)
+    end_jd_key = int(end_jd_key)
+    count = int(np.floor((end_jd_key - start_jd_key) / step_days)) + 1
+    times = start_jd_key + np.arange(count + 1) * step_days
+    time = Time(times, format="jd", scale="tdb")
+    sun = get_body_barycentric("sun", time).xyz.to_value(u.au).T
+    positions = []
+    for name in PLANET_NAMES:
+        planet = get_body_barycentric(name, time).xyz.to_value(u.au).T
+        positions.append(planet - sun)
+    return times, np.array(positions).transpose(1, 0, 2)
+
+
+def planetary_ephemeris(start_jd, end_jd, step_days=1.0):
+    start_key = int(np.floor(min(start_jd, end_jd) - 1.0))
+    end_key = int(np.ceil(max(start_jd, end_jd) + 1.0))
+    return _planet_heliocentric_positions(start_key, end_key, float(step_days))
+
+
+def planetary_acceleration(r, jd, ephemeris):
+    """Heliocentric test-particle acceleration from the eight major planets."""
+    times, positions = ephemeris
+    jd = float(jd)
+    if jd < times[0] or jd > times[-1]:
+        raise ValueError("planetary ephemeris evaluated outside its span")
+    step = float(times[1] - times[0])
+    coordinate = (jd - float(times[0])) / step
+    lower = int(np.floor(coordinate))
+    lower = min(max(lower, 0), len(times) - 2)
+    fraction = float(coordinate - lower)
+    planet_positions = (
+        (1.0 - fraction) * positions[lower]
+        + fraction * positions[lower + 1]
+    )
+    mus = np.array([PLANET_MU_AU3_DAY2[name] for name in PLANET_NAMES], dtype=float)
+    total = np.zeros(3, dtype=float)
+    for mu, planet_position in zip(mus, planet_positions):
+        displacement = np.asarray(r, dtype=float) - planet_position
+        direct = -mu * displacement / np.linalg.norm(displacement)**3
+        indirect = -mu * planet_position / np.linalg.norm(planet_position)**3
+        total += direct + indirect
+    return total
+
+
+def acceleration(r, jd=None, mu=MU_SUN, ephemeris=None):
+    value = -mu * np.asarray(r, dtype=float) / np.linalg.norm(r)**3
+    if ephemeris is not None:
+        if jd is None:
+            raise ValueError("absolute jd is required for planetary perturbations")
+        value = value + planetary_acceleration(r, jd, ephemeris)
+    return value
+
 
 @dataclass(frozen=True)
 class SkyObservation:
@@ -176,13 +250,20 @@ def lambert_zero_revolution(r1, r2, dt, mu=MU_SUN, prograde=True):
     return v1, v2
 
 
-def propagate_two_body(r0, v0, dt, mu=MU_SUN, dense_output=False):
+def propagate_two_body(r0, v0, dt, mu=MU_SUN, dense_output=False, planetary=False, reference_jd=None):
     if abs(dt) < 1e-12:
         return np.array(r0, dtype=float), np.array(v0, dtype=float)
 
-    def rhs(_, state):
+    ephemeris = None
+    if planetary:
+        if reference_jd is None:
+            raise ValueError("reference_jd is required for planetary propagation")
+        ephemeris = planetary_ephemeris(reference_jd, reference_jd + float(dt))
+
+    def rhs(t, state):
         r = state[:3]
-        return np.concatenate([state[3:], -mu * r / np.linalg.norm(r)**3])
+        jd = None if ephemeris is None else float(reference_jd) + float(t)
+        return np.concatenate([state[3:], acceleration(r, jd=jd, mu=mu, ephemeris=ephemeris)])
 
     solution = solve_ivp(
         rhs,
@@ -228,10 +309,17 @@ def physical_orbit(elements, min_perihelion=15.0, max_inclination=60.0, max_ecce
     )
 
 
-def dense_two_body(r0, v0, dt_max, mu=MU_SUN):
-    def rhs(_, state):
+def dense_two_body(r0, v0, dt_max, mu=MU_SUN, planetary=False, reference_jd=None):
+    ephemeris = None
+    if planetary:
+        if reference_jd is None:
+            raise ValueError("reference_jd is required for planetary propagation")
+        ephemeris = planetary_ephemeris(reference_jd, reference_jd + float(dt_max))
+
+    def rhs(t, state):
         r = state[:3]
-        return np.concatenate([state[3:], -mu * r / np.linalg.norm(r)**3])
+        jd = None if ephemeris is None else float(reference_jd) + float(t)
+        return np.concatenate([state[3:], acceleration(r, jd=jd, mu=mu, ephemeris=ephemeris)])
 
     solution = solve_ivp(
         rhs,
@@ -246,11 +334,18 @@ def dense_two_body(r0, v0, dt_max, mu=MU_SUN):
     return solution.sol
 
 
-def dense_two_body_span(r0, v0, dt_min, dt_max, mu=MU_SUN):
-    """Dense two-body interpolator covering negative and positive offsets."""
-    def rhs(_, state):
+def dense_two_body_span(r0, v0, dt_min, dt_max, mu=MU_SUN, planetary=False, reference_jd=None):
+    """Dense orbital interpolator covering negative and positive offsets."""
+    ephemeris = None
+    if planetary:
+        if reference_jd is None:
+            raise ValueError("reference_jd is required for planetary propagation")
+        ephemeris = planetary_ephemeris(reference_jd + min(float(dt_min), 0.0), reference_jd + max(float(dt_max), 0.0))
+
+    def rhs(t, state):
         r = state[:3]
-        return np.concatenate([state[3:], -mu * r / np.linalg.norm(r)**3])
+        jd = None if ephemeris is None else float(reference_jd) + float(t)
+        return np.concatenate([state[3:], acceleration(r, jd=jd, mu=mu, ephemeris=ephemeris)])
 
     initial = np.concatenate([r0, v0])
     forward = backward = None
@@ -363,6 +458,7 @@ def evaluate_chain(
     rate_sigma_deg_day=5e-4,
     light_time=True,
     direction_offsets=None,
+    planetary=False,
 ):
     if len(observations) < 2:
         raise ValueError("at least two observations are required")
@@ -391,7 +487,13 @@ def evaluate_chain(
     dense_state = None
     if light_time:
         latest = max(observation.jd - float(max(rho1, rho2)) / C_AU_DAY for observation in observations)
-        dense_state = dense_two_body(r1, v1, latest - first_emission_jd + 1.0)
+        dense_state = dense_two_body(
+            r1,
+            v1,
+            latest - first_emission_jd + 1.0,
+            planetary=planetary,
+            reference_jd=first_emission_jd,
+        )
 
     rows = []
     position_normalized = []
@@ -403,7 +505,13 @@ def evaluate_chain(
             if index == 0:
                 r, v = r1, v1
             else:
-                r, v = propagate_two_body(r1, v1, observation.jd - first.jd)
+                r, v = propagate_two_body(
+                    r1,
+                    v1,
+                    observation.jd - first.jd,
+                    planetary=planetary,
+                    reference_jd=first.jd,
+                )
             predicted = predict_observation(r, v, observation.jd)
         observed_unit = unit_vector(observation.ra_deg, observation.dec_deg)
         predicted_unit = unit_vector(predicted["ra_deg"], predicted["dec_deg"])
@@ -437,6 +545,7 @@ def evaluate_chain(
         "dof": int(len(normalized) - 2),
         "physical": bool(physical),
         "light_time": bool(light_time),
+        "planetary_perturbations": bool(planetary),
         "elements": elements,
         "epochs": rows,
         "normalized_residuals": [float(x) for x in normalized],

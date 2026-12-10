@@ -87,6 +87,17 @@ class PS1ValidationHelpers(unittest.TestCase):
         self.assertGreater(metrics["direction_dot"], 0.99)
         self.assertAlmostEqual(metrics["rate_ratio"], 1.0, places=5)
 
+
+    def test_cross_filter_track_is_grouped_within_one_night(self):
+        rows = self.moving_rows()
+        rows[1]["filter"] = 2
+        rows[2]["filter"] = 1
+        candidates = ps1_validate.scan_moving_pairs(rows, self.Predictor())
+        seed = ps1_validate.choose_followup_seed(candidates)
+        track = ps1_validate.grow_track(seed, rows)
+        self.assertEqual(len(track["points"]), 3)
+        self.assertEqual(sorted(row["filter"] for row in track["points"]), [1, 2, 3])
+
     def test_track_observation_rate_sigma_uses_positions_and_baseline(self):
         rows = self.moving_rows()
         candidates = ps1_validate.scan_moving_pairs(rows, self.Predictor())

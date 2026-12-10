@@ -12,14 +12,16 @@ import numpy as np
 from astropy.time import Time
 from numba import njit, prange
 from scipy.ndimage import gaussian_filter
+from scipy.optimize import brentq
 
 import pilot
+from orbit_fit import MU_SUN, earth_heliocentric_equatorial, unit_vector
 from gaia_pilot import load_residuals, quality_bins
 
 
 @njit(parallel=True, cache=True)
-def scan_velocities(data, weights, tau, vxs, vys, margin):
-    """Weighted bilinear shift-and-stack maxima for a grid of linear velocities."""
+def scan_curved_velocities(data, weights, tau, vxs, vys, axs, ays, margin):
+    """Weighted bilinear shift-and-stack maxima for quadratic curved velocities."""
     nt, ny, nx = data.shape
     nv = len(vxs)
     out = np.empty((nv, 4), dtype=np.float64)
@@ -32,8 +34,8 @@ def scan_velocities(data, weights, tau, vxs, vys, margin):
         vx = vxs[iv]
         vy = vys[iv]
         for i in range(nt):
-            dx = vx * tau[i]
-            dy = vy * tau[i]
+            dx = vx * tau[i] + 0.5 * axs[iv] * tau[i]**2
+            dy = vy * tau[i] + 0.5 * ays[iv] * tau[i]**2
             wi = weights[i]
             for oy in range(height):
                 y = oy + margin
@@ -90,6 +92,15 @@ def scan_velocities(data, weights, tau, vxs, vys, margin):
     return out
 
 
+@njit(parallel=True, cache=True)
+def scan_velocities(data, weights, tau, vxs, vys, margin):
+    """Weighted bilinear shift-and-stack maxima for a grid of linear velocities."""
+    return scan_curved_velocities(
+        data, weights, tau, vxs, vys,
+        np.zeros(len(vxs), dtype=np.float64), np.zeros(len(vxs), dtype=np.float64), margin
+    )
+
+
 def prepare_search_frames(residuals, tm):
     sub, scale, wt = pilot.clean(residuals, tm)
     clipped = np.clip(sub, -8 * scale, 8 * scale) / scale**1.25 * (np.abs(sub) < 20 * scale)
@@ -115,12 +126,120 @@ def velocity_grid(vx_min, vx_max, vx_step, vy_min, vy_max, vy_step):
             np.ascontiguousarray(vys.ravel(), dtype="f8"))
 
 
+
+def center_direction(wcs, shape):
+    ny, nx = shape
+    ra, dec = wcs.pixel_to_world_values((nx - 1) / 2.0, (ny - 1) / 2.0)
+    return float(ra), float(dec), unit_vector(float(ra), float(dec))
+
+
+def fixed_object_pixel(wcs, jd, object_heliocentric):
+    earth = np.array(earth_heliocentric_equatorial(float(jd)), dtype=float)
+    geocentric = np.asarray(object_heliocentric, dtype=float) - earth
+    geocentric = geocentric / np.linalg.norm(geocentric)
+    ra = float(np.degrees(np.arctan2(geocentric[1], geocentric[0])) % 360.0)
+    dec = float(np.degrees(np.arcsin(np.clip(geocentric[2], -1.0, 1.0))))
+    return np.array(wcs.world_to_pixel_values(ra, dec), dtype=float)
+
+
+def fixed_object_path(wcs, reference_jd, rho, center_unit, offsets):
+    earth0 = np.array(earth_heliocentric_equatorial(float(reference_jd)), dtype=float)
+    object_heliocentric = earth0 + float(rho) * np.asarray(center_unit, dtype=float)
+    return np.array([
+        fixed_object_pixel(wcs, float(reference_jd) + float(offset), object_heliocentric)
+        for offset in offsets
+    ])
+
+
+def circular_distance_from_speed(speed_pix_day, pixel_scale_deg, min_rho=1.2, max_rho=500.0):
+    """Infer circular-orbit distance from the opposition angular-rate approximation."""
+    omega = float(speed_pix_day) * float(pixel_scale_deg) * np.pi / 180.0
+
+    def rate(rho):
+        return (np.sqrt(MU_SUN) - np.sqrt(MU_SUN / rho)) / (rho - 1.0)
+
+    if omega >= rate(min_rho):
+        return float(min_rho)
+    if omega <= rate(max_rho):
+        return float(max_rho)
+    return float(brentq(lambda rho: rate(rho) - omega, min_rho, max_rho, xtol=1e-8))
+
+
+def pixel_scale_deg(wcs, shape):
+    ny, nx = shape
+    x0 = (nx - 1) / 2.0
+    y0 = (ny - 1) / 2.0
+    ra0, dec0 = wcs.pixel_to_world_values(x0, y0)
+    ra1, dec1 = wcs.pixel_to_world_values(x0 + 1.0, y0)
+    ra2, dec2 = wcs.pixel_to_world_values(x0, y0 + 1.0)
+    cos_dec = np.cos(np.radians(dec0))
+    sx = np.hypot(((ra1 - ra0 + 180.0) % 360.0 - 180.0) * cos_dec, dec1 - dec0)
+    sy = np.hypot(((ra2 - ra0 + 180.0) % 360.0 - 180.0) * cos_dec, dec2 - dec0)
+    return float((sx + sy) / 2.0)
+
+
+def parallax_geometry(wcs, reference_epoch_btjd, shape, rho_grid=(20.0, 30.0, 45.0, 70.0, 110.0, 170.0)):
+    """Parallax direction and quadratic curved-path coefficients for circular-orbit distances.
+
+    The coefficients come from the exact geocentric parallax path of a test direction
+    over +/-1 day.  They are interpolated in inverse distance; the dominant term is
+    parallax, so the small circular-orbit centripetal correction is negligible at
+    the outer-Solar-System distances searched here.
+    """
+    reference_jd = float(reference_epoch_btjd) + 2457000.0
+    ra, dec, center_unit = center_direction(wcs, shape)
+    half_step = 0.5
+    path = fixed_object_path(wcs, reference_jd, 60.0, center_unit, [-half_step, half_step])
+    parallax_direction = path[1] - path[0]
+    parallax_direction = parallax_direction / np.linalg.norm(parallax_direction)
+    rho_grid = np.array(rho_grid, dtype=float)
+    ax_grid = []
+    ay_grid = []
+    for rho in rho_grid:
+        plus, minus, center = fixed_object_path(wcs, reference_jd, float(rho), center_unit, [1.0, -1.0, 0.0])
+        acceleration = plus + minus - 2.0 * center
+        ax_grid.append(float(acceleration[0]))
+        ay_grid.append(float(acceleration[1]))
+    return {
+        "reference_ra_deg": ra,
+        "reference_dec_deg": dec,
+        "parallax_direction_px_day": [float(x) for x in parallax_direction],
+        "rho_grid_au": [float(x) for x in rho_grid],
+        "ax_grid_px_day2": ax_grid,
+        "ay_grid_px_day2": ay_grid,
+    }
+
+
+def curved_coefficients(geometry, distances_au):
+    inverse_grid = 1.0 / np.array(geometry["rho_grid_au"], dtype=float)
+    order = np.argsort(inverse_grid)
+    inverse_grid = inverse_grid[order]
+    ax_grid = np.array(geometry["ax_grid_px_day2"], dtype=float)[order]
+    ay_grid = np.array(geometry["ay_grid_px_day2"], dtype=float)[order]
+    inverse = 1.0 / np.asarray(distances_au, dtype=float)
+    return (
+        np.ascontiguousarray(np.interp(inverse, inverse_grid, ax_grid), dtype="f8"),
+        np.ascontiguousarray(np.interp(inverse, inverse_grid, ay_grid), dtype="f8"),
+    )
+
+
+def cone_domain(vxs, vys, direction, min_speed=1.0, max_speed=6.0, max_angle_deg=30.0):
+    speeds = np.hypot(vxs, vys)
+    direction = np.asarray(direction, dtype=float) / np.linalg.norm(direction)
+    cos_angle = (vxs * direction[0] + vys * direction[1]) / np.maximum(speeds, 1e-12)
+    return (
+        (speeds >= float(min_speed))
+        & (speeds <= float(max_speed))
+        & (cos_angle >= np.cos(np.radians(float(max_angle_deg))))
+    )
+
+
 def physical_domain(vxs, vys, min_west_speed=1.0, max_speed=3.2, max_vy_ratio=0.1):
     speed = np.hypot(vxs, vys)
     return (vxs <= -min_west_speed) & (speed <= max_speed) & (np.abs(vys) <= max_vy_ratio * np.abs(vxs))
 
 
-def rows_from_scan(out, vxs, vys):
+def rows_from_scan(out, vxs, vys, axs=None, ays=None):
     return [
         {
             "z": float(out[i, 0]),
@@ -129,15 +248,21 @@ def rows_from_scan(out, vxs, vys):
             "vx": float(vxs[i]),
             "vy": float(vys[i]),
             "weighted_mean": float(out[i, 3]),
+            **({"ax": float(axs[i]), "ay": float(ays[i])} if axs is not None and ays is not None else {}),
         }
         for i in range(len(out))
     ]
 
 
+def scan_sort_key(row):
+    z = row.get("z")
+    return z if z is not None and np.isfinite(z) else -np.inf
+
+
 def cluster_candidates(rows, max_candidates=10, position_radius=5.0):
     """Merge repeated velocity samples that land at the same reference position."""
     selected = []
-    for row in sorted(rows, key=lambda item: item["z"], reverse=True):
+    for row in sorted(rows, key=scan_sort_key, reverse=True):
         duplicate = any((row["x"] - kept["x"])**2 + (row["y"] - kept["y"])**2 <= position_radius**2
                         for kept in selected)
         if not duplicate:
@@ -147,10 +272,10 @@ def cluster_candidates(rows, max_candidates=10, position_radius=5.0):
     return selected
 
 
-def summarize_scan(out, vxs, vys, domain, max_candidates=10):
-    rows = rows_from_scan(out, vxs, vys)
+def summarize_scan(out, vxs, vys, domain, max_candidates=10, axs=None, ays=None):
+    rows = rows_from_scan(out, vxs, vys, axs=axs, ays=ays)
     domain_rows = [row for row, keep in zip(rows, domain) if keep]
-    ordered = sorted(domain_rows, key=lambda item: item["z"], reverse=True)
+    ordered = sorted(domain_rows, key=scan_sort_key, reverse=True)
     return {
         "trial_count": int(len(rows)),
         "domain_trial_count": int(len(domain_rows)),
@@ -178,7 +303,7 @@ def match_truth(candidates, truth):
     return matches
 
 
-def nearest_truth_trial(out, vxs, vys, domain, truth):
+def nearest_truth_trial(out, vxs, vys, domain, truth, axs=None, ays=None):
     nearest = int(np.argmin((vxs - truth["vx"])**2 + (vys - truth["vy"])**2))
     row = {
         "z": float(out[nearest, 0]),
@@ -187,11 +312,29 @@ def nearest_truth_trial(out, vxs, vys, domain, truth):
         "vx": float(vxs[nearest]),
         "vy": float(vys[nearest]),
         "weighted_mean": float(out[nearest, 3]),
+        **({"ax": float(axs[nearest]), "ay": float(ays[nearest])} if axs is not None and ays is not None else {}),
     }
     row["in_domain"] = bool(domain[nearest])
-    row["rank_in_domain"] = int(np.count_nonzero((out[:, 0] > out[nearest, 0]) & domain) + 1) if domain[nearest] else None
+    finite_z = np.isfinite(out[:, 0])
+    row["rank_in_domain"] = int(np.count_nonzero((out[:, 0] > out[nearest, 0]) & domain & finite_z) + 1) if domain[nearest] and np.isfinite(out[nearest, 0]) else None
     row["position_error_px"] = float(np.hypot(row["x"] - truth["x"], row["y"] - truth["y"]))
     row["velocity_error_px_per_day"] = float(np.hypot(row["vx"] - truth["vx"], row["vy"] - truth["vy"]))
+    return row
+
+
+def candidate_displacement(tau, candidate):
+    ax = float(candidate.get("ax", candidate.get("quadratic_x_px_day2", 0.0)))
+    ay = float(candidate.get("ay", candidate.get("quadratic_y_px_day2", 0.0)))
+    return np.array([
+        float(candidate["vx"]) * tau + 0.5 * ax * tau**2,
+        float(candidate["vy"]) * tau + 0.5 * ay * tau**2,
+    ])
+
+
+def time_reversed_candidate(candidate):
+    row = dict(candidate)
+    row["ax"] = -float(candidate.get("ax", candidate.get("quadratic_x_px_day2", 0.0)))
+    row["ay"] = -float(candidate.get("ay", candidate.get("quadratic_y_px_day2", 0.0)))
     return row
 
 
@@ -200,7 +343,7 @@ def fixed_trial_split_scores(data, weights, tau, candidate):
     yy, xx = np.indices(data.shape[1:])
     ann = ((xx - candidate["x"])**2 + (yy - candidate["y"])**2 >= 9**2) & \
           ((xx - candidate["x"])**2 + (yy - candidate["y"])**2 <= 20**2)
-    displacement = np.array([candidate["vx"], candidate["vy"]])[:, None] * tau
+    displacement = candidate_displacement(tau, candidate)
     scores = []
     for label, use in [("first", tau <= 0), ("second", tau > 0)]:
         stacked = pilot.stack(data[use], weights[use], displacement[:, use])
@@ -216,7 +359,7 @@ def fixed_trial_scores(data, weights, tau, candidate):
     yy, xx = np.indices(data.shape[1:])
     ann = ((xx - candidate["x"])**2 + (yy - candidate["y"])**2 >= 9**2) & \
           ((xx - candidate["x"])**2 + (yy - candidate["y"])**2 <= 20**2)
-    displacement = np.array([candidate["vx"], candidate["vy"]])[:, None] * tau
+    displacement = candidate_displacement(tau, candidate)
     stacked = pilot.stack(data, weights, displacement)
     sigma = pilot.mad(stacked[ann])
     return {
@@ -230,7 +373,7 @@ def stacked_pixel_measurement(data, weights, tau, candidate, use):
     yy, xx = np.indices(data.shape[1:])
     ann = ((xx - candidate["x"])**2 + (yy - candidate["y"])**2 >= 9**2) & \
           ((xx - candidate["x"])**2 + (yy - candidate["y"])**2 <= 20**2)
-    displacement = np.array([candidate["vx"], candidate["vy"]])[:, None] * tau
+    displacement = candidate_displacement(tau, candidate)
     stacked = pilot.stack(data[use], weights[use], displacement[:, use])
     local = stacked[ann]
     background = float(np.nanmedian(local))
@@ -268,7 +411,11 @@ def segmented_fixed_trial_scores(data, weights, tau, candidate, count=6):
     if len(measured_indices) >= 2:
         inverse_variance = 1.0 / sigma**2
         mean = float(np.sum(flux * inverse_variance) / np.sum(inverse_variance))
-        chi2_dof = float(np.sum(((flux - mean) / sigma)**2) / max(len(measured_indices) - 1, 1))
+        # Han et al. allow a 30% flux-scatter term in addition to the measurement
+        # noise before applying the segment-consistency chi2 cut.  The scatter
+        # allowance scales with the flux measured in each segment.
+        effective_sigma = np.sqrt(sigma**2 + (0.30 * np.abs(flux))**2)
+        chi2_dof = float(np.sum(((flux - mean) / effective_sigma)**2) / max(len(measured_indices) - 1, 1))
     else:
         chi2_dof = None
     if measured_indices:
@@ -286,6 +433,7 @@ def segmented_fixed_trial_scores(data, weights, tau, candidate, count=6):
         "count": int(len(rows)),
         "measured_count": int(len(measured_indices)),
         "flux_chi2_per_dof": chi2_dof,
+        "scatter_allowance_fraction": 0.30,
         "strongest_segment": strongest,
         "without_strongest_score": without["score"],
         "without_strongest_fraction_of_full": float((without["score"] or 0.0) / full_score) if full_score and without["score"] is not None else None,
@@ -301,7 +449,7 @@ def reversed_time_frames(data, weights, tau):
 def candidate_fixed_trial_scores(data, weights, tau, candidates, max_candidates=3):
     rows = []
     for candidate in candidates[:max_candidates]:
-        stationary = dict(candidate, vx=0.0, vy=0.0)
+        stationary = dict(candidate, vx=0.0, vy=0.0, ax=0.0, ay=0.0)
         reversed_data, reversed_weights, reversed_tau = reversed_time_frames(data, weights, tau)
         rows.append({
             "rank": candidate["rank"],
@@ -309,8 +457,9 @@ def candidate_fixed_trial_scores(data, weights, tau, candidates, max_candidates=
             "y": candidate["y"],
             "vx": candidate["vx"],
             "vy": candidate["vy"],
+            **{key: candidate[key] for key in ("z", "ax", "ay") if key in candidate},
             "forward_time": fixed_trial_scores(data, weights, tau, candidate),
-            "reversed_time": fixed_trial_scores(reversed_data, reversed_weights, reversed_tau, candidate),
+            "reversed_time": fixed_trial_scores(reversed_data, reversed_weights, reversed_tau, time_reversed_candidate(candidate)),
             "stationary_velocity": fixed_trial_scores(data, weights, tau, stationary),
         })
     return rows
@@ -417,11 +566,11 @@ def main():
         data, weights, tau, result["forward_time"]["clustered_candidates"]
     )
     nearest = result["post_selection_nearest_truth_trial"]
-    stationary = dict(nearest, vx=0.0, vy=0.0)
+    stationary = dict(nearest, vx=0.0, vy=0.0, ax=0.0, ay=0.0)
     reversed_data, reversed_weights, reversed_tau = reversed_time_frames(data, weights, tau)
     result["post_selection_nearest_truth_fixed_trial_scores"] = {
         "forward_time": fixed_trial_scores(data, weights, tau, nearest),
-        "reversed_time": fixed_trial_scores(reversed_data, reversed_weights, reversed_tau, nearest),
+        "reversed_time": fixed_trial_scores(reversed_data, reversed_weights, reversed_tau, time_reversed_candidate(nearest)),
         "stationary_velocity": fixed_trial_scores(data, weights, tau, stationary),
     }
 

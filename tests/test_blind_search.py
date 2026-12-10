@@ -8,7 +8,7 @@ sys.path.insert(0, str(EXPERIMENT))
 try:
     import numpy as np
 
-    from blind_search import cluster_candidates, json_ready, nearest_truth_trial, reversed_time_frames, scan_velocities, segmented_fixed_trial_scores, velocity_grid
+    from blind_search import candidate_displacement, circular_distance_from_speed, cluster_candidates, json_ready, nearest_truth_trial, reversed_time_frames, scan_curved_velocities, scan_velocities, segmented_fixed_trial_scores, time_reversed_candidate, velocity_grid
 except ImportError as exc:  # experiment dependencies are optional for the stdlib framework tests
     np = None
     IMPORT_ERROR = exc
@@ -37,6 +37,29 @@ class BlindSearch(unittest.TestCase):
         self.assertEqual(int(np.argmax(out[:, 3])), 1)
         self.assertEqual(int(out[1, 1]), 12)
         self.assertEqual(int(out[1, 2]), 12)
+
+    def test_curved_scan_recovers_quadratic_motion(self):
+        nt = 11
+        tau = np.arange(nt, dtype=float) - 5
+        rng = np.random.default_rng(4)
+        data = (0.001 * rng.normal(size=(nt, 28, 28))).astype("f4")
+        vx, ax = -1.0, 0.04
+        for i in range(nt):
+            x = 16 + vx * tau[i] + 0.5 * ax * tau[i]**2
+            data[i, 14, int(round(x))] += 5
+        out = scan_curved_velocities(
+            data,
+            np.ones(nt),
+            tau,
+            np.array([vx]),
+            np.zeros(1),
+            np.array([ax]),
+            np.zeros(1),
+            3,
+        )
+        self.assertEqual(int(out[0, 1]), 16)
+        self.assertEqual(int(out[0, 2]), 14)
+        self.assertGreater(out[0, 3], 3.5)
 
     def test_velocity_grid_is_inclusive_without_overshoot(self):
         vxs, vys = velocity_grid(-3.0, 3.0, 0.03, -0.75, 0.75, 0.03)
@@ -67,6 +90,19 @@ class BlindSearch(unittest.TestCase):
         )
         self.assertFalse(row["in_domain"])
         self.assertIsNone(row["rank_in_domain"])
+
+    def test_circular_distance_speed_relation_matches_tno_range(self):
+        scale = 21.0 / 3600.0
+        self.assertAlmostEqual(circular_distance_from_speed(1.0, scale), 156.46, places=1)
+        self.assertAlmostEqual(circular_distance_from_speed(6.0, scale), 23.33, places=1)
+
+    def test_time_reversed_candidate_reverses_curved_displacement(self):
+        tau = np.array([-2.0, 0.5, 3.0])
+        candidate = {"vx": -2.0, "vy": 0.2, "ax": -0.01, "ay": -0.02}
+        forward = candidate_displacement(tau, candidate)
+        reversed_tau = -tau[::-1]
+        reversed_back = candidate_displacement(reversed_tau, time_reversed_candidate(candidate))
+        np.testing.assert_allclose(reversed_back, -forward[:, ::-1], atol=1e-12)
 
     def test_json_ready_converts_nonfinite_floats_to_null(self):
         self.assertEqual(json_ready({"a": float("nan"), "b": [float("inf"), 1.0]}), {"a": None, "b": [None, 1.0]})

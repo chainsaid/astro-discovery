@@ -1,0 +1,275 @@
+"""Link blind TESS moving-object candidates across independent epochs.
+
+The linker uses only blind-scan candidates. It fits a linear heliocentric
+motion plus first-order Earth-parallax model jointly to each candidate chain's
+three sky positions and three within-sector angular velocities. Benchmark truth
+is compared only after ranking chains.
+"""
+import argparse
+import json
+from itertools import product
+from pathlib import Path
+
+import numpy as np
+from astropy.coordinates import get_body_barycentric, solar_system_ephemeris
+from astropy.io import fits
+from astropy.time import Time
+from astropy.wcs import WCS
+
+from blind_search import json_ready
+from gaia_pilot import sha256_file
+
+solar_system_ephemeris.set("builtin")
+
+
+def load_epoch(label, fits_path, metrics_path, max_candidates):
+    metrics = json.loads(metrics_path.read_text(encoding="utf-8"))
+    with fits.open(fits_path) as hdul:
+        wcs = WCS(hdul[2].header).celestial
+    candidates = []
+    for candidate in metrics["forward_time"]["clustered_candidates"][:max_candidates]:
+        ra, dec = wcs.pixel_to_world_values(candidate["x"], candidate["y"])
+        pc = wcs.wcs.pc
+        dra = pc[0, 0] * candidate["vx"] + pc[0, 1] * candidate["vy"]
+        ddec = pc[1, 0] * candidate["vx"] + pc[1, 1] * candidate["vy"]
+        candidates.append({
+            **candidate,
+            "ra_deg": float(ra),
+            "dec_deg": float(dec),
+            "dra_deg_day": float(dra),
+            "ddec_deg_day": float(ddec),
+        })
+    return {
+        "label": label,
+        "fits_path": fits_path,
+        "metrics_path": metrics_path,
+        "fits_sha256": sha256_file(fits_path),
+        "reference_epoch_btjd": float(metrics["reference_epoch_btjd"]),
+        "crval": [float(x) for x in wcs.wcs.crval],
+        "candidates": candidates,
+    }
+
+
+def tangent_basis(ra_deg, dec_deg):
+    ra = np.radians(ra_deg)
+    dec = np.radians(dec_deg)
+    east = np.array([-np.sin(ra), np.cos(ra), 0.0])
+    north = np.array([-np.sin(dec) * np.cos(ra), -np.sin(dec) * np.sin(ra), np.cos(dec)])
+    return east, north
+
+
+def earth_projection(btjd, east, north, offset_days=0.0):
+    time = Time(btjd + 2457000.0 + offset_days, format="jd", scale="tdb")
+    earth = get_body_barycentric("earth", time).xyz.to_value("au")
+    sun = get_body_barycentric("sun", time).xyz.to_value("au")
+    vector = earth - sun
+    return np.array([np.dot(vector, east), np.dot(vector, north)])
+
+
+def earth_projection_and_derivative(btjd, east, north, step_days=0.05):
+    center = earth_projection(btjd, east, north)
+    plus = earth_projection(btjd, east, north, step_days)
+    minus = earth_projection(btjd, east, north, -step_days)
+    return center, (plus - minus) / (2 * step_days)
+
+
+def add_tangent_coordinates(epochs, ra_ref, dec_ref):
+    cos_dec = np.cos(np.radians(dec_ref))
+    for epoch in epochs:
+        for candidate in epoch["candidates"]:
+            dra = (candidate["ra_deg"] - ra_ref + 180.0) % 360.0 - 180.0
+            candidate["xi_deg"] = float(dra * cos_dec)
+            candidate["eta_deg"] = float(candidate["dec_deg"] - dec_ref)
+            candidate["vxi_deg_day"] = float(candidate["dra_deg_day"] * cos_dec)
+            candidate["veta_deg_day"] = float(candidate["ddec_deg_day"])
+
+
+def fit_chain(chain, epochs, position_sigma_deg=0.003, velocity_sigma_deg_day=0.0002):
+    """Fit positions and velocities to linear heliocentric motion plus parallax."""
+    ref0 = epochs[0]["reference_epoch_btjd"]
+    rows = []
+    values = []
+    sigmas = []
+    for candidate, epoch in zip(chain, epochs):
+        dt = epoch["reference_epoch_btjd"] - ref0
+        ep = epoch["earth_projection_au"]
+        edot = epoch["earth_derivative_au_day"]
+        for dim, pos_key, vel_key in [
+            (0, "xi_deg", "vxi_deg_day"),
+            (1, "eta_deg", "veta_deg_day"),
+        ]:
+            row = np.zeros(5)
+            row[dim] = 1.0
+            row[dim + 2] = dt
+            row[4] = -ep[dim]
+            rows.append(row)
+            values.append(candidate[pos_key])
+            sigmas.append(position_sigma_deg)
+
+            row = np.zeros(5)
+            row[dim + 2] = 1.0
+            row[4] = -edot[dim]
+            rows.append(row)
+            values.append(candidate[vel_key])
+            sigmas.append(velocity_sigma_deg_day)
+    design = np.array(rows)
+    values = np.array(values)
+    sigmas = np.array(sigmas)
+    weighted_design = design / sigmas[:, None]
+    weighted_values = values / sigmas
+    coefficients = np.linalg.lstsq(weighted_design, weighted_values, rcond=None)[0]
+    residuals = (design @ coefficients - values) / sigmas
+    chi2 = float(np.sum(residuals**2))
+    parallax_deg = float(coefficients[4])
+    distance_au = float(57.29577951308232 / parallax_deg) if parallax_deg > 0 else None
+    return {
+        "chi2": chi2,
+        "dof": int(len(values) - len(coefficients)),
+        "heliocentric_reference_xi_deg": float(coefficients[0]),
+        "heliocentric_reference_eta_deg": float(coefficients[1]),
+        "heliocentric_rate_xi_deg_day": float(coefficients[2]),
+        "heliocentric_rate_eta_deg_day": float(coefficients[3]),
+        "heliocentric_rate_xi_deg_year": float(coefficients[2] * 365.25),
+        "heliocentric_rate_eta_deg_year": float(coefficients[3] * 365.25),
+        "parallax_deg": parallax_deg,
+        "distance_au": distance_au,
+        "normalized_residuals": [float(x) for x in residuals],
+    }
+
+
+def link_candidates(epochs, position_sigma_deg=0.003, velocity_sigma_deg_day=0.0002,
+                    min_distance_au=10.0, max_distance_au=300.0):
+    linked = []
+    labels = [epoch["label"] for epoch in epochs]
+    for chain in product(*(epoch["candidates"] for epoch in epochs)):
+        fit = fit_chain(chain, epochs, position_sigma_deg, velocity_sigma_deg_day)
+        distance = fit["distance_au"]
+        physical = distance is not None and min_distance_au <= distance <= max_distance_au
+        linked.append({
+            "epoch_ranks": {label: candidate["rank"] for label, candidate in zip(labels, chain)},
+            "epoch_positions": {
+                label: {
+                    "x": candidate["x"],
+                    "y": candidate["y"],
+                    "ra_deg": candidate["ra_deg"],
+                    "dec_deg": candidate["dec_deg"],
+                    "z": candidate["z"],
+                }
+                for label, candidate in zip(labels, chain)
+            },
+            "physical_distance": bool(physical),
+            **fit,
+        })
+    linked.sort(key=lambda row: row["chi2"])
+    for rank, row in enumerate(linked, start=1):
+        row["chain_rank"] = rank
+    physical_rows = [row for row in linked if row["physical_distance"]]
+    for rank, row in enumerate(physical_rows, start=1):
+        row["physical_chain_rank"] = rank
+    for row in linked:
+        row.setdefault("physical_chain_rank", None)
+    return linked
+
+
+def attach_truth_benchmark(linked, epochs):
+    """Benchmark-only check after chain ranking."""
+    truth_positions = {}
+    for epoch in epochs:
+        metrics = json.loads(epoch["metrics_path"].read_text(encoding="utf-8"))
+        truth_positions[epoch["label"]] = metrics["post_selection_benchmark_truth"]
+    for row in linked:
+        errors = {}
+        for epoch in epochs:
+            truth = truth_positions[epoch["label"]]
+            position = row["epoch_positions"][epoch["label"]]
+            errors[epoch["label"]] = float(np.hypot(position["x"] - truth["x"], position["y"] - truth["y"]))
+        row["post_selection_position_errors_px"] = errors
+    return linked
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--epoch", nargs=3, action="append", required=True,
+                        metavar=("LABEL", "FITS", "METRICS"),
+                        help="epoch label, FITS cutout, and blind metrics JSON; repeat three or more times")
+    parser.add_argument("--out", type=Path, default=Path("link-results"))
+    parser.add_argument("--max-candidates", type=int, default=10)
+    parser.add_argument("--position-sigma-deg", type=float, default=0.003)
+    parser.add_argument("--velocity-sigma-deg-day", type=float, default=0.0002)
+    parser.add_argument("--min-distance-au", type=float, default=10.0)
+    parser.add_argument("--max-distance-au", type=float, default=300.0)
+    args = parser.parse_args()
+
+    epochs = [
+        load_epoch(label, Path(fits_path), Path(metrics_path), args.max_candidates)
+        for label, fits_path, metrics_path in args.epoch
+    ]
+    ra_ref = float(np.mean([epoch["crval"][0] for epoch in epochs]))
+    dec_ref = float(np.mean([epoch["crval"][1] for epoch in epochs]))
+    east, north = tangent_basis(ra_ref, dec_ref)
+    for epoch in epochs:
+        projection, derivative = earth_projection_and_derivative(
+            epoch["reference_epoch_btjd"], east, north
+        )
+        epoch["earth_projection_au"] = projection
+        epoch["earth_derivative_au_day"] = derivative
+    add_tangent_coordinates(epochs, ra_ref, dec_ref)
+
+    linked = link_candidates(
+        epochs,
+        position_sigma_deg=args.position_sigma_deg,
+        velocity_sigma_deg_day=args.velocity_sigma_deg_day,
+        min_distance_au=args.min_distance_au,
+        max_distance_au=args.max_distance_au,
+    )
+    attach_truth_benchmark(linked, epochs)
+    physical = [row for row in linked if row["physical_distance"]]
+    result = {
+        "mode": "blind candidate-chain linking; benchmark truth compared only after chain ranking",
+        "model": "linear heliocentric tangent-plane motion plus first-order Earth parallax",
+        "epoch_count": len(epochs),
+        "candidate_counts": {epoch["label"]: len(epoch["candidates"]) for epoch in epochs},
+        "tangent_reference": {"ra_deg": ra_ref, "dec_deg": dec_ref},
+        "sigmas": {
+            "position_deg": args.position_sigma_deg,
+            "velocity_deg_day": args.velocity_sigma_deg_day,
+        },
+        "distance_prior_au": [args.min_distance_au, args.max_distance_au],
+        "chain_count": len(linked),
+        "top_chains": linked[:20],
+        "top_physical_chain": physical[0] if physical else None,
+        "epochs": [
+            {
+                "label": epoch["label"],
+                "reference_epoch_btjd": epoch["reference_epoch_btjd"],
+                "fits_sha256": epoch["fits_sha256"],
+                "earth_projection_au": [float(x) for x in epoch["earth_projection_au"]],
+                "earth_derivative_au_day": [float(x) for x in epoch["earth_derivative_au_day"]],
+            }
+            for epoch in epochs
+        ],
+    }
+    args.out.mkdir(parents=True, exist_ok=True)
+    (args.out / "link-metrics.json").write_text(
+        json.dumps(json_ready(result), indent=2, allow_nan=False) + "\n", encoding="utf-8"
+    )
+    top = physical[0] if physical else linked[0]
+    print(json.dumps(json_ready({
+        "top_physical_chain": {
+            "chain_rank": top.get("physical_chain_rank"),
+            "overall_chain_rank": top["chain_rank"],
+            "epoch_ranks": top["epoch_ranks"],
+            "chi2": top["chi2"],
+            "distance_au": top["distance_au"],
+            "heliocentric_rate_deg_year": [
+                top["heliocentric_rate_xi_deg_year"],
+                top["heliocentric_rate_eta_deg_year"],
+            ],
+            "post_selection_position_errors_px": top["post_selection_position_errors_px"],
+        },
+        "next_physical_chi2": physical[1]["chi2"] if len(physical) > 1 else None,
+    }), indent=2, allow_nan=False), flush=True)
+
+
+if __name__ == "__main__":
+    main()

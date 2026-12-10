@@ -364,11 +364,22 @@ def evaluate_chain(
 ):
     if len(observations) < 2:
         raise ValueError("at least two observations are required")
+    input_observations = list(observations)
+    order = sorted(range(len(input_observations)), key=lambda index: input_observations[index].jd)
+    observations = [input_observations[index] for index in order]
+    if direction_offsets is None:
+        direction_offsets = [0.0, 0.0, 0.0, 0.0]
+    else:
+        # Offset pairs are supplied for the first two input observations.  Keep
+        # that association when canonicalizing the Lambert endpoints by time.
+        input_pairs = {
+            0: direction_offsets[:2],
+            1: direction_offsets[2:4],
+        }
+        direction_offsets = list(input_pairs.get(order[0], [0.0, 0.0])) + list(input_pairs.get(order[1], [0.0, 0.0]))
     first, second = observations[0], observations[1]
     earth1, _ = earth_state_ecliptic(first.jd)
     earth2, _ = earth_state_ecliptic(second.jd)
-    if direction_offsets is None:
-        direction_offsets = [0.0, 0.0, 0.0, 0.0]
     u1 = EQUATORIAL_TO_ECLIPTIC @ adjusted_direction(first, direction_offsets[0], direction_offsets[1])
     u2 = EQUATORIAL_TO_ECLIPTIC @ adjusted_direction(second, direction_offsets[2], direction_offsets[3])
     r1 = earth1 + float(rho1) * u1

@@ -97,6 +97,19 @@ class OrbitFit(unittest.TestCase):
         self.assertLess(abs(base["epochs"][0]["position_residual_arcsec"][0]), 1e-5)
         self.assertGreater(abs(shifted["epochs"][0]["position_residual_arcsec"][0]), 1.0)
 
+    def test_evaluate_chain_canonicalizes_newest_first_epochs(self):
+        jd1 = 2458827.85454125
+        observations = [
+            SkyObservation("early", jd1, 80.0, 39.0, -0.02, -0.001),
+            SkyObservation("late", jd1 + 1000.0, 82.0, 38.9, -0.02, -0.001),
+        ]
+        forward = evaluate_chain(observations, 55.0, 55.0, light_time=False)
+        reverse_input = list(reversed(observations))
+        reverse = evaluate_chain(reverse_input, 55.0, 55.0, light_time=False)
+        self.assertTrue(np.isfinite(forward["chi2"]))
+        self.assertAlmostEqual(reverse["chi2"], forward["chi2"], places=10)
+        self.assertEqual([row["label"] for row in reverse["epochs"]], ["early", "late"])
+
     def test_dense_two_body_span_interpolates_backward_and_forward(self):
         r1 = np.array([8.0, 43.0, 35.0])
         circular_speed = np.sqrt(0.0002959122082855911 / np.linalg.norm(r1))

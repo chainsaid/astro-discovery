@@ -274,12 +274,16 @@ def main():
         scattered = background_outliers(coefficients[:, -1], sigma=args.background_outlier_sigma)
     else:
         scattered = np.zeros(len(source.time), dtype=bool)
-    use_bins = ~scattered
+    finite_bins = np.isfinite(residuals).all(axis=(1, 2))
+    use_bins = ~scattered & finite_bins
+    if not np.count_nonzero(use_bins):
+        raise ValueError("no finite residual bins remain after quality rejection")
     meta.update(
         fits_sha256=fits_hash,
         gaia_cache_sha256=gaia_hash,
         gaia_subtraction=diagnostics,
-        finite_residual_bins=int(np.isfinite(residuals).all(axis=(1, 2)).sum()),
+        finite_residual_bins=int(np.count_nonzero(finite_bins)),
+        nonfinite_rejected_bin_indices=[int(x) for x in np.flatnonzero(~finite_bins)],
         scattered_light_rejection={
             "criterion": f"abs(fitted constant background - median) >= {args.background_outlier_sigma} MAD-scaled deviations",
             "sigma": float(args.background_outlier_sigma),

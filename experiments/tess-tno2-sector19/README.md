@@ -1,6 +1,26 @@
-# TESS TNO-2: Sector 19 reproduction pilot
+# TESS TNO-2 reproduction pilot
 
-**Current result: improved guided benchmark, still not an end-to-end reproduction.** The original temporal-subtraction pilot was inconclusive. The newer Gaia forward-model pilot is much more sensitive to injected paper-like sources and produces its highest guided peak at the reconstructed target pixel, but that peak is not yet a calibrated detection significance, a blind recovery, or independent validation.
+**Current result: detection-level multi-epoch reproduction, not yet the complete all-sky discovery workflow.** A blind linear-motion scan now recovers the reconstructed TNO-2 candidate in three independent TESS epochs. The scan does not use the published track for selection; that track is evaluated only afterward as benchmark truth. This is strong evidence for a real time-coherent moving source in the public cutouts, but it is still not a calibrated all-sky false-alarm measurement, orbit-fit linkage, or ground-archive confirmation.
+
+## Blind multi-epoch recovery
+
+The blind scan searches 10,251 linear velocities in each Gaia-subtracted cutout. Candidate selection is limited to the physically motivated retrograde/ecliptic-like subset: negative pixel-x rates faster than 1 px/day, total rates below 3.2 px/day, and `|vy| <= 0.1 |vx|` (pure ecliptic-longitude motion has a declination/RA rate ratio of about 0.061 for this field). Repeated velocity samples landing at the same reference position are merged before ranking.
+
+| Epoch | Blind rank | Position error | Velocity error | Forward fixed score | Time-reversed fixed score |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Sector 19 | 1 | 0.20 px | 0.024 px/day | 6.08 | 0.91 |
+| Sector 59 | 2 | 0.46 px | 0.016 px/day | 6.15 | 0.10 |
+| Sector 73 | 1 | 0.60 px | 0.035 px/day | 5.46 | 1.10 |
+
+In Sector 59 one brighter off-target artifact ranks first; the benchmark-matching moving candidate is the first-ranked candidate near the expected position and second overall. In all three epochs the fixed candidate is present in both temporal halves: first/second split scores are 2.48/4.23, 4.29/4.14, and 4.56/3.86 respectively. The same fixed trial nearly disappears when the time axis is reversed. Stationary fixed scores are low in Sectors 59 and 73; in Sector 19 the stationary image retains a broad smeared component, as expected for a fast moving source.
+
+![Aligned, time-reversed, and stationary stacks for three epochs](reproduction-panels.png)
+
+Machine-readable outputs are `blind-metrics-s19.json`, `blind-metrics-s59.json`, and `blind-metrics-s73.json`. Reproduce each row with `blind_search.py`; the first run of a sector performs the Gaia query/ePSF fit and then caches it locally.
+
+## Guided benchmark
+
+The original temporal-subtraction pilot was inconclusive. The newer Gaia forward-model pilot is much more sensitive to injected paper-like sources and produces its highest guided peak at the reconstructed target pixel, but local MAD units are not calibrated detection significance.
 
 ## What changed
 

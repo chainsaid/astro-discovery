@@ -215,6 +215,79 @@ def evaluate(residuals, source, wcs, out, meta, use_bins=None):
     return result
 
 
+def load_residuals(fits_path, gaia_cache, residual_cache, bin_hours=3.0, limit_bins=None,
+                   no_residual_cache=False):
+    source, wcs, meta = make_source(fits_path, gaia_cache=gaia_cache, bin_hours=bin_hours)
+    source = limited_source(source, limit_bins)
+    fits_hash = sha256_file(fits_path)
+    gaia_hash = sha256_file(gaia_cache) if gaia_cache.exists() else None
+    cache_identity = {
+        "fits_sha256": fits_hash,
+        "gaia_cache_sha256": gaia_hash,
+        "bin_hours": bin_hours,
+        "limit_bins": limit_bins,
+        "time_first_last": [float(source.time[0]), float(source.time[-1])],
+        "shape": list(source.flux.shape),
+        "star_model_cache_version": STAR_MODEL_CACHE_VERSION,
+        "tglc_version": TGLC_VERSION,
+        "psf_size": 11,
+        "oversampling_factor": 2,
+        "fit_power": 1.4,
+    }
+    cache_key = hashlib.sha256(json.dumps(cache_identity, sort_keys=True).encode()).hexdigest()
+    residuals = coefficients = diagnostics = None
+    if not no_residual_cache and residual_cache.exists():
+        cached = np.load(residual_cache, allow_pickle=False)
+        if cached["cache_key"].item().decode() == cache_key:
+            residuals = cached["residuals"]
+            coefficients = cached["coefficients"]
+            diagnostics = json.loads(cached["diagnostics"].item().decode())
+            print("Loaded matching Gaia residual cache.", flush=True)
+
+    if residuals is None:
+        def progress(done, total):
+            if done == total or done % 10 == 0:
+                print(f"Gaia ePSF fits: {done}/{total}", flush=True)
+
+        residuals, _, coefficients, diagnostics = subtract_gaia_model(source, progress=progress)
+        if not no_residual_cache:
+            np.savez_compressed(
+                residual_cache,
+                residuals=residuals,
+                coefficients=coefficients,
+                diagnostics=np.bytes_(json.dumps(diagnostics)),
+                cache_key=np.bytes_(cache_key),
+            )
+    meta.update(
+        fits_sha256=fits_hash,
+        gaia_cache_sha256=gaia_hash,
+        gaia_subtraction=diagnostics,
+    )
+    return source, wcs, meta, residuals, coefficients
+
+
+def quality_bins(residuals, coefficients, background_sigma=3.0):
+    if background_sigma > 0:
+        scattered = background_outliers(coefficients[:, -1], sigma=background_sigma)
+    else:
+        scattered = np.zeros(residuals.shape[0], dtype=bool)
+    finite_bins = np.isfinite(residuals).all(axis=(1, 2))
+    use_bins = ~scattered & finite_bins
+    if not np.count_nonzero(use_bins):
+        raise ValueError("no finite residual bins remain after quality rejection")
+    rejection_meta = {
+        "finite_residual_bins": int(np.count_nonzero(finite_bins)),
+        "nonfinite_rejected_bin_indices": [int(x) for x in np.flatnonzero(~finite_bins)],
+        "scattered_light_rejection": {
+            "criterion": f"abs(fitted constant background - median) >= {background_sigma} MAD-scaled deviations",
+            "sigma": float(background_sigma),
+            "rejected_bin_indices": [int(x) for x in np.flatnonzero(scattered)],
+            "rejected_bins": int(np.count_nonzero(scattered)),
+        },
+    }
+    return use_bins, rejection_meta
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("fits", type=Path)
@@ -229,68 +302,18 @@ def main():
     args = parser.parse_args()
 
     args.out.mkdir(exist_ok=True, parents=True)
-    source, wcs, meta = make_source(args.fits, gaia_cache=args.gaia_cache, bin_hours=args.bin_hours)
-    source = limited_source(source, args.limit_bins)
-    fits_hash = sha256_file(args.fits)
-    gaia_hash = sha256_file(args.gaia_cache) if args.gaia_cache.exists() else None
-    cache_identity = {
-        "fits_sha256": fits_hash,
-        "gaia_cache_sha256": gaia_hash,
-        "bin_hours": args.bin_hours,
-        "limit_bins": args.limit_bins,
-        "time_first_last": [float(source.time[0]), float(source.time[-1])],
-        "shape": list(source.flux.shape),
-        "star_model_cache_version": STAR_MODEL_CACHE_VERSION,
-        "tglc_version": TGLC_VERSION,
-        "psf_size": 11,
-        "oversampling_factor": 2,
-        "fit_power": 1.4,
-    }
-    cache_key = hashlib.sha256(json.dumps(cache_identity, sort_keys=True).encode()).hexdigest()
-    residuals = coefficients = diagnostics = None
-    if not args.no_residual_cache and args.residual_cache.exists():
-        cached = np.load(args.residual_cache, allow_pickle=False)
-        if cached["cache_key"].item().decode() == cache_key:
-            residuals = cached["residuals"]
-            coefficients = cached["coefficients"]
-            diagnostics = json.loads(cached["diagnostics"].item().decode())
-            print("Loaded matching Gaia residual cache.", flush=True)
-
-    if residuals is None:
-        def progress(done, total):
-            if done == total or done % 10 == 0:
-                print(f"Gaia ePSF fits: {done}/{total}", flush=True)
-
-        residuals, _, coefficients, diagnostics = subtract_gaia_model(source, progress=progress)
-        if not args.no_residual_cache:
-            np.savez_compressed(
-                args.residual_cache,
-                residuals=residuals,
-                coefficients=coefficients,
-                diagnostics=np.bytes_(json.dumps(diagnostics)),
-                cache_key=np.bytes_(cache_key),
-            )
-    if args.background_outlier_sigma > 0:
-        scattered = background_outliers(coefficients[:, -1], sigma=args.background_outlier_sigma)
-    else:
-        scattered = np.zeros(len(source.time), dtype=bool)
-    finite_bins = np.isfinite(residuals).all(axis=(1, 2))
-    use_bins = ~scattered & finite_bins
-    if not np.count_nonzero(use_bins):
-        raise ValueError("no finite residual bins remain after quality rejection")
-    meta.update(
-        fits_sha256=fits_hash,
-        gaia_cache_sha256=gaia_hash,
-        gaia_subtraction=diagnostics,
-        finite_residual_bins=int(np.count_nonzero(finite_bins)),
-        nonfinite_rejected_bin_indices=[int(x) for x in np.flatnonzero(~finite_bins)],
-        scattered_light_rejection={
-            "criterion": f"abs(fitted constant background - median) >= {args.background_outlier_sigma} MAD-scaled deviations",
-            "sigma": float(args.background_outlier_sigma),
-            "rejected_bin_indices": [int(x) for x in np.flatnonzero(scattered)],
-            "rejected_bins": int(np.count_nonzero(scattered)),
-        },
+    source, wcs, meta, residuals, coefficients = load_residuals(
+        args.fits,
+        args.gaia_cache,
+        args.residual_cache,
+        bin_hours=args.bin_hours,
+        limit_bins=args.limit_bins,
+        no_residual_cache=args.no_residual_cache,
     )
+    use_bins, rejection_meta = quality_bins(
+        residuals, coefficients, background_sigma=args.background_outlier_sigma
+    )
+    meta.update(rejection_meta)
     evaluate(residuals, source, wcs, args.out, meta, use_bins=use_bins)
 
 

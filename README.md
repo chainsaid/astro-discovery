@@ -25,7 +25,7 @@ The milestone tests whether the workflow can be reproduced and distinguish real 
 
 ## Project status
 
-The manual research workflow is available now: three versioned catalogs, incremental matching, and an outcome log. The first real-data pilot tested the published TESS TNO-2 case in Sector 19. Its temporal-subtraction result was **inconclusive**, not a recovery; a newer Gaia forward-model pilot is an improved guided benchmark but still not an end-to-end reproduction or independent validation. Neither catalog curation nor the discovery scan is scheduled.
+The manual research workflow is available now: three versioned catalogs, incremental matching, and an outcome log. The TESS TNO-2 pilot now performs **detection-level multi-epoch reproduction**: blind linear-motion scans recover the benchmark moving candidate in Sectors 19, 59, and 73 with coherent temporal controls. This is still not the complete all-sky discovery workflow, calibrated false-alarm measurement, or independent ground-archive confirmation. Neither catalog curation nor the discovery scan is scheduled.
 
 ## Quick start
 

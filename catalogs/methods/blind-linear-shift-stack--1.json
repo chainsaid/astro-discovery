@@ -1,0 +1,27 @@
+{
+  "capabilities": [
+    "tess-ffi-cutout"
+  ],
+  "controls": [
+    "time-reversed scan",
+    "permuted-time scan",
+    "fixed-trial split-data persistence",
+    "fixed-trial time reversal",
+    "stationary fixed-trial comparison",
+    "position clustering of repeated velocity samples"
+  ],
+  "entrypoint": "experiments/tess-tno2-sector19/blind_search.py",
+  "id": "blind-linear-shift-stack",
+  "kind": "methods",
+  "limitations": "Searches linear pixel motion in one small cutout and uses a physically motivated retrograde/ecliptic-like selection domain. Scores remain local MAD units rather than calibrated detection significance or false-alarm probability; bright-star residuals and scattered light can produce off-target artifacts. It does not perform orbit fitting or archival linkage.",
+  "sources": [
+    "https://arxiv.org/abs/2611.18452v1",
+    "https://www.anthropic.com/research/new-dwarf-planet-hidden-in-public-data"
+  ],
+  "speed_px_day": [
+    1,
+    3.2
+  ],
+  "title": "Blind linear-motion shift-and-stack with Gaia forward-model residuals",
+  "version": 1
+}

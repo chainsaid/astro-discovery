@@ -9,7 +9,7 @@ try:
     import numpy as np
 
     from orbit_fit import SkyObservation
-    from orbit_posterior import fit_orbit_parameters
+    from orbit_posterior import fit_orbit_parameters, thinned_flat_indices
 except ImportError as exc:
     np = None
     IMPORT_ERROR = exc
@@ -19,6 +19,19 @@ else:
 
 @unittest.skipIf(np is None, f"experiment dependencies unavailable: {IMPORT_ERROR}")
 class OrbitPosterior(unittest.TestCase):
+    def test_thinned_flat_indices_cover_all_walker_positions(self):
+        # emcee's flattened chain stores walkers contiguously within each step.
+        # A fixed stride must not collapse the stored posterior to a subset of
+        # walker lanes, as happened for 16 walkers with a stride of four.
+        walkers = 16
+        steps = 600
+        indices = thinned_flat_indices(walkers * steps, target_count=2000, seed=12)
+        lanes = indices % walkers
+        self.assertEqual(len(indices), 2000)
+        self.assertEqual(len(np.unique(lanes)), walkers)
+        self.assertEqual(indices[0] // walkers, 0)
+        self.assertEqual(indices[-1] // walkers, steps - 1)
+
     def test_benchmark_like_fit_reaches_small_gradient(self):
         # This regression case is numerically stiff because Lambert finite
         # differences amplify roundoff in the universal-variable solver.  The

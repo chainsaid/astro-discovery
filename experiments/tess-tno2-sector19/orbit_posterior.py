@@ -91,6 +91,12 @@ def fit_orbit_parameters(
     return result, optimum.x
 
 
+def thinned_flat_indices(flat_length, target_count=2000, seed=12):
+    count = min(int(target_count), int(flat_length))
+    rng = np.random.default_rng(seed + 1)
+    return np.sort(rng.choice(int(flat_length), size=count, replace=False))
+
+
 def posterior_sampler(
     observations,
     center_parameters,
@@ -134,7 +140,7 @@ def posterior_sampler(
     rows = []
     thinned_parameters = []
     elements = {key: [] for key in ["semimajor_axis_au", "eccentricity", "inclination_deg", "perihelion_au", "heliocentric_distance_au"]}
-    for parameters in chain[:: max(1, len(chain) // 2000)]:
+    for parameters in chain[thinned_flat_indices(len(chain), seed=seed)]:
         result = evaluate_parameters(
             observations, parameters, position_sigma_arcsec, rate_sigma_deg_day, light_time=light_time
         )

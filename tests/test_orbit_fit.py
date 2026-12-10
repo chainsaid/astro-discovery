@@ -1,0 +1,101 @@
+import sys
+import unittest
+from pathlib import Path
+
+EXPERIMENT = Path(__file__).resolve().parents[1] / "experiments" / "tess-tno2-sector19"
+sys.path.insert(0, str(EXPERIMENT))
+
+try:
+    import numpy as np
+
+    from orbit_fit import (
+        SkyObservation,
+        evaluate_chain,
+        lambert_zero_revolution,
+        orbit_elements,
+        predict_observation,
+        propagate_two_body,
+    )
+except ImportError as exc:
+    np = None
+    IMPORT_ERROR = exc
+else:
+    IMPORT_ERROR = None
+
+
+@unittest.skipIf(np is None, f"experiment dependencies unavailable: {IMPORT_ERROR}")
+class OrbitFit(unittest.TestCase):
+    def test_lambert_round_trip_recovers_endpoint_velocities(self):
+        r1 = np.array([10.0, 45.0, 20.0])
+        v1 = np.array([-0.0015, -0.0005, 0.0004])
+        dt = 500.0
+        r2, v2 = propagate_two_body(r1, v1, dt)
+        recovered1, recovered2 = lambert_zero_revolution(r1, r2, dt)
+        np.testing.assert_allclose(recovered1, v1, atol=1e-9)
+        np.testing.assert_allclose(recovered2, v2, atol=1e-9)
+
+    def test_evaluate_chain_recovers_synthetic_orbit_at_true_distances(self):
+        jd1 = 2458827.85454125
+        # A bound, inclined, prograde test particle well outside Neptune.
+        r1_ecl = np.array([8.0, 43.0, 35.0])
+        circular_speed = np.sqrt(0.0002959122082855911 / np.linalg.norm(r1_ecl))
+        tangent = np.cross([0.0, 0.0, 1.0], r1_ecl)
+        v1_ecl = tangent / np.linalg.norm(tangent) * circular_speed
+        elements = orbit_elements(r1_ecl, v1_ecl)
+        self.assertLess(elements["eccentricity"], 0.9)
+        self.assertGreater(elements["perihelion_au"], 15.0)
+
+        epochs = [jd1, jd1 + 1096.0, jd1 + 1468.0]
+        states = [(r1_ecl, v1_ecl)]
+        for jd in epochs[1:]:
+            states.append(propagate_two_body(r1_ecl, v1_ecl, jd - jd1))
+        observations = []
+        rhos = []
+        for index, (jd, (r, v)) in enumerate(zip(epochs, states)):
+            predicted = predict_observation(r, v, jd)
+            cosdec = np.cos(np.radians(predicted["dec_deg"]))
+            observations.append(SkyObservation(
+                label=str(index),
+                jd=jd,
+                ra_deg=predicted["ra_deg"],
+                dec_deg=predicted["dec_deg"],
+                dra_deg_day=predicted["east_rate_deg_day"] / cosdec,
+                ddec_deg_day=predicted["north_rate_deg_day"],
+            ))
+            # rho is the observer-object distance used by the Lambert reconstruction.
+            from orbit_fit import earth_state_ecliptic
+            earth, _ = earth_state_ecliptic(jd)
+            rhos.append(float(np.linalg.norm(r - earth)))
+
+        result = evaluate_chain(
+            observations,
+            rhos[0],
+            rhos[1],
+            position_sigma_arcsec=1.0,
+            rate_sigma_deg_day=1e-5,
+            light_time=False,
+        )
+        self.assertTrue(result["physical"])
+        self.assertLess(result["chi2"], 1e-4)
+        self.assertAlmostEqual(result["rho1_au"], rhos[0], places=6)
+
+    def test_direction_offsets_move_lambert_endpoint_positions(self):
+        jd1 = 2458827.85454125
+        observations = [
+            SkyObservation("a", jd1, 80.0, 39.0, -0.02, -0.001),
+            SkyObservation("b", jd1 + 1000.0, 82.0, 38.9, -0.02, -0.001),
+        ]
+        base = evaluate_chain(observations, 55.0, 55.0, light_time=False)
+        shifted = evaluate_chain(
+            observations,
+            55.0,
+            55.0,
+            light_time=False,
+            direction_offsets=[5.0, 0.0, 0.0, 0.0],
+        )
+        self.assertLess(abs(base["epochs"][0]["position_residual_arcsec"][0]), 1e-5)
+        self.assertGreater(abs(shifted["epochs"][0]["position_residual_arcsec"][0]), 1.0)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -8,7 +8,7 @@ sys.path.insert(0, str(EXPERIMENT))
 try:
     import numpy as np
 
-    from blind_search import cluster_candidates, json_ready, nearest_truth_trial, reversed_time_frames, scan_velocities, velocity_grid
+    from blind_search import cluster_candidates, json_ready, nearest_truth_trial, reversed_time_frames, scan_velocities, segmented_fixed_trial_scores, velocity_grid
 except ImportError as exc:  # experiment dependencies are optional for the stdlib framework tests
     np = None
     IMPORT_ERROR = exc
@@ -70,6 +70,25 @@ class BlindSearch(unittest.TestCase):
 
     def test_json_ready_converts_nonfinite_floats_to_null(self):
         self.assertEqual(json_ready({"a": float("nan"), "b": [float("inf"), 1.0]}), {"a": None, "b": [None, 1.0]})
+
+    def test_segmented_scores_detect_consistent_moving_source(self):
+        nt = 12
+        tau = np.arange(nt, dtype=float) - 5.5
+        rng = np.random.default_rng(2)
+        data = (0.002 * rng.normal(size=(nt, 30, 30))).astype("f4")
+        for i in range(nt):
+            data[i, 15, int(round(15 + tau[i]))] += 4.0
+        result = segmented_fixed_trial_scores(
+            data,
+            np.ones(nt),
+            tau,
+            {"x": 15, "y": 15, "vx": 1.0, "vy": 0.0},
+            count=6,
+        )
+        self.assertEqual(result["count"], 6)
+        self.assertLess(result["flux_chi2_per_dof"], 2.5)
+        self.assertGreater(result["without_strongest_fraction_of_full"], 0.6)
+        self.assertTrue(all(row["flux"] > 0 for row in result["rows"]))
 
     def test_scan_normalizes_weighted_mean(self):
         nt = 9

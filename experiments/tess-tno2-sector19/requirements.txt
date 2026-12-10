@@ -5,3 +5,4 @@ astroquery==0.4.7
 matplotlib==3.11.2
 numba==0.68.1
 tglc==0.8.1
+emcee==3.1.6

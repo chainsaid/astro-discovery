@@ -1,0 +1,314 @@
+{
+  "least_squares_fit": {
+    "rho1_au": 57.67984794158856,
+    "rho2_au": 56.66776467388013,
+    "chi2": 3.661801444243885,
+    "dof": 10,
+    "physical": true,
+    "light_time": true,
+    "elements": {
+      "semimajor_axis_au": 63.28555292279649,
+      "eccentricity": 0.4009729100929446,
+      "inclination_deg": 16.406872747748288,
+      "perihelion_au": 37.90976060050172,
+      "heliocentric_distance_au": 58.6261878652467,
+      "speed_au_day": 0.002327886564327171,
+      "angular_momentum_z": 0.12025891094016994
+    },
+    "epochs": [
+      {
+        "label": "s19",
+        "position_residual_arcsec": [
+          -1.7783488779640368,
+          -2.8341116422167603
+        ],
+        "rate_residual_deg_day": [
+          0.000204695125240191,
+          -8.197718200664999e-05
+        ],
+        "predicted": {
+          "ra_deg": 79.04836122727096,
+          "dec_deg": 38.93371886812275,
+          "east_rate_deg_day": -0.015159745216363039,
+          "north_rate_deg_day": -0.0011325674950062386,
+          "geocentric_distance_au": 57.67984794158856
+        }
+      },
+      {
+        "label": "s59",
+        "position_residual_arcsec": [
+          4.930467873503742,
+          9.13380706922056
+        ],
+        "rate_residual_deg_day": [
+          0.00016136587883983262,
+          6.768348209772754e-05
+        ],
+        "predicted": {
+          "ra_deg": 82.08085096965169,
+          "dec_deg": 38.86751161464513,
+          "east_rate_deg_day": -0.015382935125027116,
+          "north_rate_deg_day": -0.0006902749641740728,
+          "geocentric_distance_au": 56.66776467222967
+        }
+      },
+      {
+        "label": "s73",
+        "position_residual_arcsec": [
+          -0.6420145573564718,
+          -7.778179770441826
+        ],
+        "rate_residual_deg_day": [
+          -0.000244848085425917,
+          0.00027156584761997365
+        ],
+        "predicted": {
+          "ra_deg": 82.97427212382786,
+          "dec_deg": 38.821139191230586,
+          "east_rate_deg_day": -0.015525691883217353,
+          "north_rate_deg_day": -0.0011511157944346392,
+          "geocentric_distance_au": 56.31807067435374
+        }
+      }
+    ],
+    "normalized_residuals": [
+      -0.2222936097455046,
+      -0.35426395527709503,
+      0.6163084841879678,
+      1.14172588365257,
+      -0.08025181966955898,
+      -0.9722724713052282,
+      0.409390250480382,
+      -0.1639543640133,
+      0.3227317576796652,
+      0.13536696419545508,
+      -0.4896961708518339,
+      0.5431316952399473
+    ],
+    "initial_state_ecliptic": {
+      "jd": 2458827.521410231,
+      "observer_reference_jd": 2458827.85454125,
+      "r_au": [
+        8.733728576406122,
+        55.796035752157536,
+        15.733857858415547
+      ],
+      "v_au_day": [
+        -0.0022327334748563654,
+        -0.0004944927942484679,
+        -0.0004352401211597126
+      ]
+    },
+    "parameter_values": {
+      "rho1_au": 57.67984794158856,
+      "rho2_au": 56.66776467388013,
+      "east1_offset_arcsec": -1.7783488782695451,
+      "north1_offset_arcsec": -2.8341116426364685,
+      "east2_offset_arcsec": 4.930460941889447,
+      "north2_offset_arcsec": 9.133807373437671
+    },
+    "astrometric_parameter_dof": 6,
+    "optimizer": {
+      "success": true,
+      "message": "`xtol` termination condition is satisfied.",
+      "cost": 1.8309007221219424,
+      "optimality": 37.15123413121476,
+      "evaluations": 19
+    }
+  },
+  "posterior": {
+    "model": "astrometric two-body posterior over two epochs' sky positions and distances; retarded light time; heliocentric Earth observer approximation",
+    "walkers": 16,
+    "steps": 400,
+    "burn": 150,
+    "runtime_seconds": 25.120001554489136,
+    "acceptance_fraction_mean": 0.5192187500000001,
+    "parameter_summary": {
+      "rho1_au": {
+        "median": 57.601939610666896,
+        "sigma68_low": 0.9073878988506294,
+        "sigma68_high": 1.0220128843559024
+      },
+      "rho2_au": {
+        "median": 56.50292900757881,
+        "sigma68_low": 1.0593487552619507,
+        "sigma68_high": 1.0734766984312216
+      },
+      "east1_offset_arcsec": {
+        "median": -0.9525349856759506,
+        "sigma68_low": 7.425263149093959,
+        "sigma68_high": 7.986132828156093
+      },
+      "north1_offset_arcsec": {
+        "median": -1.5553959907293464,
+        "sigma68_low": 7.062672456277831,
+        "sigma68_high": 8.745274690808065
+      },
+      "east2_offset_arcsec": {
+        "median": 0.19564241586467945,
+        "sigma68_low": 7.722978619215988,
+        "sigma68_high": 8.188403955690688
+      },
+      "north2_offset_arcsec": {
+        "median": 9.417364051804725,
+        "sigma68_low": 4.937486270129334,
+        "sigma68_high": 5.618713203116727
+      }
+    },
+    "orbital_element_summary": {
+      "semimajor_axis_au": {
+        "median": 65.69705798297318,
+        "sigma68_low": 4.797771065587419,
+        "sigma68_high": 5.963100830551397
+      },
+      "eccentricity": {
+        "median": 0.45086312895762465,
+        "sigma68_low": 0.09365986581073965,
+        "sigma68_high": 0.07729691368573849
+      },
+      "inclination_deg": {
+        "median": 16.414602750576705,
+        "sigma68_low": 0.01881626547203652,
+        "sigma68_high": 0.01794892810465143
+      },
+      "perihelion_au": {
+        "median": 36.122559336782466,
+        "sigma68_low": 3.728559031264126,
+        "sigma68_high": 4.802416273779286
+      },
+      "heliocentric_distance_au": {
+        "median": 58.44127915926795,
+        "sigma68_low": 0.8726516267858742,
+        "sigma68_high": 1.137610973790224
+      }
+    },
+    "best_posterior_sample": {
+      "rho1_au": 58.079013718218924,
+      "rho2_au": 57.026386369943964,
+      "chi2": 3.6828388795668627,
+      "dof": 10,
+      "physical": true,
+      "light_time": true,
+      "elements": {
+        "semimajor_axis_au": 66.006962336661,
+        "eccentricity": 0.4181537442878053,
+        "inclination_deg": 16.404974001666755,
+        "perihelion_au": 38.40590388652207,
+        "heliocentric_distance_au": 59.02535191468647,
+        "speed_au_day": 0.0023544784036192003,
+        "angular_momentum_z": 0.12178442995847868
+      },
+      "epochs": [
+        {
+          "label": "s19",
+          "position_residual_arcsec": [
+            -0.5721793913314157,
+            -5.026469147685396
+          ],
+          "rate_residual_deg_day": [
+            0.00032120187704703755,
+            -7.378846342794248e-05
+          ],
+          "predicted": {
+            "ra_deg": 79.04879195085789,
+            "dec_deg": 38.93310988146896,
+            "east_rate_deg_day": -0.015043238464556193,
+            "north_rate_deg_day": -0.001124378776427531,
+            "geocentric_distance_au": 58.079013718218945
+          }
+        },
+        {
+          "label": "s59",
+          "position_residual_arcsec": [
+            2.2414658435004022,
+            9.003616842092416
+          ],
+          "rate_residual_deg_day": [
+            0.0002721511990710773,
+            7.172872586879743e-05
+          ],
+          "predicted": {
+            "ra_deg": 82.07989162442743,
+            "dec_deg": 38.867475461158634,
+            "east_rate_deg_day": -0.015272149804795871,
+            "north_rate_deg_day": -0.0006862297204030029,
+            "geocentric_distance_au": 57.02638636770073
+          }
+        },
+        {
+          "label": "s73",
+          "position_residual_arcsec": [
+            0.3781158290375663,
+            -7.158934499353266
+          ],
+          "rate_residual_deg_day": [
+            -0.00013564271803585826,
+            0.00027833594032651955
+          ],
+          "predicted": {
+            "ra_deg": 82.97463583498006,
+            "dec_deg": 38.821311203951865,
+            "east_rate_deg_day": -0.015416486515827294,
+            "north_rate_deg_day": -0.0011443457017280933,
+            "geocentric_distance_au": 56.66336149929061
+          }
+        }
+      ],
+      "normalized_residuals": [
+        -0.07152242391642696,
+        -0.6283086434606745,
+        0.2801832304375503,
+        1.125452105261552,
+        0.04726447862969579,
+        -0.8948668124191582,
+        0.6424037540940751,
+        -0.14757692685588497,
+        0.5443023981421546,
+        0.14345745173759486,
+        -0.2712854360717165,
+        0.5566718806530391
+      ],
+      "initial_state_ecliptic": {
+        "jd": 2458827.5191048416,
+        "observer_reference_jd": 2458827.85454125,
+        "r_au": [
+          8.792457822358513,
+          56.175723806109865,
+          15.842124508862124
+        ],
+        "v_au_day": [
+          -0.0022506223431760747,
+          -0.0005283970964098494,
+          -0.00044616603413022405
+        ]
+      }
+    },
+    "sample_count": 4000
+  },
+  "input_observations": [
+    {
+      "label": "s19",
+      "jd": 2458827.85454125,
+      "ra_deg": 79.04899627375156,
+      "dec_deg": 38.934506123077114,
+      "dra_deg_day": -0.019752069969172226,
+      "ddec_deg_day": -0.0010505903129995886
+    },
+    {
+      "label": "s59",
+      "jd": 2459924.2035805252,
+      "ra_deg": 82.07909194576499,
+      "dec_deg": 38.864974459205925,
+      "dra_deg_day": -0.01996373529726725,
+      "ddec_deg_day": -0.0007579584462718003
+    },
+    {
+      "label": "s73",
+      "jd": 2460296.6756324377,
+      "ra_deg": 82.97450102363167,
+      "dec_deg": 38.823299796946216,
+      "dra_deg_day": -0.019613882080079748,
+      "ddec_deg_day": -0.001422681642054613
+    }
+  ]
+}

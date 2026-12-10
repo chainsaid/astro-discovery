@@ -222,6 +222,62 @@ def fixed_trial_scores(data, weights, tau, candidate):
     return {
         "full_fixed_pixel_score": float((stacked[candidate["y"], candidate["x"]] - np.nanmedian(stacked[ann])) / sigma),
         "splits": fixed_trial_split_scores(data, weights, tau, candidate),
+        "segments": segmented_fixed_trial_scores(data, weights, tau, candidate),
+    }
+
+
+def stacked_pixel_measurement(data, weights, tau, candidate, use):
+    yy, xx = np.indices(data.shape[1:])
+    ann = ((xx - candidate["x"])**2 + (yy - candidate["y"])**2 >= 9**2) & \
+          ((xx - candidate["x"])**2 + (yy - candidate["y"])**2 <= 20**2)
+    displacement = np.array([candidate["vx"], candidate["vy"]])[:, None] * tau
+    stacked = pilot.stack(data[use], weights[use], displacement[:, use])
+    local = stacked[ann]
+    background = float(np.nanmedian(local))
+    sigma = pilot.mad(local)
+    flux = float(stacked[candidate["y"], candidate["x"]] - background)
+    return {
+        "flux": flux,
+        "background": background,
+        "local_mad": float(sigma),
+        "score": float(flux / sigma) if sigma and np.isfinite(sigma) else None,
+        "frames": int(np.count_nonzero(use)),
+    }
+
+
+def segment_masks(tau, count=6):
+    order = np.argsort(tau)
+    return [
+        np.isin(np.arange(len(tau)), indices)
+        for indices in np.array_split(order, count)
+        if len(indices)
+    ]
+
+
+def segmented_fixed_trial_scores(data, weights, tau, candidate, count=6):
+    masks = segment_masks(tau, count=count)
+    rows = []
+    for index, mask in enumerate(masks):
+        rows.append(dict(segment=index, **stacked_pixel_measurement(data, weights, tau, candidate, mask)))
+    flux = np.array([row["flux"] for row in rows])
+    sigma = np.array([max(row["local_mad"], 1e-12) for row in rows])
+    inverse_variance = 1.0 / sigma**2
+    mean = float(np.sum(flux * inverse_variance) / np.sum(inverse_variance))
+    chi2_dof = float(np.sum(((flux - mean) / sigma)**2) / max(len(rows) - 1, 1))
+    strongest = int(np.argmax(flux))
+    keep = np.ones(len(tau), dtype=bool)
+    strongest_times = masks[strongest]
+    keep[strongest_times] = False
+    without = stacked_pixel_measurement(data, weights, tau, candidate, keep)
+    full = stacked_pixel_measurement(data, weights, tau, candidate, np.ones(len(tau), dtype=bool))
+    full_score = full["score"] or 0.0
+    return {
+        "count": int(len(rows)),
+        "flux_chi2_per_dof": chi2_dof,
+        "strongest_segment": strongest,
+        "without_strongest_score": without["score"],
+        "without_strongest_fraction_of_full": float((without["score"] or 0.0) / full_score) if full_score else None,
+        "rows": rows,
     }
 
 

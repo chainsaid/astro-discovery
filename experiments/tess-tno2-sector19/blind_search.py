@@ -297,14 +297,16 @@ def match_truth(candidates, truth):
     matches = []
     for candidate in candidates:
         position_error = float(np.hypot(candidate["x"] - truth["x"], candidate["y"] - truth["y"]))
-        velocity_error = float(np.hypot(candidate["vx"] - truth["vx"], candidate["vy"] - truth["vy"]))
+        candidate_vx, candidate_vy = candidate.get("mean_vx", candidate["vx"]), candidate.get("mean_vy", candidate["vy"])
+        velocity_error = float(np.hypot(candidate_vx - truth["vx"], candidate_vy - truth["vy"]))
         matches.append(dict(candidate, position_error_px=position_error,
                             velocity_error_px_per_day=velocity_error))
     return matches
 
 
-def nearest_truth_trial(out, vxs, vys, domain, truth, axs=None, ays=None):
-    nearest = int(np.argmin((vxs - truth["vx"])**2 + (vys - truth["vy"])**2))
+def nearest_truth_trial(out, vxs, vys, domain, truth, axs=None, ays=None, slope_offset=0.0, grid_truth=None):
+    grid_truth = grid_truth or truth
+    nearest = int(np.argmin((vxs - grid_truth["vx"])**2 + (vys - grid_truth["vy"])**2))
     row = {
         "z": float(out[nearest, 0]),
         "x": int(out[nearest, 1]),
@@ -317,9 +319,35 @@ def nearest_truth_trial(out, vxs, vys, domain, truth, axs=None, ays=None):
     row["in_domain"] = bool(domain[nearest])
     finite_z = np.isfinite(out[:, 0])
     row["rank_in_domain"] = int(np.count_nonzero((out[:, 0] > out[nearest, 0]) & domain & finite_z) + 1) if domain[nearest] and np.isfinite(out[nearest, 0]) else None
+    row["mean_vx"], row["mean_vy"] = mean_motion_velocity(row, slope_offset)
     row["position_error_px"] = float(np.hypot(row["x"] - truth["x"], row["y"] - truth["y"]))
-    row["velocity_error_px_per_day"] = float(np.hypot(row["vx"] - truth["vx"], row["vy"] - truth["vy"]))
+    row["velocity_error_px_per_day"] = float(np.hypot(row["mean_vx"] - truth["vx"], row["mean_vy"] - truth["vy"]))
     return row
+
+
+def quadratic_slope_offset(tau, weights):
+    """Time offset converting quadratic reference velocities to linear-regression mean rates."""
+    tau = np.asarray(tau, dtype=float)
+    weights = np.asarray(weights, dtype=float)
+    weights = weights / np.sum(weights)
+    mean_t = float(np.sum(weights * tau))
+    moment2 = float(np.sum(weights * tau**2))
+    moment3 = float(np.sum(weights * tau**3))
+    variance = moment2 - mean_t**2
+    if variance <= 0:
+        return 0.0
+    covariance_t_t2 = moment3 - mean_t * moment2
+    return float(0.5 * covariance_t_t2 / variance)
+
+
+def mean_motion_velocity(candidate, slope_offset):
+    """Linear-regression mean velocity of a quadratic candidate over the sector."""
+    ax = float(candidate.get("ax", candidate.get("quadratic_x_px_day2", 0.0)))
+    ay = float(candidate.get("ay", candidate.get("quadratic_y_px_day2", 0.0)))
+    return (
+        float(candidate["vx"] + ax * slope_offset),
+        float(candidate["vy"] + ay * slope_offset),
+    )
 
 
 def candidate_displacement(tau, candidate):
@@ -457,7 +485,7 @@ def candidate_fixed_trial_scores(data, weights, tau, candidates, max_candidates=
             "y": candidate["y"],
             "vx": candidate["vx"],
             "vy": candidate["vy"],
-            **{key: candidate[key] for key in ("z", "ax", "ay") if key in candidate},
+            **{key: candidate[key] for key in ("z", "ax", "ay", "mean_vx", "mean_vy") if key in candidate},
             "forward_time": fixed_trial_scores(data, weights, tau, candidate),
             "reversed_time": fixed_trial_scores(reversed_data, reversed_weights, reversed_tau, time_reversed_candidate(candidate)),
             "stationary_velocity": fixed_trial_scores(data, weights, tau, stationary),

@@ -2,21 +2,21 @@
   "mode": "chain-level scrambled-time false-alarm diagnostic",
   "limitation": "Trial indices pair independently generated within-sector time scrambles. This tests spurious cross-epoch geometrical/parallax coherence but is still an empirical diagnostic, not a formal global false-alarm probability.",
   "trial_count": 20,
-  "observed_chi2": 33.241413661073395,
+  "observed_chi2": 35.08521682020581,
   "sigmas": {
     "position_deg": 0.003,
     "velocity_deg_day": 0.0002
   },
-  "control_chi2_median": 524.6003723110981,
-  "control_chi2_min": 283.2980206805147,
-  "control_chi2_max": 1154.9960683720249,
+  "control_chi2_median": 535.2833517972197,
+  "control_chi2_min": 264.9310852688751,
+  "control_chi2_max": 1183.698908616193,
   "exceedances_chi2_le_observed": 0,
   "empirical_exceedance_rate": 0.047619047619047616,
   "trials": [
     {
       "trial": 0,
-      "chi2": 474.1696642579119,
-      "distance_au": 100.73666205664193,
+      "chi2": 428.45716615728224,
+      "distance_au": 100.77549582655868,
       "epoch_ranks": {
         "s19": 2,
         "s59": 4,
@@ -26,8 +26,8 @@
     },
     {
       "trial": 1,
-      "chi2": 549.7062049710254,
-      "distance_au": 112.28593606861678,
+      "chi2": 577.8989868799822,
+      "distance_au": 112.30525077839201,
       "epoch_ranks": {
         "s19": 3,
         "s59": 4,
@@ -37,8 +37,8 @@
     },
     {
       "trial": 2,
-      "chi2": 598.1970942403178,
-      "distance_au": 118.80594757718936,
+      "chi2": 605.0628992680802,
+      "distance_au": 118.8180445269726,
       "epoch_ranks": {
         "s19": 3,
         "s59": 7,
@@ -48,8 +48,8 @@
     },
     {
       "trial": 3,
-      "chi2": 335.5086680201932,
-      "distance_au": 117.59678033080107,
+      "chi2": 343.21114775662096,
+      "distance_au": 117.6115384384488,
       "epoch_ranks": {
         "s19": 7,
         "s59": 4,
@@ -59,8 +59,8 @@
     },
     {
       "trial": 4,
-      "chi2": 335.6272795815067,
-      "distance_au": 110.9683948971449,
+      "chi2": 339.76844715273063,
+      "distance_au": 111.00064917629965,
       "epoch_ranks": {
         "s19": 2,
         "s59": 8,
@@ -70,8 +70,8 @@
     },
     {
       "trial": 5,
-      "chi2": 535.9855332875304,
-      "distance_au": 119.05952629849142,
+      "chi2": 503.4936413625113,
+      "distance_au": 119.09059893396696,
       "epoch_ranks": {
         "s19": 4,
         "s59": 1,
@@ -81,8 +81,8 @@
     },
     {
       "trial": 6,
-      "chi2": 798.498377246517,
-      "distance_au": 62.66451764215652,
+      "chi2": 718.4508118779995,
+      "distance_au": 62.677858345671524,
       "epoch_ranks": {
         "s19": 9,
         "s59": 7,
@@ -92,8 +92,8 @@
     },
     {
       "trial": 7,
-      "chi2": 1098.7325165937757,
-      "distance_au": 93.10786191256945,
+      "chi2": 1037.2301807153383,
+      "distance_au": 93.16858194800956,
       "epoch_ranks": {
         "s19": 5,
         "s59": 6,
@@ -103,8 +103,8 @@
     },
     {
       "trial": 8,
-      "chi2": 283.2980206805147,
-      "distance_au": 120.86900143747715,
+      "chi2": 264.9310852688751,
+      "distance_au": 120.91167781932737,
       "epoch_ranks": {
         "s19": 8,
         "s59": 3,
@@ -114,8 +114,8 @@
     },
     {
       "trial": 9,
-      "chi2": 348.46607366370404,
-      "distance_au": 101.58294494581794,
+      "chi2": 324.13054272188367,
+      "distance_au": 101.59782034359449,
       "epoch_ranks": {
         "s19": 7,
         "s59": 6,
@@ -125,8 +125,8 @@
     },
     {
       "trial": 10,
-      "chi2": 1154.9960683720249,
-      "distance_au": 102.2040016168649,
+      "chi2": 1152.8394067367262,
+      "distance_au": 102.21746709119087,
       "epoch_ranks": {
         "s19": 5,
         "s59": 3,
@@ -136,8 +136,8 @@
     },
     {
       "trial": 11,
-      "chi2": 1009.0750242328711,
-      "distance_au": 113.1076422993757,
+      "chi2": 1005.5819804163633,
+      "distance_au": 113.11151056084125,
       "epoch_ranks": {
         "s19": 3,
         "s59": 5,
@@ -147,8 +147,8 @@
     },
     {
       "trial": 12,
-      "chi2": 433.59629213615153,
-      "distance_au": 110.34399392378053,
+      "chi2": 429.9761118570162,
+      "distance_au": 110.35814221867865,
       "epoch_ranks": {
         "s19": 3,
         "s59": 7,
@@ -158,8 +158,8 @@
     },
     {
       "trial": 13,
-      "chi2": 312.3043310713857,
-      "distance_au": 98.70681132452879,
+      "chi2": 335.26774302506846,
+      "distance_au": 98.72779089300111,
       "epoch_ranks": {
         "s19": 4,
         "s59": 8,
@@ -169,8 +169,8 @@
     },
     {
       "trial": 14,
-      "chi2": 669.7674180034791,
-      "distance_au": 85.05537906222729,
+      "chi2": 658.474363225662,
+      "distance_au": 85.06510962223473,
       "epoch_ranks": {
         "s19": 5,
         "s59": 10,
@@ -180,8 +180,8 @@
     },
     {
       "trial": 15,
-      "chi2": 513.2152113346658,
-      "distance_au": 117.35691107172207,
+      "chi2": 543.8047769601515,
+      "distance_au": 117.41337013096152,
       "epoch_ranks": {
         "s19": 6,
         "s59": 3,
@@ -191,8 +191,8 @@
     },
     {
       "trial": 16,
-      "chi2": 460.8594259400826,
-      "distance_au": 74.10126674363268,
+      "chi2": 477.9506179942869,
+      "distance_au": 74.10681797999199,
       "epoch_ranks": {
         "s19": 7,
         "s59": 10,
@@ -202,8 +202,8 @@
     },
     {
       "trial": 17,
-      "chi2": 1152.7787927121776,
-      "distance_au": 113.54556200061415,
+      "chi2": 1183.698908616193,
+      "distance_au": 113.57621977176942,
       "epoch_ranks": {
         "s19": 2,
         "s59": 5,
@@ -213,8 +213,8 @@
     },
     {
       "trial": 18,
-      "chi2": 502.90700438998425,
-      "distance_au": 133.33066233029925,
+      "chi2": 526.7619266342879,
+      "distance_au": 133.36355167104966,
       "epoch_ranks": {
         "s19": 4,
         "s59": 3,
@@ -224,8 +224,8 @@
     },
     {
       "trial": 19,
-      "chi2": 691.3919654506784,
-      "distance_au": 117.08345376986748,
+      "chi2": 703.6243677523395,
+      "distance_au": 117.10184954966842,
       "epoch_ranks": {
         "s19": 2,
         "s59": 5,

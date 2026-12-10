@@ -8,7 +8,7 @@ sys.path.insert(0, str(EXPERIMENT))
 try:
     import numpy as np
 
-    from blind_search import candidate_displacement, circular_distance_from_speed, cluster_candidates, json_ready, nearest_truth_trial, reversed_time_frames, scan_curved_velocities, scan_velocities, segmented_fixed_trial_scores, time_reversed_candidate, velocity_grid
+    from blind_search import candidate_displacement, circular_distance_from_speed, cluster_candidates, json_ready, mean_motion_velocity, nearest_truth_trial, quadratic_slope_offset, reversed_time_frames, scan_curved_velocities, scan_velocities, segmented_fixed_trial_scores, time_reversed_candidate, velocity_grid
 except ImportError as exc:  # experiment dependencies are optional for the stdlib framework tests
     np = None
     IMPORT_ERROR = exc
@@ -95,6 +95,18 @@ class BlindSearch(unittest.TestCase):
         scale = 21.0 / 3600.0
         self.assertAlmostEqual(circular_distance_from_speed(1.0, scale), 156.46, places=1)
         self.assertAlmostEqual(circular_distance_from_speed(6.0, scale), 23.33, places=1)
+
+    def test_quadratic_mean_motion_uses_sector_time_distribution(self):
+        tau = np.array([-2.0, 0.0, 3.0])
+        weights = np.ones(3)
+        offset = quadratic_slope_offset(tau, weights)
+        candidate = {"vx": -2.0, "vy": 0.1, "ax": -0.01, "ay": -0.02}
+        mean_vx, mean_vy = mean_motion_velocity(candidate, offset)
+        slope = (tau - tau.mean()) ** 2
+        expected_vx = -2.0 - 0.01 * np.sum((tau - tau.mean()) * (tau**2)) / (2 * np.sum(slope))
+        expected_vy = 0.1 - 0.02 * np.sum((tau - tau.mean()) * (tau**2)) / (2 * np.sum(slope))
+        self.assertAlmostEqual(mean_vx, expected_vx)
+        self.assertAlmostEqual(mean_vy, expected_vy)
 
     def test_time_reversed_candidate_reverses_curved_displacement(self):
         tau = np.array([-2.0, 0.5, 3.0])

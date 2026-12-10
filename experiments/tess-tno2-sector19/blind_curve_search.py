@@ -60,6 +60,7 @@ def scan_curve_search(args):
     data, weights, _ = blind_search.prepare_search_frames(residuals[use_bins], tm)
     reference_epoch = float(np.median(source.time))
     tau = tm - reference_epoch
+    slope_offset = blind_search.quadratic_slope_offset(tau, weights)
     geometry = blind_search.parallax_geometry(wcs, reference_epoch, data.shape[1:])
     scale = blind_search.pixel_scale_deg(wcs, data.shape[1:])
 
@@ -105,12 +106,16 @@ def scan_curve_search(args):
         "input_bins": int(len(source.time)),
         "retained_bins": int(len(tm)),
         "reference_epoch_btjd": reference_epoch,
+        "quadratic_velocity_slope_offset_days": slope_offset,
         **rejection_meta,
         **meta,
     }
     result["forward_time"] = blind_search.summarize_scan(
         forward, vxs, vys, domain, axs=axs, ays=ays
     )
+    for rows in (result["forward_time"]["top"], result["forward_time"]["clustered_candidates"]):
+        for row in rows:
+            row["mean_vx"], row["mean_vy"] = blind_search.mean_motion_velocity(row, slope_offset)
     result["forward_time"]["scan_seconds"] = float(scan_seconds)
 
     if not args.no_time_controls:
@@ -138,12 +143,13 @@ def scan_curve_search(args):
 
     truth = blind_search.fitted_truth_track(tm, wcs, reference_epoch)
     result["post_selection_benchmark_truth"] = truth
-    result["post_selection_benchmark_quadratic_truth"] = fitted_truth_quadratic_track(tm, wcs, reference_epoch)
+    quadratic_truth = fitted_truth_quadratic_track(tm, wcs, reference_epoch)
+    result["post_selection_benchmark_quadratic_truth"] = quadratic_truth
     result["post_selection_candidate_matches"] = blind_search.match_truth(
         result["forward_time"]["clustered_candidates"], truth
     )
     result["post_selection_nearest_truth_trial"] = blind_search.nearest_truth_trial(
-        forward, vxs, vys, domain, truth, axs=axs, ays=ays
+        forward, vxs, vys, domain, truth, axs=axs, ays=ays, slope_offset=slope_offset, grid_truth=quadratic_truth
     )
     candidate_scores = blind_search.candidate_fixed_trial_scores(
         data, weights, tau, result["forward_time"]["clustered_candidates"], max_candidates=args.score_candidates

@@ -38,6 +38,7 @@ def main():
     data, weights, _ = blind_search.prepare_search_frames(residuals[use_bins], tm)
     reference_epoch = float(np.median(source.time))
     tau = tm - reference_epoch
+    slope_offset = blind_search.quadratic_slope_offset(tau, weights)
     geometry = blind_search.parallax_geometry(wcs, reference_epoch, data.shape[1:])
     scale = blind_search.pixel_scale_deg(wcs, data.shape[1:])
     vxs_all, vys_all = blind_search.velocity_grid(
@@ -68,6 +69,8 @@ def main():
             data, weights, scrambled_tau, vxs, vys, axs, ays, args.margin
         )
         summary = blind_search.summarize_scan(out, vxs, vys, domain, axs=axs, ays=ays)
+        for row in summary["clustered_candidates"]:
+            row["mean_vx"], row["mean_vy"] = blind_search.mean_motion_velocity(row, slope_offset)
         trials.append(summary["clustered_candidates"])
         print(f"curve control trial {trial + 1}/{args.trials}", flush=True)
 
@@ -83,6 +86,7 @@ def main():
         },
         "curvature_model": geometry,
         "reference_epoch_btjd": reference_epoch,
+        "quadratic_velocity_slope_offset_days": slope_offset,
         "elapsed_seconds": float(time.time() - started_all),
         **rejection_meta,
         **meta,

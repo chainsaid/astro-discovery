@@ -16,7 +16,7 @@ from astropy.io import fits
 from astropy.time import Time
 from astropy.wcs import WCS
 
-from blind_search import json_ready
+from blind_search import json_ready, mean_motion_velocity
 from gaia_pilot import sha256_file
 
 solar_system_ephemeris.set("builtin")
@@ -63,14 +63,20 @@ def load_epoch(label, fits_path, metrics_path, max_candidates, candidate_set="fo
         candidate_rows = metrics["forward_time"]["clustered_candidates"]
     else:
         candidate_rows = metrics["time_controls"][candidate_set]["clustered_candidates"]
+    slope_offset = float(metrics.get("quadratic_velocity_slope_offset_days", 0.0))
     candidates = []
     for candidate in candidate_rows[:max_candidates]:
+        vx, vy = candidate.get("mean_vx", candidate["vx"]), candidate.get("mean_vy", candidate["vy"])
+        if "mean_vx" not in candidate or "mean_vy" not in candidate:
+            vx, vy = mean_motion_velocity(candidate, slope_offset)
         ra, dec = wcs.pixel_to_world_values(candidate["x"], candidate["y"])
         jacobian = local_wcs_jacobian(wcs, candidate["x"], candidate["y"])
-        dra = jacobian["dra_dx"] * candidate["vx"] + jacobian["dra_dy"] * candidate["vy"]
-        ddec = jacobian["ddec_dx"] * candidate["vx"] + jacobian["ddec_dy"] * candidate["vy"]
+        dra = jacobian["dra_dx"] * vx + jacobian["dra_dy"] * vy
+        ddec = jacobian["ddec_dx"] * vx + jacobian["ddec_dy"] * vy
         candidates.append({
             **candidate,
+            "mean_vx": float(vx),
+            "mean_vy": float(vy),
             "ra_deg": float(ra),
             "dec_deg": float(dec),
             "dra_deg_day": float(dra),

@@ -7,21 +7,26 @@ import numpy as np
 from astropy.io import fits
 from astropy.wcs import WCS
 
-from blind_search import json_ready
+from blind_search import json_ready, mean_motion_velocity
 import link_epochs as le
 
 
-def convert_candidates(fits_path, candidates):
+def convert_candidates(fits_path, candidates, slope_offset=0.0):
     with fits.open(fits_path) as hdul:
         wcs = WCS(hdul[2].header).celestial
     converted = []
     for candidate in candidates:
         ra, dec = wcs.pixel_to_world_values(candidate["x"], candidate["y"])
         jacobian = le.local_wcs_jacobian(wcs, candidate["x"], candidate["y"])
-        dra = jacobian["dra_dx"] * candidate["vx"] + jacobian["dra_dy"] * candidate["vy"]
-        ddec = jacobian["ddec_dx"] * candidate["vx"] + jacobian["ddec_dy"] * candidate["vy"]
+        vx, vy = candidate.get("mean_vx", candidate["vx"]), candidate.get("mean_vy", candidate["vy"])
+        if "mean_vx" not in candidate or "mean_vy" not in candidate:
+            vx, vy = mean_motion_velocity(candidate, slope_offset)
+        dra = jacobian["dra_dx"] * vx + jacobian["dra_dy"] * vy
+        ddec = jacobian["ddec_dx"] * vx + jacobian["ddec_dy"] * vy
         converted.append({
             **candidate,
+            "mean_vx": float(vx),
+            "mean_vy": float(vy),
             "ra_deg": float(ra),
             "dec_deg": float(dec),
             "dra_deg_day": float(dra),
@@ -61,7 +66,10 @@ def prepare_epoch(label, fits_path, blind_metrics_path, control_metrics_path):
     converted = []
     crval = None
     for candidates in trials:
-        epoch_candidates, crval = convert_candidates(fits_path, candidates)
+        epoch_candidates, crval = convert_candidates(
+            fits_path, candidates,
+            slope_offset=float(control_metrics.get("quadratic_velocity_slope_offset_days", 0.0)),
+        )
         converted.append(epoch_candidates)
     return {
         "label": label,

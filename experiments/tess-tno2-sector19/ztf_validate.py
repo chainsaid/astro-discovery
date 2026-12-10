@@ -33,8 +33,9 @@ def load_quadratic_ephemeris(link_metrics_path, fits_metrics_epochs):
     """Fit quadratic heliocentric motion plus parallax to the frozen top chain."""
     link_metrics = json.loads(Path(link_metrics_path).read_text(encoding="utf-8"))
     top = link_metrics["top_physical_chain"]
+    candidate_set = link_metrics.get("candidate_set", "forward_time")
     epochs = [
-        le.load_epoch(label, Path(fits_path), Path(metrics_path), 10)
+        le.load_epoch(label, Path(fits_path), Path(metrics_path), 10, candidate_set=candidate_set)
         for label, fits_path, metrics_path in fits_metrics_epochs
     ]
     ra_ref = float(np.mean([epoch["crval"][0] for epoch in epochs]))
@@ -111,7 +112,21 @@ def predict_position(ephemeris, jd):
 
 
 def query_ztf_metadata(ra, dec, size_deg, jd_min, jd_max, cache_path):
-    if cache_path.exists():
+    query = {
+        "ra": round(float(ra), 6),
+        "dec": round(float(dec), 6),
+        "size_deg": round(float(size_deg), 4),
+        "jd_min": round(float(jd_min), 5),
+        "jd_max": round(float(jd_max), 5),
+    }
+    query_path = cache_path.with_name(cache_path.name + ".query.json")
+    cache_matches = False
+    if cache_path.exists() and query_path.exists():
+        try:
+            cache_matches = json.loads(query_path.read_text(encoding="utf-8")) == query
+        except json.JSONDecodeError:
+            cache_matches = False
+    if cache_matches:
         text = cache_path.read_text(encoding="utf-8")
     else:
         params = {
@@ -124,6 +139,7 @@ def query_ztf_metadata(ra, dec, size_deg, jd_min, jd_max, cache_path):
         text = urllib.request.urlopen(url, timeout=120).read().decode()
         cache_path.parent.mkdir(parents=True, exist_ok=True)
         cache_path.write_text(text, encoding="utf-8")
+        query_path.write_text(json.dumps(query, sort_keys=True), encoding="utf-8")
     rows = list(csv.DictReader(io.StringIO(text)))
     for row in rows:
         for key in ["obsjd", "seeing", "maglimit", "exptime", "ra", "dec"]:

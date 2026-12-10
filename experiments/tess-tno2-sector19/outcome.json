@@ -1,0 +1,13 @@
+{
+  "run_id": "tno2-s19-guided-pilot-1",
+  "status": "inconclusive",
+  "data": "mast-tess-s19-c1-d4-79-39@1",
+  "method": "guided-shift-stack@1",
+  "hypothesis": "tno2-sector19-guided@1",
+  "metrics": "metrics.json",
+  "note": "The weak guided peak did not exceed the stationary control. This is not a successful recovery, a blind discovery, or a refutation.",
+  "curation_feedback": [
+    "Benchmark Gaia-based crowded-field subtraction against injections at paper-like source flux.",
+    "Register and reserve a suitable independent ground-based observation before attempting a frozen-prediction check."
+  ]
+}

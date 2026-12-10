@@ -25,6 +25,21 @@ The milestone tests whether the workflow can be reproduced and distinguish real 
 
 ## Project status
 
-The design and acceptance criteria are published here. The search pipeline, scheduled jobs, and observational results are not yet available.
+The manual research workflow is available now: three versioned catalogs, incremental matching, and an outcome log. The first real-data pilot tested the published TESS TNO-2 case in Sector 19. Its result was **inconclusive**, not a recovery. Neither catalog curation nor the discovery scan is scheduled.
 
-[Read the project requirements](docs/PRD.md) for catalog fields, matching rules, and experimental acceptance criteria.
+## Quick start
+
+From the repository root, using Python 3.10+ (standard library only for the framework):
+
+```sh
+python -m astro_discovery validate
+python -m astro_discovery discover
+python -m astro_discovery status
+python -m unittest discover -s tests -v
+```
+
+The seed search brief is blocked on independent data. A second unchanged discovery run evaluates zero combinations. This gate applies to validation readiness; the observational pilot is a separate, explicitly exploratory run.
+
+- [Workflow and catalog conventions](docs/workflow.md)
+- [Sector 19 pilot, code, controls, and measurements](experiments/tess-tno2-sector19/)
+- [Read the project requirements](docs/PRD.md) for catalog fields, matching rules, and experimental acceptance criteria.

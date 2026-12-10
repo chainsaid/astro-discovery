@@ -1,0 +1,24 @@
+{
+  "capabilities": [
+    "tess-ffi-cutout"
+  ],
+  "controls": [
+    "stationary",
+    "opposite displacement",
+    "paired synthetic injections",
+    "split-data diagnostic"
+  ],
+  "entrypoint": "experiments/tess-tno2-sector19/pilot.py",
+  "id": "guided-shift-stack",
+  "kind": "methods",
+  "limitations": "Guided local baseline only; speed interval is the planned operating scope, not a calibrated completeness claim.",
+  "sources": [
+    "https://arxiv.org/abs/2611.18452v1"
+  ],
+  "speed_px_day": [
+    2,
+    3.2
+  ],
+  "title": "Guided shift-and-stack with temporal residual subtraction",
+  "version": 1
+}

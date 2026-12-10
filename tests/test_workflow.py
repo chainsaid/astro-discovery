@@ -1,0 +1,83 @@
+import json
+import sqlite3
+import tempfile
+import unittest
+from pathlib import Path
+
+from astro_discovery import CatalogError, curate, discover, record_outcome
+
+def region(ra=359.9):
+    return dict(ra=ra, dec=2, radius=.2, start="2019-12-01", end="2019-12-03")
+
+def rec(kind, id, **fields):
+    return dict(kind=kind, id=id, version=1, title=id, sources=["https://example.org/test"], **fields)
+
+class Workflow(unittest.TestCase):
+    def setUp(self):
+        self.temp=tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root=Path(self.temp.name)/"catalogs"
+        self.db=Path(self.temp.name)/"state.sqlite3"
+        self.sky=dict(region(), radius=.9)
+        self.data=rec("data","tess-a",instrument="TESS",capabilities=["ffi"],coverage=self.sky)
+        self.method=rec("methods","stack",capabilities=["ffi"],speed_px_day=[1,6],entrypoint="demo.py")
+        self.h=rec("hypotheses","slow",discovery=region(.1),validation=region(.1),discovery_capabilities=["ffi"],validation_capabilities=["astrometry"],speed_px_day=[2,3],prediction="A source follows the track.",alternative="A residual mimics motion.",rejection="A sufficiently deep holdout rules out the signal.")
+        for x in [self.data,self.method,self.h]:
+            self.assertTrue(curate(self.root,x))
+
+    def test_incremental_reopen_and_no_duplicates(self):
+        self.assertFalse(curate(self.root,self.h))
+        r=discover(self.root,self.db)
+        self.assertEqual((r["changed"],r["evaluated"],r["blocked"],r["ready"]),(3,1,1,0))
+        self.assertEqual(discover(self.root,self.db)["evaluated"],0)
+        self.assertTrue(curate(self.root,rec("data","wrong-sky",instrument="Subaru",capabilities=["astrometry"],coverage=dict(self.sky,ra=180))))
+        self.assertEqual(discover(self.root,self.db)["evaluated"],0)
+        self.assertTrue(curate(self.root,rec("data","same-instrument",instrument="TESS",capabilities=["astrometry"],coverage=self.sky)))
+        self.assertEqual(discover(self.root,self.db)["evaluated"],0)
+        self.assertTrue(curate(self.root,rec("data","subaru-a",instrument="Subaru",capabilities=["astrometry"],coverage=self.sky)))
+        r=discover(self.root,self.db)
+        self.assertEqual((r["evaluated"],r["blocked"],r["ready"]),(1,0,1))
+        self.assertEqual(discover(self.root,self.db)["evaluated"],0)
+        with sqlite3.connect(self.db) as c:
+            self.assertEqual(c.execute("SELECT COUNT(*) FROM matches").fetchone()[0],1)
+            self.assertEqual(c.execute("SELECT COUNT(*) FROM match_events").fetchone()[0],2)
+
+    def test_validation_update_can_block_previous_ready_match(self):
+        rec1=rec("data","subaru-a",instrument="Subaru",capabilities=["astrometry"],coverage=self.sky)
+        curate(self.root,rec1)
+        self.assertEqual(discover(self.root,self.db)["ready"],1)
+        curate(self.root,dict(rec1,version=2,coverage=dict(self.sky,ra=180)))
+        r=discover(self.root,self.db)
+        self.assertEqual((r["evaluated"],r["blocked"]),(1,1))
+        self.assertEqual(r["matches"][0]["reason"],"missing_independent_data")
+
+    def test_versions_and_audit_are_immutable(self):
+        first=discover(self.root,self.db)
+        key=first["matches"][0]["key"]
+        with self.assertRaises(CatalogError):
+            curate(self.root,dict(self.data,title="silently modified"))
+        record_outcome(self.db,key,"runs/pilot","inconclusive","Need more data.")
+        record_outcome(self.db,key,"runs/pilot","inconclusive","Need more data.")
+        with self.assertRaises(CatalogError):
+            record_outcome(self.db,key,"runs/pilot","supported","Changed history.")
+        curate(self.root,dict(self.method,version=2,speed_px_day=[1,1.5]))
+        second=discover(self.root,self.db)
+        self.assertEqual(second["blocked"],1)
+        self.assertEqual(second["matches"][0]["reason"],"method_speed")
+        with sqlite3.connect(self.db) as c:
+            self.assertEqual(c.execute("SELECT COUNT(*) FROM outcomes").fetchone()[0],1)
+            self.assertEqual(c.execute("SELECT COUNT(*) FROM matches WHERE active=0").fetchone()[0],1)
+
+    def test_bad_input_rejected(self):
+        with self.assertRaises(CatalogError):
+            curate(self.root,dict(self.data,id="../escape"))
+        with self.assertRaises(CatalogError):
+            curate(self.root,dict(self.data,coverage=dict(self.sky,start="2020-01-01")))
+        with self.assertRaises(CatalogError):
+            curate(self.root,dict(self.h,speed_px_day=[3,2]))
+
+    def test_missing_indexed_record_fails_closed(self):
+        discover(self.root,self.db)
+        (self.root/"methods"/"stack--1.json").unlink()
+        with self.assertRaises(CatalogError):
+            discover(self.root,self.db)

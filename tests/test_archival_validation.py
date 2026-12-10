@@ -1,0 +1,94 @@
+import sys
+import unittest
+from pathlib import Path
+
+EXPERIMENT = Path(__file__).resolve().parents[1] / "experiments" / "tess-tno2-sector19"
+sys.path.insert(0, str(EXPERIMENT))
+
+try:
+    import numpy as np
+
+    import chain_false_alarm
+    import ztf_orbit_refine
+    import ztf_validate
+except ImportError as exc:
+    np = None
+    IMPORT_ERROR = exc
+else:
+    IMPORT_ERROR = None
+
+
+@unittest.skipIf(np is None, f"experiment dependencies unavailable: {IMPORT_ERROR}")
+class ArchivalValidationHelpers(unittest.TestCase):
+    def test_ztf_science_and_difference_product_urls(self):
+        row = {
+            "obsdate": "2019-11-17 08:43:10.611+00",
+            "filefracday": "20191117363287",
+            "field": 703,
+            "filtercode": "zr",
+            "ccdid": 7,
+            "qid": 4,
+        }
+        science = ztf_validate.ztf_product_url(row, 79.65, 38.91, 100, product="sciimg.fits")
+        difference = ztf_validate.ztf_product_url(
+            row, 79.65, 38.91, 100, product="scimrefdiffimg.fits.fz"
+        )
+        self.assertIn("/sci/2019/1117/363287/", science)
+        self.assertTrue(science.split("?")[0].endswith("_sciimg.fits"))
+        self.assertTrue(difference.split("?")[0].endswith("_scimrefdiffimg.fits.fz"))
+        self.assertIn("size=100arcsec", difference)
+
+    def test_crop_or_pad_center_preserves_center_pixel(self):
+        image = np.arange(100).reshape(10, 10)
+        cropped = ztf_validate.crop_or_pad_center(image, (6, 6))
+        self.assertEqual(cropped.shape, (6, 6))
+        self.assertEqual(cropped[2, 2], image[4, 4])
+        padded = ztf_validate.crop_or_pad_center(image, (14, 14))
+        self.assertTrue(np.isnan(padded[0, 0]))
+        self.assertEqual(padded[6, 6], image[4, 4])
+
+    def test_ztf_rate_scan_recovers_injected_motion(self):
+        rng = np.random.default_rng(4)
+        shape = (70, 70)
+        jd = np.array([0.0, 1.0, 2.0, 3.0, 4.0])
+        true_vx, true_vy = 0.4, -0.3
+        reference = np.median(jd)
+        yy, xx = np.indices(shape)
+        cube = []
+        for epoch in jd:
+            image = rng.normal(0.0, 0.05, shape)
+            x = 35.0 + true_vx * (epoch - reference)
+            y = 35.0 + true_vy * (epoch - reference)
+            image += 3.0 * np.exp(-((xx - x) ** 2 + (yy - y) ** 2) / (2 * 0.9**2))
+            cube.append(image)
+        cube = np.array(cube)
+        inverse_variance = np.ones(len(cube))
+        best, _ = ztf_orbit_refine.scan_rate_correction(
+            cube, inverse_variance, jd, scan_range=0.6, coarse_step=0.2
+        )
+        self.assertAlmostEqual(best["vx"], true_vx, delta=0.11)
+        self.assertAlmostEqual(best["vy"], true_vy, delta=0.11)
+        self.assertLess(abs(best["x"]), 2.0)
+        self.assertLess(abs(best["y"]), 2.0)
+
+    def test_chain_control_requires_saved_candidates(self):
+        with self.assertRaises(ValueError):
+            chain_false_alarm.prepare_epoch(
+                "x",
+                Path("missing.fits"),
+                write_temp_json({"reference_epoch_btjd": 0.0}),
+                write_temp_json({}),
+            )
+
+
+def write_temp_json(payload):
+    import json
+    import tempfile
+
+    handle, name = tempfile.mkstemp(suffix=".json")
+    Path(name).write_text(json.dumps(payload), encoding="utf-8")
+    return Path(name)
+
+
+if __name__ == "__main__":
+    unittest.main()

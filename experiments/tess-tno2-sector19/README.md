@@ -1,6 +1,6 @@
 # TESS TNO-2 reproduction pilot
 
-**Current result: detection-level multi-epoch reproduction, not yet the complete all-sky discovery workflow.** A blind linear-motion scan now recovers the reconstructed TNO-2 candidate in three independent TESS epochs. The scan does not use the published track for selection; that track is evaluated only afterward as benchmark truth. This is strong evidence for a real time-coherent moving source in the public cutouts, but it is still not a calibrated all-sky false-alarm measurement, orbit-fit linkage, or ground-archive confirmation.
+**Current result: multi-epoch TESS reproduction with independent ZTF validation, but still not the complete all-sky discovery workflow.** A blind linear-motion scan recovers the reconstructed TNO-2 candidate in three independent TESS epochs, links those candidates without using benchmark truth, and a frozen ZTF orbit refinement then detects the source in independent archival exposures. The scan does not use the published track for selection; that track is evaluated only afterward as benchmark truth. This now reproduces the central detection/linking/ground-validation evidence chain, but it is still not a calibrated all-sky false-alarm measurement or a full orbital posterior.
 
 ## Blind multi-epoch recovery
 
@@ -24,6 +24,16 @@ The three blind scans were linked without using benchmark truth for chain select
 
 Single-epoch scan maxima are **not** significant by themselves. In 100 scrambled-time scans per sector, 95–100 controls exceeded the forward scan maximum. This is why the reproduction does not rest on one-sector detection significance. Chain-level coherence is much sharper: in 25 synchronized scrambled-time control trials, no control chain reached the observed χ² = 30.66; the control minimum/median/maximum were 56.21/180.46/393.69, giving an empirical exceedance rate of 1/26 = 0.0385. This is an empirical diagnostic rather than a formal all-sky false-alarm probability. See `false-alarm-metrics-s*.json`, `false-alarm-chain-metrics-s*.json`, and `chain-false-alarm-metrics.json`.
 
+## Independent ZTF validation
+
+The first-order TESS-chain extrapolation is not accurate enough to simply stack the frozen sky position: its uncertainty grows to tens of arcseconds over the ZTF season. The ZTF validation therefore performs a second, archival shift-and-stack refinement in public science-minus-reference difference images. The rate correction is fitted **only** in ZTF group 0 (13 exposures, 2019 Nov 3–16), then frozen. ZTF group 1 (9 exposures, 2019 Nov 17–27) is not used in that fit and serves as the cross-group validation set.
+
+The frozen correction predicts the group-1 position accurately: aperture photometry there gives weighted mean flux 63.0 counts at zero point 26, S/N 6.87, and approximate r magnitude 21.50. Combining the fitted and validation groups gives 22 exposures, weighted mean flux 72.6 counts, S/N 10.18, and approximate r magnitude 21.35, close to the published TNO-2 ZTF magnitude of 21.45. The target exceeds all 42 displaced parallel-track controls at separations of 25–140 arcsec. The result survives leave-one-night-out removal over 16 nights: the minimum remaining S/N is 8.91. Temporal halves give S/N 8.37 and 5.90. These statistics use empirical noise correlation and outlier clipping; the initial rate-scan peak z is still not a calibrated false-alarm probability because it maximizes over rate and position. See `ztf-orbit-refine-metrics.json` and the figure below.
+
+![Independent ZTF validation of the blind TESS chain](ztf-validation-panel.png)
+
+This is independent archival validation of the blind TESS chain, but it uses 22 November 2019 exposures rather than the paper's full 38-exposure November–January stack. Later-season exposures need a nonlinear orbit refinement before they can be included without smearing.
+
 ## Injection–recovery
 
 Post-static-model injections into the real residual cubes measure completion for moving point sources before temporal cleaning and blind scanning, but after the Gaia/ePSF static-sky fit. At 3.0 e/s all 9/9 injections are recovered in every sector. At 1.5 e/s recovery is 9/9, 8/9, and 9/9 in Sectors 19, 59, and 73. At 0.8 e/s recovery falls to 6/9, 3/9, and 1/9. Thus the blind scan is reliable for moderately bright moving sources in these residual fields but incomplete near the faint end; the exact flux scale is not yet a calibrated TESS magnitude. Raw-frame end-to-end injection through the Gaia/ePSF fit remains future work. See `injection-metrics-s*.json`.
@@ -42,7 +52,7 @@ This is closer to the TNO survey method described by [Han et al.](https://arxiv.
 - the target track is reconstructed from published figure markers, not the authors' fitted ephemeris or posterior;
 - the scores below are local median/MAD units, not calibrated S/N or false-alarm probabilities;
 - injections currently reuse the fitted static-sky model rather than refitting the Gaia model after each injected source;
-- cross-sector linking is a first-order parallax/linear-motion approximation rather than a full orbital posterior; archival ground validation is still being calibrated.
+- cross-sector linking is a first-order parallax/linear-motion approximation rather than a full orbital posterior; the ZTF correction is an empirical archival refinement rather than a full orbital solution.
 
 ## Data and method
 
@@ -83,4 +93,4 @@ python gaia_pilot.py sector19/*.fits --out gaia-results
 
 The download is about 167 MB. The first Gaia run writes `gaia-dr3-cache.ecsv` and `gaia-residual-cache.npz`; both are local caches and are not committed. `gaia_pilot.py` writes the comparison figure and machine-readable metrics. Use `--no-residual-cache` to force the ePSF fits to run again and `--background-outlier-sigma 0` to disable the scattered-light rejection.
 
-The versioned [data](../../catalogs/data/mast-tess-s19-c1-d4-79-39--1.json), [method](../../catalogs/methods/guided-shift-stack--2.json), and [hypothesis](../../catalogs/hypotheses/tno2-sector19-guided--1.json) are in the project catalogs. The next experiment should refit the static-sky model after injection, calibrate false alarms with randomized paths, and link or validate frozen predictions in Sector 59/73 and a ground-based archive before claiming a reproduction of the original discovery workflow.
+The versioned [data](../../catalogs/data/mast-tess-s19-c1-d4-79-39--1.json), [method](../../catalogs/methods/guided-shift-stack--2.json), and [hypothesis](../../catalogs/hypotheses/tno2-sector19-guided--1.json) are in the project catalogs. The next experiment should refit the static-sky model after injection, expand the chain-level control budget, replace the empirical ZTF correction with a full two-body orbit fit and posterior, extend ZTF validation through January, and test Pan-STARRS or another independent archive before claiming the complete Claude/Han evidence standard.

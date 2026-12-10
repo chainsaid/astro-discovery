@@ -71,14 +71,19 @@ def main():
             max_nfev=args.max_nfev,
         )
         rows.append(assess_omitted(omitted, fit))
+    independent_rows = [row for row in rows if row["label"] != "ps1-anchor-2010-11-17"]
+    anchor_rows = [row for row in rows if row["label"] == "ps1-anchor-2010-11-17"]
     output = {
         "mode": "leave-one-ground-night-out planetary Cartesian orbit validation",
         "ground_night_count": len(rows),
         "omitted_night_results": rows,
-        "median_position_separation_arcsec": float(np.median([row["position_separation_arcsec"] for row in rows])),
-        "max_position_separation_arcsec": float(max(row["position_separation_arcsec"] for row in rows)),
+        "independent_omitted_night_results": independent_rows,
+        "anchor_selection_dependent_diagnostic": anchor_rows[0] if anchor_rows else None,
+        "median_position_separation_arcsec": float(np.median([row["position_separation_arcsec"] for row in independent_rows])),
+        "max_position_separation_arcsec": float(max(row["position_separation_arcsec"] for row in independent_rows)),
         "limitations": [
             "Only three compressed ground-night observations are available, so omitting one leaves little ground-arc leverage.",
+            "The 2010 anchor residual is not counted as independent validation because the later tracks were selected using that anchor.",
             "The force model includes major planets but uses heliocentric Earth rather than spacecraft/topocentric observer states.",
             "The local least-squares refit is a validation diagnostic, not a posterior sample or calibrated covariance.",
         ],
@@ -87,7 +92,8 @@ def main():
     print(json.dumps(json_ready({
         "median_position_separation_arcsec": output["median_position_separation_arcsec"],
         "max_position_separation_arcsec": output["max_position_separation_arcsec"],
-        "labels": [row["label"] for row in rows],
+        "labels": [row["label"] for row in independent_rows],
+        "anchor_diagnostic_arcsec": output["anchor_selection_dependent_diagnostic"]["position_separation_arcsec"] if output["anchor_selection_dependent_diagnostic"] else None,
     }), indent=2, allow_nan=False), flush=True)
 
 

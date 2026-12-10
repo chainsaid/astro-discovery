@@ -79,8 +79,8 @@ def main():
         "omitted_night_results": rows,
         "independent_omitted_night_results": independent_rows,
         "anchor_selection_dependent_diagnostic": anchor_rows[0] if anchor_rows else None,
-        "median_position_separation_arcsec": float(np.median([row["position_separation_arcsec"] for row in independent_rows])),
-        "max_position_separation_arcsec": float(max(row["position_separation_arcsec"] for row in independent_rows)),
+        "median_position_separation_arcsec": float(np.median([row["position_separation_arcsec"] for row in independent_rows])) if independent_rows else None,
+        "max_position_separation_arcsec": float(max(row["position_separation_arcsec"] for row in independent_rows)) if independent_rows else None,
         "limitations": [
             "Only three compressed ground-night observations are available, so omitting one leaves little ground-arc leverage.",
             "The 2010 anchor residual is not counted as independent validation because the later tracks were selected using that anchor.",

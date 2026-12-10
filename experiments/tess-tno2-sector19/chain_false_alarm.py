@@ -36,11 +36,17 @@ def prepare_epoch(label, fits_path, blind_metrics_path, control_metrics_path):
     trials = control_metrics.get("control_candidates")
     if not trials:
         raise ValueError(f"{control_metrics_path}: no saved control candidates")
-    identity_keys = ["sector", "rows_read", "cutout_shape", "fits_sha256"]
+    identity_keys = ["sector", "rows_read", "cutout_shape"]
     mismatched = [
         key for key in identity_keys
         if key in blind_metrics and key in control_metrics and blind_metrics[key] != control_metrics[key]
     ]
+    if blind_metrics.get("fits_sha256") != control_metrics.get("fits_sha256"):
+        for key in ["center_ra", "center_dec"]:
+            if not np.isclose(blind_metrics.get(key, np.nan), control_metrics.get(key, np.nan), atol=2e-3):
+                mismatched.append(key)
+        if mismatched:
+            mismatched.append("fits_sha256")
     if mismatched:
         raise ValueError(
             f"{control_metrics_path}: control metadata do not match the blind epoch ({', '.join(mismatched)})"

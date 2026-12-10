@@ -1,0 +1,30 @@
+# Astro Discovery
+
+**An AI-assisted workflow for finding overlooked signals in public astronomical archives and making them independently testable.**
+
+A survey can miss an object because it is too faint, moves too slowly, or passes through a crowded star field. Astro Discovery keeps track of three things: what has been observed, what the available methods can detect, and which hypotheses are worth testing. When a record changes, the system revisits the affected combinations to see whether a previously untestable question can now be investigated.
+
+## Three catalogs, two recurring jobs
+
+| Catalog | Question it answers | First example |
+| --- | --- | --- |
+| Data | Where and when did we observe, and is the coverage and quality sufficient? | TESS full-frame images and quality flags for an observing sector |
+| Methods | What signal can we detect, and what can produce false positives? | Shift and stack images along trial tracks, then check for residual starlight |
+| Hypotheses | What should we observe if the hypothesis is right, and what would rule it out? | A faint, slow-moving object missed in individual frames should appear near its predicted position in independent images |
+
+- **Curation** tracks archives, papers, and code, updates records with sources, and fills gaps identified by experiments.
+- **Discovery** matches new or revised records across catalogs. It screens for coverage, detectability, method fit, and independent validation before running small experiments. Candidates, false positives, and failed runs all inform the next round of curation.
+
+The catalogs are logical divisions and can live in this repository. AI can help search sources, write code, run experiments, and organize evidence. Scientific claims depend on observations, controls, and human review.
+
+## First milestone
+
+Recover a known moving object from [TESS imagery at MAST](https://mast.stsci.edu/tesscut/). Use positions from [JPL Horizons](https://ssd.jpl.nasa.gov/horizons/) for a benchmark with a known trajectory. Compare a stationary stack, a stack along the expected track, and a stack along an incorrect track. Then run injection–recovery tests and a blind-search exercise: withhold the answer from the search, freeze its candidate predictions, and only then open the holdout images.
+
+The milestone tests whether the workflow can be reproduced and distinguish real signals from artifacts. Recovering a known object is a benchmark, not a new discovery. An independently unverified signal remains a candidate.
+
+## Project status
+
+The design and acceptance criteria are published here. The search pipeline, scheduled jobs, and observational results are not yet available.
+
+[Read the project requirements](docs/PRD.md) for catalog fields, matching rules, and experimental acceptance criteria.

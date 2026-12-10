@@ -1,0 +1,105 @@
+import sys
+import unittest
+from pathlib import Path
+
+EXPERIMENT = Path(__file__).resolve().parents[1] / "experiments" / "tess-tno2-sector19"
+sys.path.insert(0, str(EXPERIMENT))
+
+try:
+    import numpy as np
+
+    import ps1_validate
+except ImportError as exc:
+    np = None
+    IMPORT_ERROR = exc
+else:
+    IMPORT_ERROR = None
+
+
+@unittest.skipIf(np is None, f"experiment dependencies unavailable: {IMPORT_ERROR}")
+class PS1ValidationHelpers(unittest.TestCase):
+    class Predictor:
+        def position(self, jd):
+            return 10.0, 20.0, 55.0
+
+        def displacement_arcsec(self, jd0, jd1):
+            # 50 arcsec/day eastward, no northward motion.
+            return 50.0 * (jd1 - jd0), 0.0
+
+    def detection(self, detect_id, obj_id, mjd, ra, dec, mag=21.2, filter_id=3):
+        return {
+            "objID": obj_id,
+            "detectID": detect_id,
+            "filter": filter_id,
+            "mjd": mjd,
+            "jd": mjd + 2400000.5,
+            "ra": ra,
+            "dec": dec,
+            "ra_err": 0.05,
+            "dec_err": 0.05,
+            "flux": 1e-5,
+            "flux_err": 1e-6,
+            "qf": 0.99,
+            "chi_sq": 1.0,
+            "mag": mag,
+            "night": int(mjd),
+        }
+
+    def moving_rows(self):
+        rows = []
+        # Rate is 50 arcsec/day east.  Convert RA to sky-angle using cos(dec).
+        cos_dec = np.cos(np.radians(20.0))
+        for index, mjd in enumerate([60000.400, 60000.412, 60000.424]):
+            east_arcsec = 50.0 * (mjd - 60000.400)
+            rows.append(self.detection(
+                f"m{index}",
+                "moving",
+                mjd,
+                10.0 + east_arcsec / 3600.0 / cos_dec,
+                20.0,
+            ))
+        return rows
+
+    def test_scan_moving_pairs_prefers_nonrecurring_orbit_consistent_pair(self):
+        rows = self.moving_rows()
+        # A recurring stationary source can make a chance close pair on one night,
+        # but is penalized because the same object appears on another night.
+        rows.append(self.detection("s1", "static", 60000.400, 10.0001, 20.0001))
+        rows.append(self.detection("s2", "static", 60000.412, 10.00011, 20.0001))
+        rows.append(self.detection("s3", "static", 60001.400, 10.0001, 20.0001))
+        candidates = ps1_validate.scan_moving_pairs(rows, self.Predictor())
+        best = ps1_validate.choose_anchor(candidates)
+        self.assertIsNotNone(best)
+        self.assertFalse(best["static"])
+        self.assertEqual(best["detections"][0]["objID"], "moving")
+        self.assertGreater(best["direction_dot"], 0.99)
+        self.assertAlmostEqual(best["rate_ratio"], 1.0, places=5)
+
+    def test_grow_track_recovers_additional_linear_detection(self):
+        rows = self.moving_rows()
+        candidates = ps1_validate.scan_moving_pairs(rows, self.Predictor())
+        seed = ps1_validate.choose_anchor(candidates)
+        track = ps1_validate.grow_track(seed, rows)
+        self.assertEqual(len(track["points"]), 3)
+        self.assertLess(track["rms_arcsec"], 0.01)
+        self.assertAlmostEqual(track["ddec_deg_day"], 0.0, places=8)
+        metrics = ps1_validate.track_direction_metrics(track, self.Predictor())
+        self.assertGreater(metrics["direction_dot"], 0.99)
+        self.assertAlmostEqual(metrics["rate_ratio"], 1.0, places=5)
+
+    def test_track_observation_rate_sigma_uses_positions_and_baseline(self):
+        rows = self.moving_rows()
+        candidates = ps1_validate.scan_moving_pairs(rows, self.Predictor())
+        track = ps1_validate.grow_track(ps1_validate.choose_anchor(candidates), rows)
+        serialized = {
+            **track,
+            "detections": rows,
+        }
+        observation = ps1_validate.track_observation(serialized, rate_sigma=0.001)
+        expected = np.sqrt(2.0) * track["position_sigma_arcsec"] / 3600.0 / (rows[-1]["mjd"] - rows[0]["mjd"])
+        self.assertAlmostEqual(observation.rate_sigma_deg_day, expected, places=8)
+        self.assertGreater(observation.rate_sigma_deg_day, 0.001)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -9,3 +9,11 @@ __pycache__/
 *.npz
 **/*results*/
 **/gaia-smoke/
+*.log
+experiments/tess-tno2-sector19/ps1-cache/
+experiments/tess-tno2-sector19/ps1-cone-*.csv
+experiments/tess-tno2-sector19/ztf-cache*/
+experiments/tess-tno2-sector19/ztf-metadata*.csv
+experiments/tess-tno2-sector19/ztf-metadata*.query.json
+experiments/tess-tno2-sector19/ztf-validation*/
+experiments/tess-tno2-sector19/false-alarm-chain-s*/

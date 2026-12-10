@@ -1,0 +1,993 @@
+{
+  "mode": "posterior-guided Pan-STARRS moving-detection validation",
+  "opposition": {
+    "jd": 2455537.5003724988,
+    "mjd_utc_approx": 55536.999606489415,
+    "alignment_dot": 0.9597116573277614
+  },
+  "anchor_query": {
+    "ra_deg": 71.02407628514072,
+    "dec_deg": 38.73679780511793,
+    "radius_deg": 0.1,
+    "rows": 19307,
+    "source": "cache",
+    "cache": "ps1-cache/a0cfb2dcd2dce68dbbd1.csv"
+  },
+  "anchor": {
+    "night": 55517,
+    "filter": 3,
+    "static": false,
+    "score": 1.4121771281897362,
+    "mean_mag": 21.124660087847527,
+    "dt_days": 0.011401999996451195,
+    "separation_arcsec": 0.5281727432408291,
+    "east_arcsec": -0.5273751211867663,
+    "north_arcsec": -0.029015999996317987,
+    "direction_dot": 0.9997791719623035,
+    "rate_ratio": 0.9456914222920094,
+    "residual_arcsec": 84.93710152078495,
+    "mean_ra": 71.02673936,
+    "mean_dec": 38.73499307,
+    "mean_jd": 2455518.088656286,
+    "mean_mjd": 55517.588283799996
+  },
+  "anchor_detections": [
+    {
+      "detectID": "141658231220004461",
+      "objID": "154480710268072635",
+      "mjd": 55517.5825828,
+      "ra": 71.02683326,
+      "dec": 38.7349971,
+      "mag": 21.08110424314711,
+      "filter": 3,
+      "qf": 0.99965900182724
+    },
+    {
+      "detectID": "141659371220004359",
+      "objID": "154480710268072635",
+      "mjd": 55517.5939848,
+      "ra": 71.02664546,
+      "dec": 38.73498904,
+      "mag": 21.168215932547945,
+      "filter": 3,
+      "qf": 0.9902750253677368
+    }
+  ],
+  "anchor_candidates_top5": [
+    {
+      "night": 55517,
+      "filter": 3,
+      "static": false,
+      "score": 1.4121771281897362,
+      "direction_dot": 0.9997791719623035,
+      "rate_ratio": 0.9456914222920094,
+      "residual_arcsec": 84.93710152078495,
+      "separation_arcsec": 0.5281727432408291,
+      "mean_ra": 71.02673936,
+      "mean_dec": 38.73499307,
+      "mean_mag": 21.124660087847527
+    },
+    {
+      "night": 55929,
+      "filter": 3,
+      "static": false,
+      "score": 3.5804313415365714,
+      "direction_dot": 0.959862041617011,
+      "rate_ratio": 0.7920934488272371,
+      "residual_arcsec": 44.691314203065325,
+      "separation_arcsec": 0.4748539260593118,
+      "mean_ra": 71.07815012500001,
+      "mean_dec": 38.67797872,
+      "mean_mag": 21.08961909218202
+    },
+    {
+      "night": 55517,
+      "filter": 3,
+      "static": false,
+      "score": 6.1092325424308855,
+      "direction_dot": 0.7708284816571583,
+      "rate_ratio": 0.9833716458922263,
+      "residual_arcsec": 135.81206040632588,
+      "separation_arcsec": 0.5492173108405014,
+      "mean_ra": 71.03049157,
+      "mean_dec": 38.76303764,
+      "mean_mag": 20.91159894115357
+    },
+    {
+      "night": 55511,
+      "filter": 2,
+      "static": false,
+      "score": 8.262130626734976,
+      "direction_dot": 0.8812129375915123,
+      "rate_ratio": 1.2228329015482708,
+      "residual_arcsec": 387.46872045491875,
+      "separation_arcsec": 0.6275473885834073,
+      "mean_ra": 70.96305165,
+      "mean_dec": 38.719195545,
+      "mean_mag": 21.24342390161224
+    },
+    {
+      "night": 55517,
+      "filter": 3,
+      "static": false,
+      "score": 10.489488815214225,
+      "direction_dot": 0.8290142806308405,
+      "rate_ratio": 0.6379430324848553,
+      "residual_arcsec": 257.4711523830088,
+      "separation_arcsec": 0.35629393854738617,
+      "mean_ra": 70.926283605,
+      "mean_dec": 38.69021498,
+      "mean_mag": 21.519549866617293
+    }
+  ],
+  "first_joint_fit": {
+    "rho1_au": 61.14843322192543,
+    "rho2_au": 57.662607721814894,
+    "chi2": 2.4352756301036043,
+    "dof": 14,
+    "physical": true,
+    "light_time": true,
+    "elements": {
+      "semimajor_axis_au": 66.50611896834802,
+      "eccentricity": 0.4559958085296768,
+      "inclination_deg": 16.405035795151292,
+      "perihelion_au": 36.17960747720529,
+      "heliocentric_distance_au": 62.043212195713984,
+      "speed_au_day": 0.0022559939121376796,
+      "angular_momentum_z": 0.11976859755591941
+    },
+    "epochs": [
+      {
+        "label": "ps1-anchor-2010-11-17",
+        "position_residual_arcsec": [
+          -7.14253008915425e-05,
+          0.00028843762872563823
+        ],
+        "rate_residual_deg_day": [
+          -0.0007369520399224984,
+          0.00025013022719432183
+        ],
+        "predicted": {
+          "ra_deg": 71.0267393345652,
+          "dec_deg": 38.73499315012156,
+          "east_rate_deg_day": -0.013584968990915871,
+          "north_rate_deg_day": -0.000456763300387317,
+          "geocentric_distance_au": 61.14843322192544
+        }
+      },
+      {
+        "label": "s19",
+        "position_residual_arcsec": [
+          0.2867591755723302,
+          -5.076853674528193
+        ],
+        "rate_residual_deg_day": [
+          0.00019219290310191518,
+          -8.133754809637028e-05
+        ],
+        "predicted": {
+          "ra_deg": 79.0490986742467,
+          "dec_deg": 38.933095885900414,
+          "east_rate_deg_day": -0.015172247438501315,
+          "north_rate_deg_day": -0.0011319278610959589,
+          "geocentric_distance_au": 57.662607718868266
+        }
+      },
+      {
+        "label": "s59",
+        "position_residual_arcsec": [
+          -0.38211490704777007,
+          10.275030419529948
+        ],
+        "rate_residual_deg_day": [
+          0.00011408986987736063,
+          6.628788277897812e-05
+        ],
+        "predicted": {
+          "ra_deg": 82.07895561950477,
+          "dec_deg": 38.867828634244404,
+          "east_rate_deg_day": -0.015430211133989588,
+          "north_rate_deg_day": -0.0006916705634928222,
+          "geocentric_distance_au": 56.50352884085635
+        }
+      },
+      {
+        "label": "s73",
+        "position_residual_arcsec": [
+          0.20444141306138952,
+          -5.988495893565362
+        ],
+        "rate_residual_deg_day": [
+          -0.00030501054435942004,
+          0.00026805568611026486
+        ],
+        "predicted": {
+          "ra_deg": 82.97457391438707,
+          "dec_deg": 38.821636325841794,
+          "east_rate_deg_day": -0.015585854342150856,
+          "north_rate_deg_day": -0.001154625955944348,
+          "geocentric_distance_au": 56.10375677043899
+        }
+      }
+    ],
+    "normalized_residuals": [
+      -0.0003571265044577125,
+      0.001442188143628191,
+      0.02731039767355526,
+      -0.4835098737645898,
+      -0.03639189590931143,
+      0.9785743256695189,
+      0.019470610767751383,
+      -0.5703329422443202,
+      -0.1069492563518184,
+      0.03629984088565302,
+      0.38438580620383034,
+      -0.16267509619274054,
+      0.22817973975472125,
+      0.13257576555795622,
+      -0.6100210887188401,
+      0.5361113722205297
+    ],
+    "initial_state_ecliptic": {
+      "jd": 2455517.7354923887,
+      "observer_reference_jd": 2455518.088656286,
+      "r_au": [
+        16.07567904074149,
+        57.41433239025981,
+        17.161793586983276
+      ],
+      "v_au_day": [
+        -0.0021897259853310013,
+        -0.00037031455992476,
+        -0.00039683216537496097
+      ]
+    },
+    "parameter_values": {
+      "rho1_au": 61.14843322192543,
+      "rho2_au": 57.662607721814894,
+      "east1_offset_arcsec": -7.142531401081697e-05,
+      "north1_offset_arcsec": 0.0002884376238177528,
+      "east2_offset_arcsec": 0.2867450258354427,
+      "north2_offset_arcsec": -5.07685353913009
+    },
+    "astrometric_parameter_dof": 10,
+    "optimizer": {
+      "success": true,
+      "message": "`xtol` termination condition is satisfied.",
+      "cost": 1.2176378150518024,
+      "optimality": 0.15928636714732297,
+      "evaluations": 13
+    }
+  },
+  "followup_queries": [
+    {
+      "night": 55596,
+      "ra": 69.83092302612539,
+      "dec": 38.47537823207739,
+      "rows": 1578,
+      "source": "cache",
+      "cache": "ps1-cache/4f139140b2e191f0e444.csv"
+    },
+    {
+      "night": 55818,
+      "ra": 72.56947453641038,
+      "dec": 38.64019178837728,
+      "rows": 2037,
+      "source": "cache",
+      "cache": "ps1-cache/2c650e92ea8fe3e406c5.csv"
+    },
+    {
+      "night": 55843,
+      "ra": 72.45356972911816,
+      "dec": 38.73096823153215,
+      "rows": 2486,
+      "source": "cache",
+      "cache": "ps1-cache/db1d26cff3390b6d51c6.csv"
+    },
+    {
+      "night": 55847,
+      "ra": 72.41647182245879,
+      "dec": 38.74203008167862,
+      "rows": 2520,
+      "source": "cache",
+      "cache": "ps1-cache/377efaa09517b1de26ac.csv"
+    },
+    {
+      "night": 55911,
+      "ra": 71.39276256389434,
+      "dec": 38.73970659644107,
+      "rows": 2149,
+      "source": "cache",
+      "cache": "ps1-cache/9e9288760770860484d2.csv"
+    },
+    {
+      "night": 55912,
+      "ra": 71.3746846725943,
+      "dec": 38.73691422820018,
+      "rows": 2287,
+      "source": "cache",
+      "cache": "ps1-cache/f1177a4274b020e4596a.csv"
+    },
+    {
+      "night": 55929,
+      "ra": 71.08487820931464,
+      "dec": 38.67886718715939,
+      "rows": 1632,
+      "source": "cache",
+      "cache": "ps1-cache/4e48edc10f6522eda3d3.csv"
+    },
+    {
+      "night": 56007,
+      "ra": 70.73603669980548,
+      "dec": 38.331099231738975,
+      "rows": 1852,
+      "source": "cache",
+      "cache": "ps1-cache/7397aabbedfd0ab5caf8.csv"
+    },
+    {
+      "night": 56200,
+      "ra": 73.40959718776907,
+      "dec": 38.74288127041591,
+      "rows": 2525,
+      "source": "cache",
+      "cache": "ps1-cache/9768252c557f988e7243.csv"
+    },
+    {
+      "night": 56209,
+      "ra": 73.34413948367728,
+      "dec": 38.771967610763014,
+      "rows": 2199,
+      "source": "cache",
+      "cache": "ps1-cache/5b055117e1a153213dad.csv"
+    },
+    {
+      "night": 56211,
+      "ra": 73.3261357346052,
+      "dec": 38.77773418708269,
+      "rows": 2428,
+      "source": "cache",
+      "cache": "ps1-cache/3a598c63e2281233bf44.csv"
+    },
+    {
+      "night": 56237,
+      "ra": 72.99312710478449,
+      "dec": 38.8252265602683,
+      "rows": 2547,
+      "source": "cache",
+      "cache": "ps1-cache/de71ed4f887e39a412e6.csv"
+    },
+    {
+      "night": 56291,
+      "ra": 72.03166155456927,
+      "dec": 38.74037232195183,
+      "rows": 2219,
+      "source": "cache",
+      "cache": "ps1-cache/13d7653650204f8503de.csv"
+    },
+    {
+      "night": 56302,
+      "ra": 71.86061855898703,
+      "dec": 38.696805879035495,
+      "rows": 2539,
+      "source": "cache",
+      "cache": "ps1-cache/d192541c434378780e7a.csv"
+    },
+    {
+      "night": 56306,
+      "ra": 71.80484495108647,
+      "dec": 38.679502578790476,
+      "rows": 2334,
+      "source": "cache",
+      "cache": "ps1-cache/67fe6aece8dd43a3a0c8.csv"
+    },
+    {
+      "night": 56310,
+      "ra": 71.75306527065686,
+      "dec": 38.66157911109346,
+      "rows": 1895,
+      "source": "cache",
+      "cache": "ps1-cache/873b8b9b387259ad3970.csv"
+    },
+    {
+      "night": 56326,
+      "ra": 71.59124975328047,
+      "dec": 38.585801447215744,
+      "rows": 2837,
+      "source": "cache",
+      "cache": "ps1-cache/7d2683a2ba0d8a9420f2.csv"
+    },
+    {
+      "night": 56582,
+      "ra": 74.17820404181282,
+      "dec": 38.825894670098904,
+      "rows": 2556,
+      "source": "cache",
+      "cache": "ps1-cache/116c18590a0d0762e0bb.csv"
+    },
+    {
+      "night": 56584,
+      "ra": 74.1560115513322,
+      "dec": 38.83077138765457,
+      "rows": 2048,
+      "source": "cache",
+      "cache": "ps1-cache/3589ce19e60f22c34bed.csv"
+    },
+    {
+      "night": 56624,
+      "ra": 73.52781127330456,
+      "dec": 38.85937248966029,
+      "rows": 2513,
+      "source": "cache",
+      "cache": "ps1-cache/2b0af4228105bbce2aeb.csv"
+    },
+    {
+      "night": 56631,
+      "ra": 73.39702900939682,
+      "dec": 38.849978347267545,
+      "rows": 3043,
+      "source": "cache",
+      "cache": "ps1-cache/37bf74f4fa5e97f83bd2.csv"
+    },
+    {
+      "night": 56633,
+      "ra": 73.35947917818748,
+      "dec": 38.84651327195771,
+      "rows": 2544,
+      "source": "cache",
+      "cache": "ps1-cache/e2a25622a3eb582be03d.csv"
+    },
+    {
+      "night": 56638,
+      "ra": 73.26584146196438,
+      "dec": 38.83638306392563,
+      "rows": 2861,
+      "source": "cache",
+      "cache": "ps1-cache/f7570bd116d54557349e.csv"
+    },
+    {
+      "night": 56663,
+      "ra": 72.82920317914113,
+      "dec": 38.757752394337714,
+      "rows": 1768,
+      "source": "cache",
+      "cache": "ps1-cache/a7ac129b4f770eee1692.csv"
+    },
+    {
+      "night": 56673,
+      "ra": 72.68429853606239,
+      "dec": 38.71587409930529,
+      "rows": 1749,
+      "source": "cache",
+      "cache": "ps1-cache/0999e0b689b4d1483984.csv"
+    },
+    {
+      "night": 56682,
+      "ra": 72.57534909476345,
+      "dec": 38.6748822242094,
+      "rows": 2168,
+      "source": "cache",
+      "cache": "ps1-cache/ab08073b3121f35fe119.csv"
+    },
+    {
+      "night": 56728,
+      "ra": 72.42972982778679,
+      "dec": 38.46007199056585,
+      "rows": 2851,
+      "source": "cache",
+      "cache": "ps1-cache/df1244abf93984e87111.csv"
+    },
+    {
+      "night": 56931,
+      "ra": 75.23269297898656,
+      "dec": 38.801212593452064,
+      "rows": 2079,
+      "source": "cache",
+      "cache": "ps1-cache/42aac391490b69dae65a.csv"
+    },
+    {
+      "night": 56937,
+      "ra": 75.19381953484731,
+      "dec": 38.82193693587953,
+      "rows": 2612,
+      "source": "cache",
+      "cache": "ps1-cache/105d288d3a6c6f2c712c.csv"
+    },
+    {
+      "night": 56994,
+      "ra": 74.36382325449898,
+      "dec": 38.886078250040086,
+      "rows": 1799,
+      "source": "cache",
+      "cache": "ps1-cache/7e13cddb21a0aed93664.csv"
+    },
+    {
+      "night": 57004,
+      "ra": 74.17521707653071,
+      "dec": 38.868707300884765,
+      "rows": 2336,
+      "source": "cache",
+      "cache": "ps1-cache/1f4fe492355519533490.csv"
+    }
+  ],
+  "followup_nights": {
+    "55596": {
+      "accepted": false,
+      "reason": "no non-recurring within-night moving pair consistent with the predicted direction and rate"
+    },
+    "55818": {
+      "accepted": false,
+      "reason": "no non-recurring within-night moving pair consistent with the predicted direction and rate"
+    },
+    "55843": {
+      "accepted": false,
+      "reason": "no non-recurring within-night moving pair consistent with the predicted direction and rate"
+    },
+    "55847": {
+      "accepted": false,
+      "reason": "no non-recurring within-night moving pair consistent with the predicted direction and rate"
+    },
+    "55911": {
+      "accepted": false,
+      "reason": "no non-recurring within-night moving pair consistent with the predicted direction and rate"
+    },
+    "55912": {
+      "accepted": false,
+      "reason": "no non-recurring within-night moving pair consistent with the predicted direction and rate"
+    },
+    "55929": {
+      "accepted": false,
+      "reason": "no non-recurring within-night moving pair consistent with the predicted direction and rate"
+    },
+    "56007": {
+      "accepted": false,
+      "reason": "no non-recurring within-night moving pair consistent with the predicted direction and rate"
+    },
+    "56200": {
+      "accepted": false,
+      "reason": "no non-recurring within-night moving pair consistent with the predicted direction and rate"
+    },
+    "56209": {
+      "accepted": false,
+      "reason": "no non-recurring within-night moving pair consistent with the predicted direction and rate"
+    },
+    "56211": {
+      "accepted": false,
+      "reason": "no non-recurring within-night moving pair consistent with the predicted direction and rate"
+    },
+    "56237": {
+      "accepted": false,
+      "reason": "no catalog detections on this night inside the predicted cone"
+    },
+    "56291": {
+      "accepted": false,
+      "reason": "no non-recurring within-night moving pair consistent with the predicted direction and rate"
+    },
+    "56302": {
+      "accepted": false,
+      "reason": "no non-recurring within-night moving pair consistent with the predicted direction and rate"
+    },
+    "56306": {
+      "accepted": false,
+      "reason": "no non-recurring within-night moving pair consistent with the predicted direction and rate"
+    },
+    "56310": {
+      "accepted": false,
+      "reason": "no non-recurring within-night moving pair consistent with the predicted direction and rate"
+    },
+    "56326": {
+      "accepted": false,
+      "reason": "no non-recurring within-night moving pair consistent with the predicted direction and rate"
+    },
+    "56582": {
+      "accepted": false,
+      "reason": "no non-recurring within-night moving pair consistent with the predicted direction and rate"
+    },
+    "56584": {
+      "accepted": false,
+      "reason": "no non-recurring within-night moving pair consistent with the predicted direction and rate"
+    },
+    "56624": {
+      "accepted": false,
+      "reason": "no non-recurring within-night moving pair consistent with the predicted direction and rate"
+    },
+    "56631": {
+      "accepted": false,
+      "reason": "no non-recurring within-night moving pair consistent with the predicted direction and rate"
+    },
+    "56633": {
+      "accepted": false,
+      "reason": "no non-recurring within-night moving pair consistent with the predicted direction and rate"
+    },
+    "56638": {
+      "accepted": false,
+      "reason": "no non-recurring within-night moving pair consistent with the predicted direction and rate"
+    },
+    "56663": {
+      "accepted": true,
+      "reason": "accepted",
+      "seed_score": 3.438174465478208,
+      "track": {
+        "center_mjd": 56663.2585482,
+        "center_jd": 2456663.7589207008,
+        "ra": 72.82847899000001,
+        "dec": 38.75782993,
+        "dra_deg_day": -0.013192911932430485,
+        "ddec_deg_day": -0.010116459463747177,
+        "rms_arcsec": 2.820917220140049e-11,
+        "mean_mag": 21.089462239180524,
+        "position_sigma_arcsec": 0.15,
+        "detections": [
+          {
+            "detectID": "256225373100002471",
+            "objID": "154510728285230080",
+            "mjd": 56663.2539715,
+            "ra": 72.82853937,
+            "dec": 38.75787623,
+            "mag": 21.11387286474136,
+            "filter": 2,
+            "qf": 0.9989039897918701
+          },
+          {
+            "detectID": "256226288100002243",
+            "objID": "154510728285230080",
+            "mjd": 56663.2631249,
+            "ra": 72.82841861,
+            "dec": 38.75778363,
+            "mag": 21.065051613619687,
+            "filter": 2,
+            "qf": 0.9986060261726379
+          }
+        ]
+      },
+      "direction_dot": 0.8938310229591003,
+      "rate_ratio": 1.125777840337199,
+      "residual_arcsec": 13.005282102719004
+    },
+    "56673": {
+      "accepted": false,
+      "reason": "no non-recurring within-night moving pair consistent with the predicted direction and rate"
+    },
+    "56682": {
+      "accepted": false,
+      "reason": "no non-recurring within-night moving pair consistent with the predicted direction and rate"
+    },
+    "56728": {
+      "accepted": false,
+      "reason": "no non-recurring within-night moving pair consistent with the predicted direction and rate"
+    },
+    "56931": {
+      "accepted": false,
+      "reason": "no catalog detections on this night inside the predicted cone"
+    },
+    "56937": {
+      "accepted": false,
+      "reason": "no catalog detections on this night inside the predicted cone"
+    },
+    "56994": {
+      "accepted": true,
+      "reason": "accepted",
+      "seed_score": 0.7254805179955173,
+      "track": {
+        "center_mjd": 56994.4117604,
+        "center_jd": 2456994.9121328904,
+        "ra": 74.37272029666669,
+        "dec": 38.88737523333333,
+        "dra_deg_day": -0.01713402724233957,
+        "ddec_deg_day": -0.0012784306017753428,
+        "rms_arcsec": 0.05245153993207041,
+        "mean_mag": 20.91042131934041,
+        "position_sigma_arcsec": 0.15,
+        "detections": [
+          {
+            "detectID": "289339606530006624",
+            "objID": "154660743730075510",
+            "mjd": 56994.3963315,
+            "ra": 74.37299132,
+            "dec": 38.88740744,
+            "mag": 20.845714814811164,
+            "filter": 3,
+            "qf": 0.9949700236320496
+          },
+          {
+            "detectID": "289340759530005169",
+            "objID": "154660743730075510",
+            "mjd": 56994.4078614,
+            "ra": 74.37277713,
+            "dec": 38.88736154,
+            "mag": 20.915165023448424,
+            "filter": 3,
+            "qf": 0.9970769882202148
+          },
+          {
+            "detectID": "289343082530006022",
+            "objID": "154660743723705460",
+            "mjd": 56994.4310883,
+            "ra": 74.37239244,
+            "dec": 38.88735672,
+            "mag": 20.970384119761654,
+            "filter": 3,
+            "qf": 0.997963011264801
+          }
+        ]
+      },
+      "direction_dot": 0.9999770952662026,
+      "rate_ratio": 0.9109756696845825,
+      "residual_arcsec": 20.718970929868927
+    },
+    "57004": {
+      "accepted": false,
+      "reason": "no non-recurring within-night moving pair consistent with the predicted direction and rate"
+    }
+  },
+  "accepted_followup_count": 2,
+  "accepted_followup_nights": [
+    56663,
+    56994
+  ],
+  "final_joint_fit": {
+    "rho1_au": 60.221681976880355,
+    "rho2_au": 59.19832025741121,
+    "chi2": 71.50864213512486,
+    "dof": 22,
+    "physical": true,
+    "light_time": true,
+    "elements": {
+      "semimajor_axis_au": 61.364041139502724,
+      "eccentricity": 0.4293392635322328,
+      "inclination_deg": 16.396415318820768,
+      "perihelion_au": 35.018048909306984,
+      "heliocentric_distance_au": 61.11648327443814,
+      "speed_au_day": 0.0022048371972922445,
+      "angular_momentum_z": 0.11675186934964811
+    },
+    "epochs": [
+      {
+        "label": "ps1-anchor-2010-11-17",
+        "position_residual_arcsec": [
+          0.060978003647609705,
+          -0.3313878904381235
+        ],
+        "rate_residual_deg_day": [
+          -0.0009662881932736098,
+          0.0002421037049749625
+        ],
+        "predicted": {
+          "ra_deg": 71.0267610744379,
+          "dec_deg": 38.7349010178062,
+          "east_rate_deg_day": -0.013814305144266983,
+          "north_rate_deg_day": -0.00046478982260667636,
+          "geocentric_distance_au": 60.22168197688035
+        }
+      },
+      {
+        "label": "ps1-2014-01-06",
+        "position_residual_arcsec": [
+          -0.15174291416750257,
+          0.8673760934563269
+        ],
+        "rate_residual_deg_day": [
+          -0.00210557664549672,
+          0.00612474570776697
+        ],
+        "predicted": {
+          "ra_deg": 72.82842493638475,
+          "dec_deg": 38.75807086779129,
+          "east_rate_deg_day": -0.012393395363810776,
+          "north_rate_deg_day": -0.003991713755980207,
+          "geocentric_distance_au": 59.198320255336085
+        }
+      },
+      {
+        "label": "ps1-2014-12-03",
+        "position_residual_arcsec": [
+          0.10922334373252485,
+          -0.686083962225156
+        ],
+        "rate_residual_deg_day": [
+          -0.0015410666036301864,
+          -4.300584796732292e-05
+        ],
+        "predicted": {
+          "ra_deg": 74.37275927464395,
+          "dec_deg": 38.887184654448454,
+          "east_rate_deg_day": -0.014877876384410996,
+          "north_rate_deg_day": -0.0013214364497426657,
+          "geocentric_distance_au": 58.76152792373598
+        }
+      },
+      {
+        "label": "s19",
+        "position_residual_arcsec": [
+          19.45551382837218,
+          1.469983254535659
+        ],
+        "rate_residual_deg_day": [
+          -2.313702831649618e-05,
+          -9.305870470190363e-05
+        ],
+        "predicted": {
+          "ra_deg": 79.05594393403248,
+          "dec_deg": 38.934914245845725,
+          "east_rate_deg_day": -0.015387577369919726,
+          "north_rate_deg_day": -0.0011436490177014922,
+          "geocentric_distance_au": 56.96241682785872
+        }
+      },
+      {
+        "label": "s59",
+        "position_residual_arcsec": [
+          -0.836258067045801,
+          19.86514105831889
+        ],
+        "rate_residual_deg_day": [
+          -9.268312355284816e-05,
+          6.0646026314800194e-05
+        ],
+        "predicted": {
+          "ra_deg": 82.07879358470893,
+          "dec_deg": 38.87049255357336,
+          "east_rate_deg_day": -0.015636984127419797,
+          "north_rate_deg_day": -0.0006973124199570001,
+          "geocentric_distance_au": 55.87081776939853
+        }
+      },
+      {
+        "label": "s73",
+        "position_residual_arcsec": [
+          -15.743540110960144,
+          4.969882814898274
+        ],
+        "rate_residual_deg_day": [
+          -0.0005094724445225268,
+          0.00025688458008549025
+        ],
+        "predicted": {
+          "ra_deg": 82.96888764239884,
+          "dec_deg": 38.8246801856479,
+          "east_rate_deg_day": -0.015790316242313963,
+          "north_rate_deg_day": -0.0011657970619691226,
+          "geocentric_distance_au": 55.49304140045907
+        }
+      }
+    ],
+    "normalized_residuals": [
+      0.3048900182380485,
+      -1.6569394521906173,
+      -1.0116194277833506,
+      5.782507289708846,
+      0.728155624883499,
+      -4.573893081501041,
+      1.8529060788925886,
+      0.1399984051938723,
+      -0.07964362543293342,
+      1.8919181960303706,
+      -1.4993847724723945,
+      0.4733221728474547,
+      -0.14023138290386292,
+      0.03513500174287501,
+      -0.3270767997500259,
+      0.9514078861311385,
+      -0.9089865093151799,
+      -0.025366674958675003,
+      -0.04627405663299236,
+      -0.18611740940380725,
+      -0.18536624710569632,
+      0.12129205262960038,
+      -1.0189448890450536,
+      0.5137691601709805
+    ],
+    "initial_state_ecliptic": {
+      "jd": 2455517.7408448574,
+      "observer_reference_jd": 2455518.088656286,
+      "r_au": [
+        15.840644162416472,
+        56.55647162080318,
+        16.901598686504844
+      ],
+      "v_au_day": [
+        -0.0021507738217073995,
+        -0.0003085928331191751,
+        -0.0003744989956850995
+      ]
+    },
+    "parameter_values": {
+      "rho1_au": 60.221681976880355,
+      "rho2_au": 59.19832025741121,
+      "east1_offset_arcsec": 0.06097800361716385,
+      "north1_offset_arcsec": -0.33138789044606853,
+      "east2_offset_arcsec": -0.1517547013255576,
+      "north2_offset_arcsec": 0.8673754190934364
+    },
+    "astrometric_parameter_dof": 18,
+    "optimizer": {
+      "success": true,
+      "message": "`ftol` termination condition is satisfied.",
+      "cost": 35.75432106756244,
+      "optimality": 0.3087391455071276,
+      "evaluations": 7
+    }
+  },
+  "input_observations": [
+    {
+      "label": "ps1-anchor-2010-11-17",
+      "jd": 2455518.088656286,
+      "ra_deg": 71.02673936,
+      "dec_deg": 38.73499307,
+      "dra_deg_day": -0.01647079460310727,
+      "ddec_deg_day": -0.0007068935275816389,
+      "position_sigma_arcsec": 0.2,
+      "rate_sigma_deg_day": 0.0068906700715920255
+    },
+    {
+      "label": "ps1-2014-01-06",
+      "jd": 2456663.7589207008,
+      "ra_deg": 72.82847899000001,
+      "dec_deg": 38.75782993,
+      "dra_deg_day": -0.013192911932430485,
+      "ddec_deg_day": -0.010116459463747177,
+      "position_sigma_arcsec": 0.15,
+      "rate_sigma_deg_day": 0.006437560374523486
+    },
+    {
+      "label": "ps1-2014-12-03",
+      "jd": 2456994.9121328904,
+      "ra_deg": 74.37272029666669,
+      "dec_deg": 38.88737523333333,
+      "dra_deg_day": -0.01713402724233957,
+      "ddec_deg_day": -0.0012784306017753428,
+      "position_sigma_arcsec": 0.15,
+      "rate_sigma_deg_day": 0.0016953679596314454
+    },
+    {
+      "label": "s19",
+      "jd": 2458827.85454125,
+      "ra_deg": 79.04899627375156,
+      "dec_deg": 38.934506123077114,
+      "dra_deg_day": -0.019752069969172226,
+      "ddec_deg_day": -0.0010505903129995886,
+      "position_sigma_arcsec": null,
+      "rate_sigma_deg_day": null
+    },
+    {
+      "label": "s59",
+      "jd": 2459924.2035805252,
+      "ra_deg": 82.07909194576499,
+      "dec_deg": 38.864974459205925,
+      "dra_deg_day": -0.01996373529726725,
+      "ddec_deg_day": -0.0007579584462718003,
+      "position_sigma_arcsec": null,
+      "rate_sigma_deg_day": null
+    },
+    {
+      "label": "s73",
+      "jd": 2460296.6756324377,
+      "ra_deg": 82.97450102363167,
+      "dec_deg": 38.823299796946216,
+      "dra_deg_day": -0.019613882080079748,
+      "ddec_deg_day": -0.001422681642054613,
+      "position_sigma_arcsec": null,
+      "rate_sigma_deg_day": null
+    }
+  ],
+  "uncertainty_model": {
+    "tess_position_sigma_arcsec": 10.5,
+    "tess_rate_sigma_deg_day": 0.0005,
+    "ps1_position_sigma_arcsec": "per-night catalog astrometric error with a 0.15-0.2 arcsec floor",
+    "ps1_rate_sigma_deg_day": "catalog-position noise propagated over each within-night baseline, with a 0.0015-0.002 deg/day floor"
+  },
+  "final_parameter_values": {
+    "rho1_au": 60.221681976880355,
+    "rho2_au": 59.19832025741121,
+    "east1_offset_arcsec": 0.06097800361716385,
+    "north1_offset_arcsec": -0.33138789044606853,
+    "east2_offset_arcsec": -0.1517547013255576,
+    "north2_offset_arcsec": 0.8673754190934364
+  },
+  "limitations": [
+    "The orbit model is two-body plus light-time; planetary perturbations are not yet included.",
+    "PS1 catalog astrometry is compressed to one linear moving track per night before orbit fitting.",
+    "The initial broad cone is centered on a TESS-posterior opposition prediction, not on a published TNO-2 position.",
+    "The default opposition-season anchor grid is a benchmark-scale validation search, not a full-sky archival survey.",
+    "PS1 cone centers currently use the least-squares orbit rather than marginalizing over the full posterior cloud."
+  ]
+}

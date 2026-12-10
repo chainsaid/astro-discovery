@@ -60,7 +60,7 @@ def fit_orbit_parameters(
                 observations, parameters, position_sigma_arcsec, rate_sigma_deg_day, light_time=light_time
             )
         except (ValueError, FloatingPointError):
-            return np.full(14, 100.0)
+            return np.full(len(observations) * 4 + 2, 100.0)
         penalty = 0.0 if result["physical"] else 10.0
         return np.concatenate([result["normalized_residuals"], [penalty, penalty]])
 

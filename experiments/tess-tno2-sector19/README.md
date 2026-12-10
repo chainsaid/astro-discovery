@@ -1,6 +1,6 @@
 # TESS TNO-2 reproduction pilot
 
-**Current result: multi-epoch TESS reproduction with independent ZTF validation, but still not the complete all-sky discovery workflow.** A blind linear-motion scan recovers the reconstructed TNO-2 candidate in three independent TESS epochs, links those candidates without using benchmark truth, and a frozen ZTF orbit refinement then detects the source in independent archival exposures. The scan does not use the published track for selection; that track is evaluated only afterward as benchmark truth. This now reproduces the central detection/linking/ground-validation evidence chain, but it is still not a calibrated all-sky false-alarm measurement or a full orbital posterior.
+**Current result: multi-epoch TESS reproduction with independent ZTF and Pan-STARRS archival validation, plus a two-body orbit posterior; still not the complete curve-aware all-sky discovery workflow.** A blind linear-motion scan recovers the reconstructed TNO-2 candidate in three independent TESS epochs and links those candidates without using benchmark truth. A frozen ZTF refinement detects the source in independent archival exposures, a Lambert/two-body posterior fits the TESS astrometry, and a posterior-guided Pan-STARRS search independently recovers moving detections on two later nights. The scan does not use the published track for selection; that track is evaluated only afterward as benchmark truth. This reproduces much of the central detection/linking/ground-validation evidence chain, but it is still not a calibrated all-sky curve-aware false-alarm measurement or a planetary-perturbed orbital posterior.
 
 ## Blind multi-epoch recovery
 
@@ -34,6 +34,29 @@ The frozen correction predicts the group-1 position accurately: aperture photome
 
 This is independent archival validation of the blind TESS chain, but it uses 22 November 2019 exposures rather than the paper's full 38-exposure November–January stack. Later-season exposures need a nonlinear orbit refinement before they can be included without smearing.
 
+## Curve-aware refinement and two-body posterior
+
+The blind candidate selection remains the frozen linear scan. Each selected candidate is then refined against the residual cube with quadratic time terms, approximating parallax/orbital curvature without reopening discovery selection. The quadratic refinement improves the mean path response by 0.021, 0.027, and 0.037 flux units in Sectors 19, 59, and 73; six-segment normalized flux variance is 0.297, 0.240, and 0.692. This is a measurement refinement and consistency diagnostic, **not** yet the full curve-aware blind survey. See `curve-refine-s*.json`.
+
+The refined epoch astrometry is linked with a zero-revolution Lambert solver and fitted as a two-body orbit with retarded light time. The least-squares TESS-only fit has χ² = 3.34 and elements a = 65.55 AU, e = 0.4375, i = 16.410°, q = 36.87 AU. The `emcee` posterior (16 walkers, acceptance 0.519) gives medians a = 67.25 AU, e = 0.4499, i = 16.413°, q = 36.90 AU, and current distance r = 58.76 AU. These are astrometric two-body posteriors with a heliocentric-Earth approximation, not the paper's full image-likelihood and planetary-perturbed posterior. See `orbit-posterior-metrics.json`.
+
+## Posterior-guided ZTF scan
+
+As a separate check, public ZTF difference-image cutouts were enlarged to 600 arcsec and scanned along 40 posterior-orbit samples plus the least-squares orbit. In the 22 November exposures (groups 0+1), the best posterior sample reaches peak z = 4.91 versus a maximum of 3.59 among same-orbit displaced controls; posterior sample 6 reaches z = 4.38 versus 3.32. However, the maximum over the whole posterior/control family is 4.91, essentially the same as the target because nearby posterior tracks and displacement controls overlap within the remaining astrometric uncertainty. The scan is therefore supportive but **not** an independent calibrated validation. Extending the same integer-pixel scan to all 35 November–January exposures does not produce a clean long-arc detection; later groups remain sparse and subtraction-artifact limited. See `ztf-posterior-scan-wide-g01-metrics.json` and `ztf-posterior-scan-wide-metrics.json`.
+
+## Posterior-guided Pan-STARRS validation
+
+The Pan-STARRS search does not use published TNO-2 positions. It propagates the TESS-only posterior to the 2010 opposition season, queries a broad pre-opposition cone, and searches within-night pairs for non-recurring sources moving in the posterior direction at the posterior rate. The top anchor is a pair on 2010 Nov 17 with mean i magnitude 21.12, direction dot product 0.9998, rate ratio 0.946, and 84.9 arcsec offset from the TESS-only posterior prediction; the next orbit-consistent pair has a substantially worse composite score. This anchor is then combined with the TESS astrometry, and the resulting orbit is used to query later PS1 observing cones.
+
+Across 31 later queried nights, exactly two nights pass the moving-track cuts; 26 have no acceptable non-recurring orbit-consistent pair and three have no catalog detections in the predicted cone. The accepted independent tracks are:
+
+| PS1 night | Detections | Mean magnitude | Pre-refit orbit residual | Direction match | Rate ratio |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 2014 Jan 6 | 2 | r ≈ 21.09 | 13.0 arcsec | 0.894 | 1.126 |
+| 2014 Dec 3 | 3 | i ≈ 20.91 | 20.7 arcsec | 1.000 | 0.911 |
+
+The 2014 Dec 3 sequence is linear within 0.052 arcsec RMS over 50 minutes. The final joint TESS+PS1 two-body fit keeps all PS1 mean positions within 0.87 arcsec while leaving TESS residuals of roughly 15–20 arcsec (about one TESS pixel), consistent with the remaining two-body/systematic limitations. Its elements are a = 61.36 AU, e = 0.4293, i = 16.396°, q = 35.02 AU, close to the published TNO-2 values (a = 62.645 AU, e = 0.4511, i = 16.400°, q = 34.39 AU). The fit χ² = 71.5 is not a final goodness-of-fit claim because planetary perturbations, spacecraft-specific TESS ephemerides, and a full covariance model are still missing. See `ps1-validation-metrics.json`.
+
 ## Injection–recovery
 
 Post-static-model injections into the real residual cubes measure completion for moving point sources before temporal cleaning and blind scanning, but after the Gaia/ePSF static-sky fit. At 3.0 e/s all 9/9 injections are recovered in every sector. At 1.5 e/s recovery is 9/9, 8/9, and 9/9 in Sectors 19, 59, and 73. At 0.8 e/s recovery falls to 6/9, 3/9, and 1/9. Thus the blind scan is reliable for moderately bright moving sources in these residual fields but incomplete near the faint end; the exact flux scale is not yet a calibrated TESS magnitude. Raw-frame end-to-end injection through the Gaia/ePSF fit remains future work. See `injection-metrics-s*.json`.
@@ -52,7 +75,7 @@ This is closer to the TNO survey method described by [Han et al.](https://arxiv.
 - the target track is reconstructed from published figure markers, not the authors' fitted ephemeris or posterior;
 - the scores below are local median/MAD units, not calibrated S/N or false-alarm probabilities;
 - injections currently reuse the fitted static-sky model rather than refitting the Gaia model after each injected source;
-- cross-sector linking is a first-order parallax/linear-motion approximation rather than a full orbital posterior; the ZTF correction is an empirical archival refinement rather than a full orbital solution.
+- the two-body posterior includes Lambert linking and retarded light time, but not planetary perturbations, spacecraft-specific TESS ephemerides, or a full image-likelihood posterior; the long-arc ZTF scan still uses integer-pixel shifts and remains artifact-limited.
 
 ## Data and method
 
@@ -93,6 +116,6 @@ python gaia_pilot.py sector19/*.fits --out gaia-results
 
 The download is about 167 MB. The first Gaia run writes `gaia-dr3-cache.ecsv` and `gaia-residual-cache.npz`; both are local caches and are not committed. `gaia_pilot.py` writes the comparison figure and machine-readable metrics. Use `--no-residual-cache` to force the ePSF fits to run again and `--background-outlier-sigma 0` to disable the scattered-light rejection.
 
-For the archival validation, first run `ztf_validate.py` with the three Sector 19/59/73 `--epoch LABEL FITS METRICS` triples, `--group-days 14`, `--jd-max 2458880.0`, `--max-seeing 99`, and `--min-maglimit 0`. That command queries IRSA, downloads the small public difference-image cutouts into a local cache, and writes `ztf-stacks.npz`. Then run `ztf_orbit_refine.py ztf-validation-14d-all/ztf-stacks.npz`. FITS cutouts and `.npz` cubes are local data products and are not committed.
+For the archival validation, first run `ztf_validate.py` with the three Sector 19/59/73 `--epoch LABEL FITS METRICS` triples, `--group-days 14`, `--jd-max 2458880.0`, `--max-seeing 99`, and `--min-maglimit 0`. That command queries IRSA, downloads the small public difference-image cutouts into a local cache, and writes `ztf-stacks.npz`. Then run `ztf_orbit_refine.py ztf-validation-14d-all/ztf-stacks.npz`. The posterior scan can be repeated with `ztf_posterior_scan.py --stacks ztf-validation-wide-all/ztf-stacks.npz --validation-metrics ztf-validation-wide-all/ztf-validation-metrics.json --groups 0 1`. Pan-STARRS validation is reproduced with `ps1_validate.py`; it caches small catalog cones in `ps1-cache/`, which is not committed. FITS cutouts, `.npz` cubes, and catalog CSV caches are local data products and are not committed.
 
-The versioned [data](../../catalogs/data/mast-tess-s19-c1-d4-79-39--1.json), [method](../../catalogs/methods/guided-shift-stack--2.json), and [hypothesis](../../catalogs/hypotheses/tno2-sector19-guided--1.json) are in the project catalogs. The next experiment should refit the static-sky model after injection, expand the chain-level control budget, replace the empirical ZTF correction with a full two-body orbit fit and posterior, extend ZTF validation through January, and test Pan-STARRS or another independent archive before claiming the complete Claude/Han evidence standard.
+The versioned [data](../../catalogs/data/mast-tess-s19-c1-d4-79-39--1.json), [method](../../catalogs/methods/guided-shift-stack--2.json), and [hypothesis](../../catalogs/hypotheses/tno2-sector19-guided--1.json) are in the project catalogs. The next experiment should implement a genuinely curve-aware blind survey rather than post-selection refinement, expand the chain-level control budget, add planetary perturbations and spacecraft-specific observer states to the orbit fit, use subpixel ZTF shift-and-stack with stronger artifact masking, and perform formal displaced-control/false-match calibration for the Pan-STARRS search before claiming the complete Claude/Han evidence standard.

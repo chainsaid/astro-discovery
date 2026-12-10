@@ -41,6 +41,8 @@ class SkyObservation:
     dec_deg: float
     dra_deg_day: float
     ddec_deg_day: float
+    position_sigma_arcsec: float | None = None
+    rate_sigma_deg_day: float | None = None
 
 
 def unit_vector(ra_deg, dec_deg):
@@ -413,8 +415,10 @@ def evaluate_chain(
         observed_north_rate = observation.ddec_deg_day
         east_rate_residual = predicted["east_rate_deg_day"] - observed_east_rate
         north_rate_residual = predicted["north_rate_deg_day"] - observed_north_rate
-        position_normalized.extend([east_arcsec / position_sigma_arcsec, north_arcsec / position_sigma_arcsec])
-        rate_normalized.extend([east_rate_residual / rate_sigma_deg_day, north_rate_residual / rate_sigma_deg_day])
+        observation_position_sigma = observation.position_sigma_arcsec or position_sigma_arcsec
+        observation_rate_sigma = observation.rate_sigma_deg_day or rate_sigma_deg_day
+        position_normalized.extend([east_arcsec / observation_position_sigma, north_arcsec / observation_position_sigma])
+        rate_normalized.extend([east_rate_residual / observation_rate_sigma, north_rate_residual / observation_rate_sigma])
         rows.append({
             "label": observation.label,
             "position_residual_arcsec": [east_arcsec, north_arcsec],

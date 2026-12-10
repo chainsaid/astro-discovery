@@ -1,0 +1,25 @@
+{
+  "capabilities": [
+    "ztf-difference-images",
+    "panstarrs-dr2-detection-catalog"
+  ],
+  "controls": [
+    "displaced parallel-track controls",
+    "leave-one-night-out ZTF validation",
+    "within-night moving-pair requirement",
+    "static-source recurrence rejection",
+    "orbit-direction and rate consistency cuts",
+    "negative results on other archival observing nights"
+  ],
+  "entrypoint": "experiments/tess-tno2-sector19/ps1_validate.py",
+  "id": "posterior-guided-archival-validation",
+  "kind": "methods",
+  "limitations": "Validation is posterior-guided rather than an independent all-sky archival survey. ZTF scanning currently uses integer-pixel shifts and remains subtraction-artifact limited; PS1 astrometry is compressed to one linear moving track per night and the orbit model remains two-body plus light-time.",
+  "sources": [
+    "https://arxiv.org/abs/2611.18452v1",
+    "https://catalogs.mast.stsci.edu/panstarrs/",
+    "https://irsa.ipac.caltech.edu/Missions/ztf.html"
+  ],
+  "title": "Posterior-guided moving-source validation in ground-based archives",
+  "version": 1
+}

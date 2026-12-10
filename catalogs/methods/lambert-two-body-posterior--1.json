@@ -1,0 +1,20 @@
+{
+  "capabilities": [
+    "multi-epoch-moving-source-astrometry"
+  ],
+  "controls": [
+    "bound prograde orbit prior",
+    "retarded-light-time consistency",
+    "posterior walker coverage check",
+    "epoch-order canonicalization regression tests"
+  ],
+  "entrypoint": "experiments/tess-tno2-sector19/orbit_posterior.py",
+  "id": "lambert-two-body-posterior",
+  "kind": "methods",
+  "limitations": "Zero-revolution Lambert initialization and an astrometric two-body posterior with a heliocentric-Earth observer approximation. Planetary perturbations, spacecraft-specific observer states, and the full image-likelihood posterior are not yet included.",
+  "sources": [
+    "https://arxiv.org/abs/2611.18452v1"
+  ],
+  "title": "Lambert-linked two-body orbit fit and astrometric posterior",
+  "version": 1
+}

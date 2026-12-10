@@ -25,14 +25,20 @@
     "injection-metrics-s19.json",
     "injection-metrics-s59.json",
     "injection-metrics-s73.json",
-    "ztf-orbit-refine-metrics.json"
+    "ztf-orbit-refine-metrics.json",
+    "orbit-posterior-metrics.json",
+    "ztf-posterior-scan-wide-g01-metrics.json",
+    "ztf-posterior-scan-wide-metrics.json",
+    "ps1-validation-metrics.json"
   ],
   "figure": "ztf-validation-panel.png",
-  "note": "A blind linear-motion scan recovered the reconstructed TNO-2 benchmark position and velocity in three independent TESS epochs. Without using benchmark truth for chain selection, the best physical cross-epoch chain is exactly the benchmark-matching chain (Sector 19 rank 1, Sector 59 rank 3, Sector 73 rank 1), with first-order parallax distance 56.53 AU and chi2 30.66 versus 68.90 for the next physical chain. Chain-level coherence is sharp in current controls: 0 of 25 synchronized scrambled control trials reached the observed chain chi2. A ZTF archival shift-and-stack rate correction fitted only in 13 exposures from 2019 Nov 3-16 then predicts independent exposures from 2019 Nov 17-27: validation-group S/N 6.87 and approximate r magnitude 21.50. The combined 22-exposure November stack has S/N 10.18, approximate r magnitude 21.35, exceeds all 42 displaced parallel-track controls at 25-140 arcsec, and survives every leave-one-night-out test with minimum S/N 8.91. This reproduces the central blind-detection, cross-epoch-linking, and independent ground-archive evidence chain. It is still short of the complete Claude/Han standard because there is no full orbital posterior, the chain false-alarm budget is small, and the later November-January ZTF/Pan-STARRS archival coverage is not yet included.",
+  "note": "A blind linear-motion scan recovered the reconstructed TNO-2 benchmark position and velocity in three independent TESS epochs. Without using benchmark truth for chain selection, the best physical cross-epoch chain is exactly the benchmark-matching chain (Sector 19 rank 1, Sector 59 rank 3, Sector 73 rank 1), with first-order parallax distance 56.53 AU and chi2 30.66 versus 68.90 for the next physical chain. Chain-level coherence is sharp in current controls: 0 of 25 synchronized scrambled control trials reached the observed chain chi2. A ZTF archival shift-and-stack rate correction fitted only in 13 exposures from 2019 Nov 3-16 then predicts independent exposures from 2019 Nov 17-27: validation-group S/N 6.87 and approximate r magnitude 21.50. The combined 22-exposure November stack has S/N 10.18, approximate r magnitude 21.35, exceeds all 42 displaced parallel-track controls at 25-140 arcsec, and survives every leave-one-night-out test with minimum S/N 8.91. A Lambert/two-body fit with retarded light time and an emcee posterior now reproduces the TNO-2-like orbit (posterior medians a 67.25 AU, e 0.4499, i 16.413 deg). Posterior-guided ZTF scanning is supportive in November but not independently decisive after the full posterior/control trial family is included. Posterior-guided Pan-STARRS validation independently recovers moving tracks on 2014 Jan 6 and 2014 Dec 3 after a 2010 Nov 17 moving-pair anchor; the final joint two-body fit has a 61.36 AU, e 0.4293, i 16.396 deg, q 35.02 AU, close to published TNO-2. This reproduces much of the central blind-detection, cross-epoch-linking, orbit, and independent ground-archive evidence chain. It is still short of the complete Claude/Han standard because the TESS survey is not yet genuinely curve-aware at blind-selection time, the chain false-alarm budget is small, the orbit lacks planetary perturbations/spacecraft-specific ephemerides, and long-arc ZTF remains subtraction-artifact limited.",
   "curation_feedback": [
     "Classify the two higher-ranked Sector 59 off-target candidates as asteroids, residual artifacts, or other moving sources.",
-    "Replace the first-order linking extrapolation and empirical ZTF correction with a full two-body orbit fit and posterior.",
+    "Add planetary perturbations and spacecraft-specific observer states to the orbit fit.",
+    "Implement a genuinely curve-aware blind survey rather than post-selection quadratic refinement.",
     "Calibrate chain-level false alarms with more control trials and a survey-trial budget.",
-    "Extend ZTF validation through January and test Pan-STARRS or another independent archive."
+    "Improve subpixel ZTF shift-and-stack artifact masking and extend the validated long-arc season.",
+    "Add formal displaced-control false-match calibration for the Pan-STARRS moving-pair search."
   ]
 }

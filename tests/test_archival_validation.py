@@ -10,6 +10,7 @@ try:
 
     import chain_false_alarm
     import ztf_orbit_refine
+    import ztf_posterior_scan
     import ztf_validate
 except ImportError as exc:
     np = None
@@ -37,6 +38,25 @@ class ArchivalValidationHelpers(unittest.TestCase):
         self.assertTrue(science.split("?")[0].endswith("_sciimg.fits"))
         self.assertTrue(difference.split("?")[0].endswith("_scimrefdiffimg.fits.fz"))
         self.assertIn("size=100arcsec", difference)
+
+    def test_integer_shift_image_moves_point_without_wrapping(self):
+        image = np.full((7, 7), np.nan)
+        image[3, 3] = 5.0
+        moved = ztf_posterior_scan.integer_shift_image(image, 2, -1)
+        self.assertEqual(moved[2, 5], 5.0)
+        self.assertEqual(np.count_nonzero(np.isfinite(moved)), 1)
+        moved_back = ztf_posterior_scan.integer_shift_image(moved, -2, 1)
+        self.assertEqual(moved_back[3, 3], 5.0)
+
+    def test_ztf_sky_offset_sign_matches_detector_orientation(self):
+        # x positive is west, y positive is south for the benchmark ZTF cutouts.
+        dx, dy, east, north = ztf_posterior_scan.sky_offset_to_pixels(80.001, 39.0, 80.0, 39.0)
+        self.assertGreater(east, 0.0)
+        self.assertLess(dx, 0.0)
+        self.assertLess(abs(dy), 0.1)
+        dx, dy, east, north = ztf_posterior_scan.sky_offset_to_pixels(80.0, 39.001, 80.0, 39.0)
+        self.assertGreater(north, 0.0)
+        self.assertLess(dy, 0.0)
 
     def test_crop_or_pad_center_preserves_center_pixel(self):
         image = np.arange(100).reshape(10, 10)

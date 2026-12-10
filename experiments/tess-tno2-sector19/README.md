@@ -18,6 +18,16 @@ In Sector 59 two off-target candidates rank above the benchmark-matching moving 
 
 Machine-readable outputs are `blind-metrics-s19.json`, `blind-metrics-s59.json`, and `blind-metrics-s73.json`. Reproduce each row with `blind_search.py`; the first run of a sector performs the Gaia query/ePSF fit and then caches it locally.
 
+## Cross-epoch linking and false-alarm diagnostics
+
+The three blind scans were linked without using benchmark truth for chain selection. The best physical chain uses exactly the benchmark-matching candidates (Sector 19 rank 1, Sector 59 rank 3, Sector 73 rank 1), fits a first-order parallax distance of 56.53 AU, and has χ² = 30.66 on 7 degrees of freedom. The next physical chain has χ² = 68.90. Time-control candidate sets do not reproduce the chain: the best reversed-time and scrambled-time chains have χ² = 138.31 and 169.91 with post-selection position errors of tens of pixels. See `link-metrics.json`, `link-metrics-reversed.json`, and `link-metrics-permuted.json`.
+
+Single-epoch scan maxima are **not** significant by themselves. In 100 scrambled-time scans per sector, 95–100 controls exceeded the forward scan maximum. This is why the reproduction does not rest on one-sector detection significance. Chain-level coherence is much sharper: in 25 synchronized scrambled-time control trials, no control chain reached the observed χ² = 30.66; the control minimum/median/maximum were 56.21/180.46/393.69, giving an empirical exceedance rate of 1/26 = 0.0385. This is an empirical diagnostic rather than a formal all-sky false-alarm probability. See `false-alarm-metrics-s*.json`, `false-alarm-chain-metrics-s*.json`, and `chain-false-alarm-metrics.json`.
+
+## Injection–recovery
+
+Post-static-model injections into the real residual cubes measure completion for moving point sources before temporal cleaning and blind scanning, but after the Gaia/ePSF static-sky fit. At 3.0 e/s all 9/9 injections are recovered in every sector. At 1.5 e/s recovery is 9/9, 8/9, and 9/9 in Sectors 19, 59, and 73. At 0.8 e/s recovery falls to 6/9, 3/9, and 1/9. Thus the blind scan is reliable for moderately bright moving sources in these residual fields but incomplete near the faint end; the exact flux scale is not yet a calibrated TESS magnitude. Raw-frame end-to-end injection through the Gaia/ePSF fit remains future work. See `injection-metrics-s*.json`.
+
 ## Guided benchmark
 
 The original temporal-subtraction pilot was inconclusive. The newer Gaia forward-model pilot is much more sensitive to injected paper-like sources and produces its highest guided peak at the reconstructed target pixel, but local MAD units are not calibrated detection significance.
@@ -32,7 +42,7 @@ This is closer to the TNO survey method described by [Han et al.](https://arxiv.
 - the target track is reconstructed from published figure markers, not the authors' fitted ephemeris or posterior;
 - the scores below are local median/MAD units, not calibrated S/N or false-alarm probabilities;
 - injections currently reuse the fitted static-sky model rather than refitting the Gaia model after each injected source;
-- no cross-sector linking, blind search, orbit fit, or archival ground validation has been performed here.
+- cross-sector linking is a first-order parallax/linear-motion approximation rather than a full orbital posterior; archival ground validation is still being calibrated.
 
 ## Data and method
 

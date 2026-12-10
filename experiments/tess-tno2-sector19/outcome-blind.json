@@ -1,5 +1,5 @@
 {
-  "run_id": "tno2-blind-multiepoch-1",
+  "run_id": "tno2-blind-multiepoch-linking-1",
   "status": "candidate",
   "data": [
     "TESS Sector 19 85x85 cutout",
@@ -11,14 +11,27 @@
   "metrics": [
     "blind-metrics-s19.json",
     "blind-metrics-s59.json",
-    "blind-metrics-s73.json"
+    "blind-metrics-s73.json",
+    "link-metrics.json",
+    "link-metrics-reversed.json",
+    "link-metrics-permuted.json",
+    "false-alarm-metrics-s19.json",
+    "false-alarm-metrics-s59.json",
+    "false-alarm-metrics-s73.json",
+    "false-alarm-chain-metrics-s19.json",
+    "false-alarm-chain-metrics-s59.json",
+    "false-alarm-chain-metrics-s73.json",
+    "chain-false-alarm-metrics.json",
+    "injection-metrics-s19.json",
+    "injection-metrics-s59.json",
+    "injection-metrics-s73.json"
   ],
   "figure": "reproduction-panels.png",
-  "note": "A blind linear-motion scan recovered the reconstructed TNO-2 benchmark position and velocity in three independent TESS epochs: rank 1 in Sectors 19 and 73, rank 3 in Sector 59 behind two unclassified off-target candidates. Position errors were 0.20, 0.46, and 0.60 pixels; velocity errors were 0.024, 0.016, and 0.035 pixels/day. Fixed-trial forward scores for the benchmark-matching blind candidates were 6.44, 6.45, and 5.60; cadence-mapped time-reversed scores were 1.01 and -0.20 in the first two epochs, while Sector 73 was coverage-limited at the target pixel. All three were positive in both temporal halves. This is detection-level reproduction of repeated moving-source recovery in public TESS cutouts, not the complete all-sky discovery workflow or ground-archive confirmation.",
+  "note": "A blind linear-motion scan recovered the reconstructed TNO-2 benchmark position and velocity in three independent TESS epochs. Without using benchmark truth for chain selection, the best physical cross-epoch chain is exactly the benchmark-matching chain (Sector 19 rank 1, Sector 59 rank 3, Sector 73 rank 1), with first-order parallax distance 56.53 AU and chi2 30.66 versus 68.90 for the next physical chain. Reversed/scrambled time-control chains are much worse (chi2 138.31/169.91). Single-epoch scan maxima are not significant by themselves: 95-100 of 100 scrambled controls exceed them. However, 0 of 25 synchronized scrambled control trials produced a chain as good as the observed one (control minimum chi2 56.21), an empirical exceedance rate of 0.0385 rather than a formal global false-alarm probability. Post-static-model injections recover all 3.0 e/s moving sources in every sector, nearly all 1.5 e/s sources, but only 6/9, 3/9, and 1/9 at 0.8 e/s in Sectors 19, 59, and 73. This is now multi-epoch detection and linking-level reproduction, still short of the full Claude/Han evidence chain because there is not yet a full orbital posterior or high-significance independent ground-archive validation.",
   "curation_feedback": [
-    "Calibrate scan-level false alarms against matched artifact controls rather than relying on uncalibrated local MAD maxima.",
     "Classify the two higher-ranked Sector 59 off-target candidates as asteroids, residual artifacts, or other moving sources.",
-    "Freeze Sector 19-derived predictions before opening later epochs rather than using reconstructed benchmark tracks post-selection.",
-    "Perform orbit linkage across epochs and test archival ZTF/Pan-STARRS or independent ground-based images."
+    "Replace the first-order linking extrapolation with a full two-body orbit fit and posterior before long extrapolations.",
+    "Calibrate chain-level false alarms with more control trials and a survey-trial budget.",
+    "Complete high-significance ZTF/Pan-STARRS validation, including displaced-track controls and leave-one-night-out survival."
   ]
 }

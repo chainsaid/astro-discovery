@@ -1,0 +1,288 @@
+{
+  "mode": "chain-level scrambled-time false-alarm diagnostic",
+  "limitation": "Trial indices pair independently generated within-sector time scrambles. This tests spurious cross-epoch geometrical/parallax coherence but is still an empirical diagnostic, not a formal global false-alarm probability.",
+  "trial_count": 25,
+  "observed_chi2": 30.66052748881568,
+  "control_chi2_median": 180.45843869080295,
+  "control_chi2_min": 56.211123622490845,
+  "control_chi2_max": 393.6874877618382,
+  "exceedances_chi2_le_observed": 0,
+  "empirical_exceedance_rate": 0.038461538461538464,
+  "trials": [
+    {
+      "trial": 0,
+      "chi2": 133.76041739313524,
+      "distance_au": 65.84787254518531,
+      "epoch_ranks": {
+        "s19": 1,
+        "s59": 3,
+        "s73": 4
+      },
+      "physical_distance": true
+    },
+    {
+      "trial": 1,
+      "chi2": 140.66743172083503,
+      "distance_au": 70.83557915806266,
+      "epoch_ranks": {
+        "s19": 5,
+        "s59": 4,
+        "s73": 8
+      },
+      "physical_distance": true
+    },
+    {
+      "trial": 2,
+      "chi2": 210.94770701472967,
+      "distance_au": 78.81655880871443,
+      "epoch_ranks": {
+        "s19": 6,
+        "s59": 2,
+        "s73": 7
+      },
+      "physical_distance": true
+    },
+    {
+      "trial": 3,
+      "chi2": 114.2689884298545,
+      "distance_au": 106.64512991808016,
+      "epoch_ranks": {
+        "s19": 4,
+        "s59": 2,
+        "s73": 7
+      },
+      "physical_distance": true
+    },
+    {
+      "trial": 4,
+      "chi2": 95.20734499876058,
+      "distance_au": 74.57987345916251,
+      "epoch_ranks": {
+        "s19": 3,
+        "s59": 5,
+        "s73": 3
+      },
+      "physical_distance": true
+    },
+    {
+      "trial": 5,
+      "chi2": 95.92913256112479,
+      "distance_au": 92.55526975328804,
+      "epoch_ranks": {
+        "s19": 4,
+        "s59": 2,
+        "s73": 1
+      },
+      "physical_distance": true
+    },
+    {
+      "trial": 6,
+      "chi2": 258.65248318443537,
+      "distance_au": 105.36878391493504,
+      "epoch_ranks": {
+        "s19": 7,
+        "s59": 2,
+        "s73": 1
+      },
+      "physical_distance": true
+    },
+    {
+      "trial": 7,
+      "chi2": 250.70747714402745,
+      "distance_au": 70.9464381902778,
+      "epoch_ranks": {
+        "s19": 4,
+        "s59": 4,
+        "s73": 4
+      },
+      "physical_distance": true
+    },
+    {
+      "trial": 8,
+      "chi2": 242.21692640324477,
+      "distance_au": 74.16471351511454,
+      "epoch_ranks": {
+        "s19": 1,
+        "s59": 3,
+        "s73": 8
+      },
+      "physical_distance": true
+    },
+    {
+      "trial": 9,
+      "chi2": 321.2826291208794,
+      "distance_au": 55.362170921649216,
+      "epoch_ranks": {
+        "s19": 9,
+        "s59": 4,
+        "s73": 8
+      },
+      "physical_distance": true
+    },
+    {
+      "trial": 10,
+      "chi2": 393.6874877618382,
+      "distance_au": 114.76643174234273,
+      "epoch_ranks": {
+        "s19": 5,
+        "s59": 1,
+        "s73": 3
+      },
+      "physical_distance": true
+    },
+    {
+      "trial": 11,
+      "chi2": 57.0531882883186,
+      "distance_au": 65.6499400143149,
+      "epoch_ranks": {
+        "s19": 3,
+        "s59": 6,
+        "s73": 5
+      },
+      "physical_distance": true
+    },
+    {
+      "trial": 12,
+      "chi2": 96.47002715282346,
+      "distance_au": 66.68880165607008,
+      "epoch_ranks": {
+        "s19": 8,
+        "s59": 3,
+        "s73": 7
+      },
+      "physical_distance": true
+    },
+    {
+      "trial": 13,
+      "chi2": 180.45843869080295,
+      "distance_au": 57.742509878531905,
+      "epoch_ranks": {
+        "s19": 4,
+        "s59": 8,
+        "s73": 9
+      },
+      "physical_distance": true
+    },
+    {
+      "trial": 14,
+      "chi2": 345.2953746125863,
+      "distance_au": 52.402477315287136,
+      "epoch_ranks": {
+        "s19": 9,
+        "s59": 7,
+        "s73": 7
+      },
+      "physical_distance": true
+    },
+    {
+      "trial": 15,
+      "chi2": 160.6885611244523,
+      "distance_au": 54.9000857843006,
+      "epoch_ranks": {
+        "s19": 1,
+        "s59": 6,
+        "s73": 1
+      },
+      "physical_distance": true
+    },
+    {
+      "trial": 16,
+      "chi2": 252.60788464747247,
+      "distance_au": 62.44270628126942,
+      "epoch_ranks": {
+        "s19": 8,
+        "s59": 3,
+        "s73": 6
+      },
+      "physical_distance": true
+    },
+    {
+      "trial": 17,
+      "chi2": 196.723140104486,
+      "distance_au": 54.794011642515,
+      "epoch_ranks": {
+        "s19": 7,
+        "s59": 7,
+        "s73": 4
+      },
+      "physical_distance": true
+    },
+    {
+      "trial": 18,
+      "chi2": 322.7848072964283,
+      "distance_au": 118.57998811734961,
+      "epoch_ranks": {
+        "s19": 5,
+        "s59": 2,
+        "s73": 1
+      },
+      "physical_distance": true
+    },
+    {
+      "trial": 19,
+      "chi2": 56.211123622490845,
+      "distance_au": 52.28167322691111,
+      "epoch_ranks": {
+        "s19": 9,
+        "s59": 7,
+        "s73": 2
+      },
+      "physical_distance": true
+    },
+    {
+      "trial": 20,
+      "chi2": 109.29315988246664,
+      "distance_au": 87.88099480555844,
+      "epoch_ranks": {
+        "s19": 4,
+        "s59": 3,
+        "s73": 1
+      },
+      "physical_distance": true
+    },
+    {
+      "trial": 21,
+      "chi2": 111.51940789010575,
+      "distance_au": 81.00807611625943,
+      "epoch_ranks": {
+        "s19": 4,
+        "s59": 5,
+        "s73": 1
+      },
+      "physical_distance": true
+    },
+    {
+      "trial": 22,
+      "chi2": 274.20363917888693,
+      "distance_au": 53.84962134277031,
+      "epoch_ranks": {
+        "s19": 10,
+        "s59": 8,
+        "s73": 7
+      },
+      "physical_distance": true
+    },
+    {
+      "trial": 23,
+      "chi2": 203.16778984346814,
+      "distance_au": 112.59148403565479,
+      "epoch_ranks": {
+        "s19": 1,
+        "s59": 1,
+        "s73": 5
+      },
+      "physical_distance": true
+    },
+    {
+      "trial": 24,
+      "chi2": 105.37874947315026,
+      "distance_au": 87.95700189086286,
+      "epoch_ranks": {
+        "s19": 3,
+        "s59": 2,
+        "s73": 10
+      },
+      "physical_distance": true
+    }
+  ]
+}

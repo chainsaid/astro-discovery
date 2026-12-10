@@ -110,6 +110,20 @@ class OrbitFit(unittest.TestCase):
         self.assertAlmostEqual(reverse["chi2"], forward["chi2"], places=10)
         self.assertEqual([row["label"] for row in reverse["epochs"]], ["early", "late"])
 
+    def test_offsets_apply_to_chronological_endpoints_when_input_unsorted(self):
+        jd1 = 2458827.85454125
+        early = SkyObservation("early", jd1, 80.0, 39.0, -0.02, -0.001)
+        late = SkyObservation("late", jd1 + 1000.0, 82.0, 38.9, -0.02, -0.001)
+        middle = SkyObservation("middle", jd1 + 1200.0, 82.2, 38.88, -0.02, -0.001)
+        result = evaluate_chain(
+            [late, middle, early],
+            55.0,
+            55.0,
+            light_time=False,
+            direction_offsets=[5.0, 0.0, 0.0, 0.0],
+        )
+        self.assertGreater(abs(result["epochs"][0]["position_residual_arcsec"][0]), 1.0)
+
     def test_dense_two_body_span_interpolates_backward_and_forward(self):
         r1 = np.array([8.0, 43.0, 35.0])
         circular_speed = np.sqrt(0.0002959122082855911 / np.linalg.norm(r1))

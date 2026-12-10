@@ -369,14 +369,8 @@ def evaluate_chain(
     observations = [input_observations[index] for index in order]
     if direction_offsets is None:
         direction_offsets = [0.0, 0.0, 0.0, 0.0]
-    else:
-        # Offset pairs are supplied for the first two input observations.  Keep
-        # that association when canonicalizing the Lambert endpoints by time.
-        input_pairs = {
-            0: direction_offsets[:2],
-            1: direction_offsets[2:4],
-        }
-        direction_offsets = list(input_pairs.get(order[0], [0.0, 0.0])) + list(input_pairs.get(order[1], [0.0, 0.0]))
+    # Offset pairs parameterize the first two chronological Lambert endpoints,
+    # independently of the order in which the observations were supplied.
     first, second = observations[0], observations[1]
     earth1, _ = earth_state_ecliptic(first.jd)
     earth2, _ = earth_state_ecliptic(second.jd)

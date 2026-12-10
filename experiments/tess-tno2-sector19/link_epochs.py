@@ -232,7 +232,8 @@ def main():
                         help="epoch label, FITS cutout, and blind metrics JSON; repeat three or more times")
     parser.add_argument("--candidate-set", choices=["forward_time", "reversed_time", "permuted_time"],
                         default="forward_time")
-    parser.add_argument("--out", type=Path, default=Path("link-results"))
+    parser.add_argument("--out", type=Path, default=None,
+                        help="output directory; defaults to link-results for forward_time and link-results-<candidate-set> for controls")
     parser.add_argument("--max-candidates", type=int, default=10)
     parser.add_argument("--position-sigma-deg", type=float, default=0.003)
     parser.add_argument("--velocity-sigma-deg-day", type=float, default=0.0002)
@@ -241,6 +242,9 @@ def main():
     args = parser.parse_args()
     if len(args.epoch) < 2:
         parser.error("candidate-chain linking requires at least two epochs")
+    if args.out is None:
+        suffix = "" if args.candidate_set == "forward_time" else f"-{args.candidate_set}"
+        args.out = Path(f"link-results{suffix}")
 
     epochs = [
         load_epoch(label, Path(fits_path), Path(metrics_path), args.max_candidates,

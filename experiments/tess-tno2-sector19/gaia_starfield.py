@@ -88,15 +88,33 @@ def query_radius_deg(size, pixel_arcsec=21.0, halo=MODEL_CATALOG_HALO):
     return float((size + 2 * halo) * pixel_arcsec / np.sqrt(2) / 3600.0)
 
 
+def gaia_cache_matches(table, center, size):
+    """Return whether cached ECSV metadata describes this exact cone query."""
+    radius = query_radius_deg(size)
+    try:
+        return (
+            np.isclose(float(table.meta["query_center_ra_deg"]), float(center.ra.deg), rtol=0, atol=1e-10)
+            and np.isclose(float(table.meta["query_center_dec_deg"]), float(center.dec.deg), rtol=0, atol=1e-10)
+            and np.isclose(float(table.meta["query_radius_deg"]), radius, rtol=1e-12, atol=0)
+        )
+    except (KeyError, TypeError, ValueError):
+        return False
+
+
 def query_gaia(center, size, cache_path=None):
-    """Query Gaia DR3 or read a cached ECSV result."""
+    """Query Gaia DR3 or read a cached ECSV result for the same cone."""
     cache_path = None if cache_path is None else Path(cache_path)
+    radius = query_radius_deg(size)
     if cache_path is not None and cache_path.exists():
-        return Table.read(cache_path, format="ascii.ecsv")
+        cached = Table.read(cache_path, format="ascii.ecsv")
+        if gaia_cache_matches(cached, center, size):
+            return cached
     Gaia.ROW_LIMIT = -1
     Gaia.MAIN_GAIA_TABLE = "gaiadr3.gaia_source"
-    radius = query_radius_deg(size) * u.deg
-    result = Gaia.cone_search_async(center, radius=radius, columns=GAIA_COLUMNS).get_results()
+    result = Gaia.cone_search_async(center, radius=radius * u.deg, columns=GAIA_COLUMNS).get_results()
+    result.meta["query_center_ra_deg"] = float(center.ra.deg)
+    result.meta["query_center_dec_deg"] = float(center.dec.deg)
+    result.meta["query_radius_deg"] = float(radius)
     if cache_path is not None:
         cache_path.parent.mkdir(parents=True, exist_ok=True)
         result.write(cache_path, format="ascii.ecsv", overwrite=True)

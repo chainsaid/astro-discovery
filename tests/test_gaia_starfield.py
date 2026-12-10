@@ -7,10 +7,17 @@ sys.path.insert(0, str(EXPERIMENT))
 
 try:
     import numpy as np
+    from astropy.coordinates import SkyCoord
     from astropy.table import Table
     from astropy.wcs import WCS
 
-    from gaia_starfield import prepare_gaia_table, query_radius_deg, subtract_gaia_model, tess_magnitude
+    from gaia_starfield import (
+        gaia_cache_matches,
+        prepare_gaia_table,
+        query_radius_deg,
+        subtract_gaia_model,
+        tess_magnitude,
+    )
 except ImportError as exc:  # experiment dependencies are optional for the stdlib framework tests
     np = None
     IMPORT_ERROR = exc
@@ -28,6 +35,24 @@ class GaiaStarfield(unittest.TestCase):
         )
         self.assertTrue(np.isfinite(converted).all())
         self.assertAlmostEqual(converted[1], 14.0 - 0.430)
+
+    def test_gaia_cache_metadata_must_match_query_cone(self):
+        import tempfile
+
+        center = SkyCoord(79.0, 39.0, unit="deg", frame="icrs")
+        table = Table({"ra": [79.0]})
+        table.meta["query_center_ra_deg"] = float(center.ra.deg)
+        table.meta["query_center_dec_deg"] = float(center.dec.deg)
+        table.meta["query_radius_deg"] = query_radius_deg(85)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "cache.ecsv"
+            table.write(path, format="ascii.ecsv")
+            cached = Table.read(path, format="ascii.ecsv")
+        self.assertTrue(gaia_cache_matches(cached, center, 85))
+        self.assertFalse(gaia_cache_matches(cached, center, 84))
+        self.assertFalse(gaia_cache_matches(cached, SkyCoord(79.1, 39.0, unit="deg", frame="icrs"), 85))
+        cached.meta.pop("query_radius_deg")
+        self.assertFalse(gaia_cache_matches(cached, center, 85))
 
     def test_prepare_gaia_table_projects_and_filters_sources(self):
         wcs = WCS(naxis=2)

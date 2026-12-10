@@ -379,24 +379,25 @@ def choose_anchor(candidates):
     return None
 
 
-def choose_followup_seed(candidates):
+def followup_seeds(candidates, max_seeds=None):
+    count = 0
     for row in candidates:
         if row["static"]:
             continue
         if row["direction_dot"] < 0.7 or not 0.4 < row["rate_ratio"] < 2.5:
             continue
-        return row
-    return None
+        yield row
+        count += 1
+        if max_seeds is not None and count >= max_seeds:
+            return
 
 
-def validate_night(rows, predictor, residual_limit_arcsec=60.0, reference_rows=None, night=None):
-    if night is not None:
-        rows = [row for row in rows if row["night"] == int(night)]
-    candidates = scan_moving_pairs(rows, predictor, reference_rows=reference_rows)
-    best = choose_followup_seed(candidates)
-    if best is None:
-        return {"accepted": False, "reason": "no non-recurring within-night moving pair consistent with the predicted direction and rate"}
-    track = grow_track(best, rows)
+def choose_followup_seed(candidates):
+    return next(followup_seeds(candidates), None)
+
+
+def assess_seed_track(seed, rows, predictor, residual_limit_arcsec):
+    track = grow_track(seed, rows)
     metrics = track_direction_metrics(track, predictor)
     baseline = max(row["mjd"] for row in track["points"]) - min(row["mjd"] for row in track["points"])
     mean_qf = float(np.mean([row["qf"] for row in track["points"]]))
@@ -414,7 +415,7 @@ def validate_night(rows, predictor, residual_limit_arcsec=60.0, reference_rows=N
         "reason": "accepted" if accepted else "moving sequence failed orbit-position, direction, rate, or linearity cuts",
         "well_sampled_track": bool(well_sampled_track),
         "high_quality_pair": bool(high_quality_pair),
-        "seed_score": best["score"],
+        "seed_score": seed["score"],
         "track": {
             "center_mjd": track["center_mjd"],
             "center_jd": track["center_jd"],
@@ -444,6 +445,36 @@ def validate_night(rows, predictor, residual_limit_arcsec=60.0, reference_rows=N
         **metrics,
     }
 
+
+def track_priority(result):
+    track = result["track"]
+    return (
+        int(result["well_sampled_track"]),
+        len(track["detections"]),
+        float(track["baseline_days"]),
+        -float(track["rms_arcsec"]),
+        float(result["direction_dot"]),
+        -abs(np.log(max(float(result["rate_ratio"]), 1e-12))),
+        -float(result["rate_chi2"]),
+        -float(result["residual_arcsec"]),
+    )
+
+
+def validate_night(rows, predictor, residual_limit_arcsec=60.0, reference_rows=None, night=None, max_seeds=10):
+    if night is not None:
+        rows = [row for row in rows if row["night"] == int(night)]
+    candidates = scan_moving_pairs(rows, predictor, reference_rows=reference_rows)
+    seeds = list(followup_seeds(candidates, max_seeds=max_seeds))
+    if not seeds:
+        return {"accepted": False, "reason": "no non-recurring within-night moving pair consistent with the predicted direction and rate"}
+    assessments = [
+        assess_seed_track(seed, rows, predictor, residual_limit_arcsec)
+        for seed in seeds
+    ]
+    accepted = [row for row in assessments if row["accepted"]]
+    if accepted:
+        return max(accepted, key=track_priority)
+    return assessments[0]
 
 def observation_from_pair(pair, label_prefix="ps1-anchor"):
     a, b = pair["detections"]

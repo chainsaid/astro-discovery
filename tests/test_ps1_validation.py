@@ -98,6 +98,28 @@ class PS1ValidationHelpers(unittest.TestCase):
         self.assertEqual(len(track["points"]), 3)
         self.assertEqual(sorted(row["filter"] for row in track["points"]), [1, 2, 3])
 
+    def test_validate_night_prefers_well_sampled_track_over_isolated_pair(self):
+        rows = []
+        cos_dec = np.cos(np.radians(20.0))
+        # An exactly rate-matched isolated pair sorts first, but cannot grow.
+        for index, mjd in enumerate([60000.400, 60000.410]):
+            east_arcsec = 50.0 * (mjd - 60000.400)
+            rows.append(self.detection(
+                f"d{index}", f"distractor{index}", mjd,
+                10.0002 + east_arcsec / 3600.0 / cos_dec, 20.0002,
+            ))
+        # A slightly less perfect pair seed belongs to a three-point hour-scale track.
+        for index, mjd in enumerate([60000.400, 60000.424, 60000.448]):
+            east_arcsec = 51.0 * (mjd - 60000.400)
+            rows.append(self.detection(
+                f"m{index}", "moving", mjd,
+                10.0 + east_arcsec / 3600.0 / cos_dec, 20.0,
+            ))
+        result = ps1_validate.validate_night(rows, self.Predictor(), night=60000)
+        self.assertTrue(result["accepted"])
+        self.assertTrue(result["well_sampled_track"])
+        self.assertEqual(len(result["track"]["detections"]), 3)
+
     def test_track_observation_rate_sigma_uses_positions_and_baseline(self):
         rows = self.moving_rows()
         candidates = ps1_validate.scan_moving_pairs(rows, self.Predictor())

@@ -42,10 +42,19 @@ def local_wcs_jacobian(wcs, x, y, step=0.5):
 def load_epoch(label, fits_path, metrics_path, max_candidates):
     metrics = json.loads(metrics_path.read_text(encoding="utf-8"))
     fits_hash = sha256_file(fits_path)
-    if metrics.get("fits_sha256") and metrics["fits_sha256"] != fits_hash:
-        raise ValueError(f"{label}: metrics were generated from a different FITS cutout")
+    exact_hash_match = metrics.get("fits_sha256") == fits_hash
     with fits.open(fits_path) as hdul:
         wcs = WCS(hdul[2].header).celestial
+        header = hdul[1].header
+        row_count = len(hdul[1].data)
+    identity_match = (
+        int(metrics.get("sector", -1)) == int(header.get("SECTOR", -2))
+        and int(metrics.get("rows_read", -1)) == row_count
+        and np.isclose(metrics.get("center_ra", np.nan), wcs.wcs.crval[0], atol=2e-3)
+        and np.isclose(metrics.get("center_dec", np.nan), wcs.wcs.crval[1], atol=2e-3)
+    )
+    if not exact_hash_match and not identity_match:
+        raise ValueError(f"{label}: metrics were generated from a different FITS cutout")
     candidates = []
     for candidate in metrics["forward_time"]["clustered_candidates"][:max_candidates]:
         ra, dec = wcs.pixel_to_world_values(candidate["x"], candidate["y"])
@@ -64,6 +73,7 @@ def load_epoch(label, fits_path, metrics_path, max_candidates):
         "fits_path": fits_path,
         "metrics_path": metrics_path,
         "fits_sha256": fits_hash,
+        "fits_validation": "exact_sha256" if exact_hash_match else "observation_identity",
         "reference_epoch_btjd": float(metrics["reference_epoch_btjd"]),
         "crval": [float(x) for x in wcs.wcs.crval],
         "candidates": candidates,

@@ -16,5 +16,9 @@
     "https://arxiv.org/abs/2611.18452v1"
   ],
   "title": "Lambert-linked two-body orbit fit and astrometric posterior",
-  "version": 1
+  "version": 1,
+  "speed_px_day": [
+    0.0,
+    10.0
+  ]
 }

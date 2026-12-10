@@ -21,5 +21,9 @@
     "https://irsa.ipac.caltech.edu/Missions/ztf.html"
   ],
   "title": "Posterior-guided moving-source validation in ground-based archives",
-  "version": 1
+  "version": 1,
+  "speed_px_day": [
+    0.0,
+    10.0
+  ]
 }

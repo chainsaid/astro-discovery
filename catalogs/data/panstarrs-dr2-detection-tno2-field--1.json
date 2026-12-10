@@ -4,10 +4,10 @@
   ],
   "coverage": {
     "dec": 38.8,
-    "end": "2015-01",
+    "end": "2015-01-31",
     "ra": 72.5,
     "radius": 2.0,
-    "start": "2010-11"
+    "start": "2010-11-01"
   },
   "id": "panstarrs-dr2-detection-tno2-field",
   "instrument": "Pan-STARRS1",

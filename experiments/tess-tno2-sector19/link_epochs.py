@@ -60,7 +60,9 @@ def load_epoch(label, fits_path, metrics_path, max_candidates, candidate_set="fo
     if not exact_hash_match and not identity_match:
         raise ValueError(f"{label}: metrics were generated from a different FITS cutout")
     if candidate_set == "forward_time":
-        candidate_rows = metrics["forward_time"]["clustered_candidates"]
+        # Curve-aware searches write consistency-vetted forward candidates.  Use
+        # those when available; older linear-scan metrics only have raw clusters.
+        candidate_rows = metrics.get("consistent_candidates") or metrics["forward_time"]["clustered_candidates"]
     else:
         candidate_rows = metrics["time_controls"][candidate_set]["clustered_candidates"]
     slope_offset = float(metrics.get("quadratic_velocity_slope_offset_days", 0.0))

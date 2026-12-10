@@ -77,6 +77,7 @@ def main():
     result = {
         "mode": "curve-aware scrambled-time control candidates",
         "trial_count": len(trials),
+        "seed": int(args.seed),
         "control_candidates": trials,
         "search_domain": {
             "speed_range_px_day": [args.min_speed, args.max_speed],

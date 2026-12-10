@@ -146,7 +146,7 @@ def main():
     exceedances = int(np.count_nonzero([row["chi2"] <= args.observed_chi2 for row in rows]))
     result = {
         "mode": "chain-level scrambled-time false-alarm diagnostic",
-        "limitation": "Trial indices pair independently generated within-sector time scrambles. This tests spurious cross-epoch geometrical/parallax coherence but is still an empirical diagnostic, not a formal global false-alarm probability.",
+        "limitation": "Trial indices pair independently generated within-sector time scrambles. This tests spurious cross-epoch geometrical/parallax coherence but is still an empirical diagnostic, not a formal global false-alarm probability. Forward scans may use consistency-vetted candidates while these controls use raw clusters, making the comparison conservative.",
         "trial_count": trial_count,
         "observed_chi2": args.observed_chi2,
         "sigmas": {

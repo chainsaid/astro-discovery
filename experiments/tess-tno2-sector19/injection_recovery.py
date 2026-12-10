@@ -11,6 +11,7 @@ import time
 from pathlib import Path
 
 import numpy as np
+from scipy.special import erf
 
 import pilot
 from blind_search import (
@@ -29,11 +30,11 @@ def inject_moving_source(residuals, tau, x0, y0, vx, vy, total_flux, sigma_pix=0
     centers_x = x0 + vx * tau
     centers_y = y0 + vy * tau
     injected = residuals.copy()
+    scale = np.sqrt(2) * sigma_pix
     for i in range(len(residuals)):
-        psf = np.exp(-((xx - centers_x[i])**2 + (yy - centers_y[i])**2) / (2 * sigma_pix**2))
-        psf_sum = psf.sum()
-        if psf_sum > 0:
-            injected[i] += total_flux * (psf / psf_sum)
+        px = 0.5 * (erf((xx + 0.5 - centers_x[i]) / scale) - erf((xx - 0.5 - centers_x[i]) / scale))
+        py = 0.5 * (erf((yy + 0.5 - centers_y[i]) / scale) - erf((yy - 0.5 - centers_y[i]) / scale))
+        injected[i] += total_flux * px * py
     return injected
 
 

@@ -28,6 +28,13 @@ class InjectionRecovery(unittest.TestCase):
         center_last = np.unravel_index(np.argmax(injected[-1]), injected[-1].shape)
         self.assertLess(center_first[1], center_last[1])
 
+    def test_edge_injection_loses_flux_instead_of_renormalizing_it(self):
+        residuals = np.zeros((1, 30, 30), dtype="f4")
+        injected = inject_moving_source(residuals, np.array([0.0]), -2.0, 15.0, 0.0, 0.0, 4.0)
+        self.assertLess(float(injected[0].sum()), 0.2)
+        interior = inject_moving_source(residuals, np.array([0.0]), 15.0, 15.0, 0.0, 0.0, 4.0)
+        self.assertAlmostEqual(float(interior[0].sum()), 4.0, places=5)
+
     def test_best_injection_match_requires_position_and_velocity(self):
         candidates = [
             {"rank": 1, "x": 20, "y": 20, "vx": -2.0, "vy": 0.0, "z": 5.0},

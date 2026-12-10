@@ -244,6 +244,36 @@ def dense_two_body(r0, v0, dt_max, mu=MU_SUN):
     return solution.sol
 
 
+def dense_two_body_span(r0, v0, dt_min, dt_max, mu=MU_SUN):
+    """Dense two-body interpolator covering negative and positive offsets."""
+    def rhs(_, state):
+        r = state[:3]
+        return np.concatenate([state[3:], -mu * r / np.linalg.norm(r)**3])
+
+    initial = np.concatenate([r0, v0])
+    forward = backward = None
+    if dt_max > 0.0:
+        forward = solve_ivp(rhs, [0.0, float(dt_max)], initial, rtol=1e-10, atol=1e-12, dense_output=True)
+        if not forward.success:
+            raise ValueError(f"forward two-body propagation failed: {forward.message}")
+    if dt_min < 0.0:
+        backward = solve_ivp(rhs, [0.0, float(dt_min)], initial, rtol=1e-10, atol=1e-12, dense_output=True)
+        if not backward.success:
+            raise ValueError(f"backward two-body propagation failed: {backward.message}")
+
+    def evaluate(dt):
+        dt = float(dt)
+        if dt >= 0.0:
+            if forward is None or dt > forward.sol.t_max + 1e-9:
+                raise ValueError("forward dense orbit evaluated outside its span")
+            return forward.sol(dt)
+        if backward is None or dt < backward.sol.t_min - 1e-9:
+            raise ValueError("backward dense orbit evaluated outside its span")
+        return backward.sol(dt)
+
+    return evaluate
+
+
 def light_time_state(dense_state, reference_emission_jd, observer_jd, tolerance=1e-10):
     """Evaluate the object state at the retarded emission time for an observation."""
     light_time = 55.0 / C_AU_DAY

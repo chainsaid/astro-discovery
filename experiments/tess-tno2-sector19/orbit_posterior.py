@@ -128,12 +128,14 @@ def posterior_sampler(
     chain = sampler.get_chain(discard=burn, flat=True)
     log_prob = sampler.get_log_prob(discard=burn, flat=True)
     rows = []
+    thinned_parameters = []
     elements = {key: [] for key in ["semimajor_axis_au", "eccentricity", "inclination_deg", "perihelion_au", "heliocentric_distance_au"]}
     for parameters in chain[:: max(1, len(chain) // 2000)]:
         result = evaluate_parameters(
             observations, parameters, position_sigma_arcsec, rate_sigma_deg_day, light_time=light_time
         )
         rows.append(result)
+        thinned_parameters.append([float(x) for x in parameters])
         for key in elements:
             elements[key].append(result["elements"][key])
     summary = {}
@@ -167,6 +169,8 @@ def posterior_sampler(
         "orbital_element_summary": summary,
         "best_posterior_sample": best_result,
         "sample_count": int(len(chain)),
+        "parameter_names": parameter_names(),
+        "thinned_parameter_samples": thinned_parameters,
     }
 
 

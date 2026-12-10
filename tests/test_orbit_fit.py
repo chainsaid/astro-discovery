@@ -13,6 +13,7 @@ try:
         evaluate_chain,
         lambert_zero_revolution,
         orbit_elements,
+        dense_two_body_span,
         predict_observation,
         propagate_two_body,
     )
@@ -95,6 +96,22 @@ class OrbitFit(unittest.TestCase):
         )
         self.assertLess(abs(base["epochs"][0]["position_residual_arcsec"][0]), 1e-5)
         self.assertGreater(abs(shifted["epochs"][0]["position_residual_arcsec"][0]), 1.0)
+
+    def test_dense_two_body_span_interpolates_backward_and_forward(self):
+        r1 = np.array([8.0, 43.0, 35.0])
+        circular_speed = np.sqrt(0.0002959122082855911 / np.linalg.norm(r1))
+        tangent = np.cross([0.0, 0.0, 1.0], r1)
+        v1 = tangent / np.linalg.norm(tangent) * circular_speed
+        dense = dense_two_body_span(r1, v1, -100.0, 100.0)
+        for dt in [-100.0, -37.5, 0.0, 42.0, 100.0]:
+            expected_r, expected_v = propagate_two_body(r1, v1, dt)
+            state = dense(dt)
+            np.testing.assert_allclose(state[:3], expected_r, rtol=0.0, atol=1e-7)
+            np.testing.assert_allclose(state[3:], expected_v, rtol=0.0, atol=1e-9)
+        with self.assertRaises(ValueError):
+            dense(101.0)
+        with self.assertRaises(ValueError):
+            dense(-101.0)
 
 
 if __name__ == "__main__":

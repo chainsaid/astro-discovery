@@ -69,6 +69,10 @@ def fit_orbit_parameters(
         np.array(initial, dtype=float),
         bounds=(np.array(lower), np.array(upper)),
         x_scale=np.array([5.0, 5.0, 3.0, 3.0, 3.0, 3.0]),
+        # The Lambert solve is smooth physically but has roundoff-scale numerical
+        # noise.  The default relative finite-difference step is small enough to
+        # measure that noise as a false gradient and stop far from convergence.
+        diff_step=1e-4,
         method="trf",
         max_nfev=300,
     )

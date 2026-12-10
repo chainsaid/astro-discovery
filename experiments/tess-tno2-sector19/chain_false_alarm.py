@@ -41,6 +41,13 @@ def prepare_epoch(label, fits_path, blind_metrics_path, control_metrics_path):
         key for key in identity_keys
         if key in blind_metrics and key in control_metrics and blind_metrics[key] != control_metrics[key]
     ]
+    if not np.isclose(
+        blind_metrics.get("reference_epoch_btjd", np.nan),
+        control_metrics.get("reference_epoch_btjd", np.nan),
+        rtol=0.0,
+        atol=1e-9,
+    ):
+        mismatched.append("reference_epoch_btjd")
     if blind_metrics.get("fits_sha256") != control_metrics.get("fits_sha256"):
         for key in ["center_ra", "center_dec"]:
             if not np.isclose(blind_metrics.get(key, np.nan), control_metrics.get(key, np.nan), atol=2e-3):

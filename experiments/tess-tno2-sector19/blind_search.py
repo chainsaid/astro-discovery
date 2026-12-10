@@ -25,8 +25,10 @@ def scan_velocities(data, weights, tau, vxs, vys, margin):
     out = np.empty((nv, 4), dtype=np.float64)
     height = ny - 2 * margin
     width = nx - 2 * margin
+    required_weight = 0.9 * np.sum(weights)
     for iv in prange(nv):
         acc = np.zeros((height, width), dtype=np.float64)
+        coverage = np.zeros((height, width), dtype=np.float64)
         vx = vxs[iv]
         vy = vys[iv]
         for i in range(nt):
@@ -54,20 +56,37 @@ def scan_velocities(data, weights, tau, vxs, vys, margin):
                     val = ((1 - fy) * ((1 - fx) * v00 + fx * v01) +
                            fy * ((1 - fx) * v10 + fx * v11))
                     acc[oy, ox] += wi * val
-        flat = acc.ravel()
-        med = np.median(flat)
-        mad = 1.4826 * np.median(np.abs(flat - med))
-        if mad == 0 or not np.isfinite(mad):
-            zmax = np.nan
-            best = 0
-        else:
-            z = (acc - med) / mad
-            best = int(np.argmax(z))
-            zmax = z.ravel()[best]
+                    coverage[oy, ox] += wi
+        flat_acc = acc.ravel()
+        flat_coverage = coverage.ravel()
+        means = np.full(height * width, np.nan, dtype=np.float64)
+        valid = np.empty(height * width, dtype=np.float64)
+        nvalid = 0
+        for ip in range(height * width):
+            if flat_coverage[ip] >= required_weight:
+                mean = flat_acc[ip] / flat_coverage[ip]
+                means[ip] = mean
+                valid[nvalid] = mean
+                nvalid += 1
+        zmax = np.nan
+        best = 0
+        if nvalid:
+            observed = valid[:nvalid]
+            med = np.median(observed)
+            mad = 1.4826 * np.median(np.abs(observed - med))
+            if mad != 0 and np.isfinite(mad):
+                best_z = -np.inf
+                for ip in range(height * width):
+                    if np.isfinite(means[ip]):
+                        z = (means[ip] - med) / mad
+                        if z > best_z:
+                            best_z = z
+                            best = ip
+                zmax = best_z
         out[iv, 0] = zmax
         out[iv, 1] = best % width + margin
         out[iv, 2] = best // width + margin
-        out[iv, 3] = acc.ravel()[best]
+        out[iv, 3] = means[best] if nvalid else np.nan
     return out
 
 
@@ -78,9 +97,19 @@ def prepare_search_frames(residuals, tm):
     return np.ascontiguousarray(data.astype("f4")), np.ascontiguousarray(wt.astype("f8")), scale
 
 
+def velocity_axis(vmin, vmax, step):
+    if step <= 0 or vmax < vmin:
+        raise ValueError("velocity grid requires positive step and vmax >= vmin")
+    count = int(np.floor((vmax - vmin) / step + 1e-9)) + 1
+    values = vmin + step * np.arange(count)
+    if np.isclose(values[-1], vmax, rtol=0.0, atol=max(abs(step) * 1e-6, 1e-12)):
+        values[-1] = vmax
+    return values
+
+
 def velocity_grid(vx_min, vx_max, vx_step, vy_min, vy_max, vy_step):
-    vx = np.arange(vx_min, vx_max + vx_step / 2, vx_step)
-    vy = np.arange(vy_min, vy_max + vy_step / 2, vy_step)
+    vx = velocity_axis(vx_min, vx_max, vx_step)
+    vy = velocity_axis(vy_min, vy_max, vy_step)
     vxs, vys = np.meshgrid(vx, vy)
     return (np.ascontiguousarray(vxs.ravel(), dtype="f8"),
             np.ascontiguousarray(vys.ravel(), dtype="f8"))
@@ -99,7 +128,7 @@ def rows_from_scan(out, vxs, vys):
             "y": int(out[i, 2]),
             "vx": float(vxs[i]),
             "vy": float(vys[i]),
-            "weighted_sum": float(out[i, 3]),
+            "weighted_mean": float(out[i, 3]),
         }
         for i in range(len(out))
     ]
@@ -157,9 +186,10 @@ def nearest_truth_trial(out, vxs, vys, domain, truth):
         "y": int(out[nearest, 2]),
         "vx": float(vxs[nearest]),
         "vy": float(vys[nearest]),
-        "weighted_sum": float(out[nearest, 3]),
+        "weighted_mean": float(out[nearest, 3]),
     }
-    row["rank_in_domain"] = int(np.count_nonzero((out[:, 0] > out[nearest, 0]) & domain) + 1)
+    row["in_domain"] = bool(domain[nearest])
+    row["rank_in_domain"] = int(np.count_nonzero((out[:, 0] > out[nearest, 0]) & domain) + 1) if domain[nearest] else None
     row["position_error_px"] = float(np.hypot(row["x"] - truth["x"], row["y"] - truth["y"]))
     row["velocity_error_px_per_day"] = float(np.hypot(row["vx"] - truth["vx"], row["vy"] - truth["vy"]))
     return row
@@ -193,6 +223,39 @@ def fixed_trial_scores(data, weights, tau, candidate):
         "full_fixed_pixel_score": float((stacked[candidate["y"], candidate["x"]] - np.nanmedian(stacked[ann])) / sigma),
         "splits": fixed_trial_split_scores(data, weights, tau, candidate),
     }
+
+
+def reversed_time_frames(data, weights, tau):
+    """Reverse time while preserving the correspondence between frames and cadence."""
+    return data[::-1].copy(), weights[::-1].copy(), np.ascontiguousarray(-tau[::-1])
+
+
+def candidate_fixed_trial_scores(data, weights, tau, candidates, max_candidates=3):
+    rows = []
+    for candidate in candidates[:max_candidates]:
+        stationary = dict(candidate, vx=0.0, vy=0.0)
+        reversed_data, reversed_weights, reversed_tau = reversed_time_frames(data, weights, tau)
+        rows.append({
+            "rank": candidate["rank"],
+            "x": candidate["x"],
+            "y": candidate["y"],
+            "vx": candidate["vx"],
+            "vy": candidate["vy"],
+            "forward_time": fixed_trial_scores(data, weights, tau, candidate),
+            "reversed_time": fixed_trial_scores(reversed_data, reversed_weights, reversed_tau, candidate),
+            "stationary_velocity": fixed_trial_scores(data, weights, tau, stationary),
+        })
+    return rows
+
+
+def json_ready(value):
+    if isinstance(value, float):
+        return value if np.isfinite(value) else None
+    if isinstance(value, dict):
+        return {key: json_ready(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [json_ready(item) for item in value]
+    return value
 
 
 def scan_one(data, weights, tau, vxs, vys, margin, label):
@@ -261,17 +324,18 @@ def main():
     domain_vys = np.ascontiguousarray(vys[domain_index])
     controls = {}
     if not args.no_time_controls:
-        reversed_out = scan_one(data[::-1].copy(), weights[::-1].copy(), tau, domain_vxs, domain_vys,
+        reversed_data, reversed_weights, reversed_tau = reversed_time_frames(data, weights, tau)
+        reversed_out = scan_one(reversed_data, reversed_weights, reversed_tau, domain_vxs, domain_vys,
                                 args.margin, "reversed-time control")
         rng = np.random.default_rng(args.seed)
-        permutation = np.argsort(rng.random(len(data)))
-        permuted_out = scan_one(data[permutation].copy(), weights[permutation].copy(), tau,
-                                domain_vxs, domain_vys, args.margin, "permuted-time control")
+        scrambled_tau = np.ascontiguousarray(tau[rng.permutation(len(tau))])
+        permuted_out = scan_one(data, weights, scrambled_tau,
+                                domain_vxs, domain_vys, args.margin, "scrambled-time control")
         full_domain = np.ones(len(domain_vxs), dtype=bool)
         controls = {
             "reversed_time": summarize_scan(reversed_out, domain_vxs, domain_vys, full_domain),
             "permuted_time": summarize_scan(permuted_out, domain_vxs, domain_vys, full_domain),
-            "note": "Time controls destroy coherent linear motion while retaining frame noise/systematic content; they are diagnostics, not calibrated false-alarm probabilities.",
+            "note": "Time controls destroy the correspondence between frames and linearly increasing displacement while retaining frame noise/systematic content; they are diagnostics, not calibrated false-alarm probabilities.",
         }
         result["time_controls"] = controls
 
@@ -281,22 +345,26 @@ def main():
         result["forward_time"]["clustered_candidates"], truth
     )
     result["post_selection_nearest_truth_trial"] = nearest_truth_trial(forward, vxs, vys, domain, truth)
+    result["post_selection_candidate_fixed_trial_scores"] = candidate_fixed_trial_scores(
+        data, weights, tau, result["forward_time"]["clustered_candidates"]
+    )
     nearest = result["post_selection_nearest_truth_trial"]
     stationary = dict(nearest, vx=0.0, vy=0.0)
-    result["post_selection_fixed_trial_scores"] = {
+    reversed_data, reversed_weights, reversed_tau = reversed_time_frames(data, weights, tau)
+    result["post_selection_nearest_truth_fixed_trial_scores"] = {
         "forward_time": fixed_trial_scores(data, weights, tau, nearest),
-        "reversed_time": fixed_trial_scores(data[::-1].copy(), weights[::-1].copy(), tau, nearest),
+        "reversed_time": fixed_trial_scores(reversed_data, reversed_weights, reversed_tau, nearest),
         "stationary_velocity": fixed_trial_scores(data, weights, tau, stationary),
     }
 
-    (args.out / "blind-metrics.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+    (args.out / "blind-metrics.json").write_text(json.dumps(json_ready(result), indent=2, allow_nan=False) + "\n", encoding="utf-8")
     np.savez_compressed(args.out / "blind-scan-rows.npz", forward=forward, vxs=vxs, vys=vys, domain=domain)
-    print(json.dumps({
+    print(json.dumps(json_ready({
         "top_domain_candidate": result["forward_time"]["top"][0],
         "benchmark_truth": truth,
         "top_match": result["post_selection_candidate_matches"][0],
         "nearest_truth_trial": result["post_selection_nearest_truth_trial"],
-    }, indent=2), flush=True)
+    }), indent=2, allow_nan=False), flush=True)
 
 
 if __name__ == "__main__":

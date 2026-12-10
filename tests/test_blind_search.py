@@ -8,7 +8,7 @@ sys.path.insert(0, str(EXPERIMENT))
 try:
     import numpy as np
 
-    from blind_search import cluster_candidates, scan_velocities
+    from blind_search import cluster_candidates, json_ready, nearest_truth_trial, reversed_time_frames, scan_velocities, velocity_grid
 except ImportError as exc:  # experiment dependencies are optional for the stdlib framework tests
     np = None
     IMPORT_ERROR = exc
@@ -37,6 +37,46 @@ class BlindSearch(unittest.TestCase):
         self.assertEqual(int(np.argmax(out[:, 3])), 1)
         self.assertEqual(int(out[1, 1]), 12)
         self.assertEqual(int(out[1, 2]), 12)
+
+    def test_velocity_grid_is_inclusive_without_overshoot(self):
+        vxs, vys = velocity_grid(-3.0, 3.0, 0.03, -0.75, 0.75, 0.03)
+        self.assertEqual(len(np.unique(vxs)), 201)
+        self.assertEqual(len(np.unique(vys)), 51)
+        self.assertEqual(max(vxs), 3.0)
+        self.assertEqual(max(vys), 0.75)
+        vx2, _ = velocity_grid(-3.0, 3.0, 0.07, -0.75, 0.75, 0.03)
+        self.assertLessEqual(max(vx2), 3.0)
+
+    def test_reversed_time_preserves_frame_cadence_mapping(self):
+        data = np.arange(4 * 2 * 2, dtype=float).reshape(4, 2, 2)
+        weights = np.array([1.0, 2.0, 3.0, 4.0])
+        tau = np.array([-10.0, -3.0, 2.0, 10.0])
+        rdata, rweights, rtau = reversed_time_frames(data, weights, tau)
+        np.testing.assert_array_equal(rdata, data[::-1])
+        np.testing.assert_array_equal(rweights, weights[::-1])
+        np.testing.assert_array_equal(rtau, np.array([-10.0, -2.0, 3.0, 10.0]))
+
+    def test_nearest_truth_rank_is_null_when_excluded_from_domain(self):
+        out = np.array([[1.0, 8.0, 8.0, 0.1], [2.0, 8.0, 8.0, 0.2]])
+        row = nearest_truth_trial(
+            out,
+            np.array([-0.5, -2.0]),
+            np.zeros(2),
+            np.array([False, True]),
+            {"vx": -0.5, "vy": 0.0, "x": 8.0, "y": 8.0},
+        )
+        self.assertFalse(row["in_domain"])
+        self.assertIsNone(row["rank_in_domain"])
+
+    def test_json_ready_converts_nonfinite_floats_to_null(self):
+        self.assertEqual(json_ready({"a": float("nan"), "b": [float("inf"), 1.0]}), {"a": None, "b": [None, 1.0]})
+
+    def test_scan_normalizes_weighted_mean(self):
+        nt = 9
+        data = np.ones((nt, 20, 20), dtype="f4")
+        tau = np.arange(nt, dtype=float) - 4
+        out = scan_velocities(data, np.ones(nt), tau, np.array([0.0]), np.zeros(1), 3)
+        self.assertAlmostEqual(out[0, 3], 1.0, places=5)
 
     def test_cluster_candidates_merges_adjacent_velocity_samples(self):
         rows = [

@@ -8,11 +8,11 @@ The blind scan searches 10,251 linear velocities in each Gaia-subtracted cutout.
 
 | Epoch | Blind rank | Position error | Velocity error | Forward fixed score | Time-reversed fixed score |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Sector 19 | 1 | 0.20 px | 0.024 px/day | 6.08 | 0.91 |
-| Sector 59 | 2 | 0.46 px | 0.016 px/day | 6.15 | 0.10 |
-| Sector 73 | 1 | 0.60 px | 0.035 px/day | 5.46 | 1.10 |
+| Sector 19 | 1 | 0.20 px | 0.024 px/day | 6.44 | 1.01 |
+| Sector 59 | 3 | 0.46 px | 0.016 px/day | 6.45 | -0.20 |
+| Sector 73 | 1 | 0.60 px | 0.035 px/day | 5.60 | not measurable |
 
-In Sector 59 one brighter off-target artifact ranks first; the benchmark-matching moving candidate is the first-ranked candidate near the expected position and second overall. In all three epochs the fixed candidate is present in both temporal halves: first/second split scores are 2.48/4.23, 4.29/4.14, and 4.56/3.86 respectively. The same fixed trial nearly disappears when the time axis is reversed. Stationary fixed scores are low in Sectors 59 and 73; in Sector 19 the stationary image retains a broad smeared component, as expected for a fast moving source.
+In Sector 59 two off-target candidates rank above the benchmark-matching moving candidate; they remain unclassified possible asteroids or systematics. In all three epochs the benchmark-matching fixed candidate is present in both temporal halves: first/second split scores are 2.82/4.73, 4.21/4.27, and 4.52/4.17 respectively. The same fixed trial nearly disappears under correctly cadence-mapped time reversal where that control is measurable; in Sector 73 the reversed track is coverage-limited at the target pixel, so no reversed score is reported. Stationary fixed scores are low in Sectors 59 and 73; in Sector 19 the stationary image retains a broad smeared component, as expected for a fast moving source. Purple pixels in the figure are regions without enough shifted-frame coverage.
 
 ![Aligned, time-reversed, and stationary stacks for three epochs](reproduction-panels.png)
 

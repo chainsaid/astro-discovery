@@ -14,10 +14,10 @@
     "blind-metrics-s73.json"
   ],
   "figure": "reproduction-panels.png",
-  "note": "A blind linear-motion scan recovered the reconstructed TNO-2 benchmark position and velocity in three independent TESS epochs: rank 1 in Sectors 19 and 73, rank 2 in Sector 59 behind an off-target artifact. Position errors were 0.20, 0.46, and 0.60 pixels; velocity errors were 0.024, 0.016, and 0.035 pixels/day. Fixed-trial forward scores were 6.08, 6.15, and 5.46 while time-reversed scores were 0.91, 0.10, and 1.10, with positive persistence in both temporal halves. This is detection-level reproduction of repeated moving-source recovery in public TESS cutouts, not the complete all-sky discovery workflow or ground-archive confirmation.",
+  "note": "A blind linear-motion scan recovered the reconstructed TNO-2 benchmark position and velocity in three independent TESS epochs: rank 1 in Sectors 19 and 73, rank 3 in Sector 59 behind two unclassified off-target candidates. Position errors were 0.20, 0.46, and 0.60 pixels; velocity errors were 0.024, 0.016, and 0.035 pixels/day. Fixed-trial forward scores for the benchmark-matching blind candidates were 6.44, 6.45, and 5.60; cadence-mapped time-reversed scores were 1.01 and -0.20 in the first two epochs, while Sector 73 was coverage-limited at the target pixel. All three were positive in both temporal halves. This is detection-level reproduction of repeated moving-source recovery in public TESS cutouts, not the complete all-sky discovery workflow or ground-archive confirmation.",
   "curation_feedback": [
     "Calibrate scan-level false alarms against matched artifact controls rather than relying on uncalibrated local MAD maxima.",
-    "Add spatial masks or improved subtraction for bright-star residual artifacts, especially the Sector 59 off-target artifact.",
+    "Classify the two higher-ranked Sector 59 off-target candidates as asteroids, residual artifacts, or other moving sources.",
     "Freeze Sector 19-derived predictions before opening later epochs rather than using reconstructed benchmark tracks post-selection.",
     "Perform orbit linkage across epochs and test archival ZTF/Pan-STARRS or independent ground-based images."
   ]

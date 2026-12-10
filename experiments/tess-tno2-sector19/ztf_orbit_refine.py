@@ -261,6 +261,8 @@ def main():
     args = parser.parse_args()
 
     data = np.load(args.stacks_npz)
+    if str(args.discovery_group) in {str(group) for group in args.validation_groups}:
+        parser.error("--validation-groups must be disjoint from --discovery-group")
     cube, inverse_variance, _ = prepare_cube(data[f"group_{args.discovery_group}_cube"])
     jd = data[f"group_{args.discovery_group}_obsjd"]
     started = time.time()

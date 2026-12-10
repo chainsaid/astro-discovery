@@ -1,0 +1,26 @@
+{
+  "capabilities": [
+    "multi-epoch-moving-source-astrometry",
+    "tess-spacecraft-observer-states",
+    "topocentric-ground-astrometry"
+  ],
+  "controls": [
+    "bound prograde orbit prior",
+    "retarded-light-time consistency",
+    "planetary force model shared by optimization and posterior sampling",
+    "posterior walker and temporal-half diagnostics"
+  ],
+  "entrypoint": "experiments/tess-tno2-sector19/orbit_state_posterior.py",
+  "id": "planetary-cartesian-posterior",
+  "kind": "methods",
+  "limitations": "Cartesian-state posterior with major-planet perturbations and retarded light time. The likelihood still uses compressed sector/night astrometry rather than the paper image-level TESS likelihood and shared-error covariance terms; MCMC diagnostics are approximate rather than a formal convergence proof.",
+  "sources": [
+    "https://arxiv.org/abs/2611.18452v1"
+  ],
+  "title": "Planetary-perturbed Cartesian-state orbit posterior",
+  "version": 1,
+  "speed_px_day": [
+    0.0,
+    10.0
+  ]
+}

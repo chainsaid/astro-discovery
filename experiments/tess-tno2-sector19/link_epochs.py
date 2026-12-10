@@ -18,6 +18,7 @@ from astropy.wcs import WCS
 
 from blind_search import json_ready, mean_motion_velocity
 from gaia_pilot import sha256_file
+from tess_ephemeris import TessEphemeris
 
 solar_system_ephemeris.set("builtin")
 
@@ -91,6 +92,7 @@ def load_epoch(label, fits_path, metrics_path, max_candidates, candidate_set="fo
         "fits_sha256": fits_hash,
         "fits_validation": "exact_sha256" if exact_hash_match else "observation_identity",
         "reference_epoch_btjd": float(metrics["reference_epoch_btjd"]),
+        "time_offset_range_days": metrics.get("time_offset_range_days", [-12.5, 12.5]),
         "crval": [float(x) for x in wcs.wcs.crval],
         "candidates": candidates,
     }
@@ -117,6 +119,47 @@ def earth_projection_and_derivative(btjd, east, north, step_days=0.05):
     plus = earth_projection(btjd, east, north, step_days)
     minus = earth_projection(btjd, east, north, -step_days)
     return center, (plus - minus) / (2 * step_days)
+
+
+def tess_projection_and_derivative(btjd, east, north, ephemeris, time_offset_range=(-12.5, 12.5)):
+    """Reference position and sector-mean observer motion in the tangent plane."""
+    jd = float(btjd) + 2457000.0
+    start_offset, end_offset = [float(x) for x in time_offset_range]
+    position = ephemeris.position_equatorial(jd)
+    start = ephemeris.position_equatorial(jd + start_offset)
+    end = ephemeris.position_equatorial(jd + end_offset)
+    velocity = (end - start) / (end_offset - start_offset)
+    return (
+        np.array([np.dot(position, east), np.dot(position, north)]),
+        np.array([np.dot(velocity, east), np.dot(velocity, north)]),
+    )
+
+
+def attach_observer_projection(epochs, east, north, use_tess=True, cache_dir="tess-ephemeris-cache", step_hours=3.0, cache_only=False):
+    tess_ephemeris = None
+    if use_tess:
+        tess_ephemeris = TessEphemeris.load_windows([
+            (epoch["reference_epoch_btjd"] + 2457000.0 + min(epoch.get("time_offset_range_days", [-12.5, 12.5])) - 0.25,
+             epoch["reference_epoch_btjd"] + 2457000.0 + max(epoch.get("time_offset_range_days", [-12.5, 12.5])) + 0.25)
+            for epoch in epochs
+        ], cache_dir=cache_dir, step_hours=step_hours, cache_only=cache_only)
+    for epoch in epochs:
+        time_range = epoch.get("time_offset_range_days", [-12.5, 12.5])
+        if tess_ephemeris is None:
+            start_offset, end_offset = [float(x) for x in time_range]
+            projection = earth_projection(epoch["reference_epoch_btjd"], east, north)
+            derivative = (
+                earth_projection(epoch["reference_epoch_btjd"], east, north, end_offset)
+                - earth_projection(epoch["reference_epoch_btjd"], east, north, start_offset)
+            ) / (end_offset - start_offset)
+        else:
+            projection, derivative = tess_projection_and_derivative(
+                epoch["reference_epoch_btjd"], east, north, tess_ephemeris,
+                time_offset_range=time_range,
+            )
+        epoch["earth_projection_au"] = projection
+        epoch["earth_derivative_au_day"] = derivative
+    return epochs
 
 
 def add_tangent_coordinates(epochs, ra_ref, dec_ref):
@@ -247,6 +290,10 @@ def main():
     parser.add_argument("--velocity-sigma-deg-day", type=float, default=0.0002)
     parser.add_argument("--min-distance-au", type=float, default=10.0)
     parser.add_argument("--max-distance-au", type=float, default=300.0)
+    parser.add_argument("--ephemeris-cache", type=Path, default=Path("tess-ephemeris-cache"))
+    parser.add_argument("--ephemeris-step-hours", type=float, default=3.0)
+    parser.add_argument("--ephemeris-cache-only", action="store_true")
+    parser.add_argument("--earth-center-observer", action="store_true")
     args = parser.parse_args()
     if len(args.epoch) < 2:
         parser.error("candidate-chain linking requires at least two epochs")
@@ -262,12 +309,13 @@ def main():
     ra_ref = float(np.mean([epoch["crval"][0] for epoch in epochs]))
     dec_ref = float(np.mean([epoch["crval"][1] for epoch in epochs]))
     east, north = tangent_basis(ra_ref, dec_ref)
-    for epoch in epochs:
-        projection, derivative = earth_projection_and_derivative(
-            epoch["reference_epoch_btjd"], east, north
-        )
-        epoch["earth_projection_au"] = projection
-        epoch["earth_derivative_au_day"] = derivative
+    attach_observer_projection(
+        epochs, east, north,
+        use_tess=not args.earth_center_observer,
+        cache_dir=args.ephemeris_cache,
+        step_hours=args.ephemeris_step_hours,
+        cache_only=args.ephemeris_cache_only,
+    )
     add_tangent_coordinates(epochs, ra_ref, dec_ref)
 
     linked = link_candidates(
@@ -282,7 +330,8 @@ def main():
     result = {
         "mode": "blind candidate-chain linking; benchmark truth compared only after chain ranking",
         "candidate_set": args.candidate_set,
-        "model": "linear heliocentric tangent-plane motion plus first-order Earth parallax",
+        "model": "linear heliocentric tangent-plane motion plus first-order Earth parallax" if args.earth_center_observer else "linear heliocentric tangent-plane motion plus first-order TESS-spacecraft parallax",
+        "observer_ephemeris": None if args.earth_center_observer else "JPL Horizons TESS/-95 heliocentric ecliptic vectors; TDB; cubic Hermite interpolation",
         "epoch_count": len(epochs),
         "candidate_counts": {epoch["label"]: len(epoch["candidates"]) for epoch in epochs},
         "tangent_reference": {"ra_deg": ra_ref, "dec_deg": dec_ref},
@@ -307,7 +356,7 @@ def main():
     }
     args.out.mkdir(parents=True, exist_ok=True)
     (args.out / "link-metrics.json").write_text(
-        json.dumps(json_ready(result), indent=2, allow_nan=False) + "\n", encoding="utf-8"
+        json.dumps(json_ready(result), separators=(",", ":"), allow_nan=False) + "\n", encoding="utf-8"
     )
     top = physical[0] if physical else linked[0]
     print(json.dumps(json_ready({
@@ -324,7 +373,7 @@ def main():
             "post_selection_position_errors_px": top["post_selection_position_errors_px"],
         },
         "next_physical_chi2": physical[1]["chi2"] if len(physical) > 1 else None,
-    }), indent=2, allow_nan=False), flush=True)
+    }), separators=(",", ":"), allow_nan=False), flush=True)
 
 
 if __name__ == "__main__":

@@ -90,7 +90,7 @@ def main():
     }
     args.out.mkdir(parents=True, exist_ok=True)
     (args.out / "false-alarm-metrics.json").write_text(
-        json.dumps(json_ready(result), indent=2, allow_nan=False) + "\n", encoding="utf-8"
+        json.dumps(json_ready(result), separators=(",", ":"), allow_nan=False) + "\n", encoding="utf-8"
     )
     print(json.dumps(json_ready({k: result[k] for k in [
         "forward_scan_max_z", "control_median_z", "control_p90_z", "control_p99_z",

@@ -35,7 +35,15 @@ def evaluate_state(
 ):
     observations = sorted(observations, key=lambda row: row.jd)
     if light_time:
-        emission_jds = [row.jd - 65.0 / C_AU_DAY for row in observations]
+        max_rate_half_step = max(
+            float(row.rate_half_step_day) if row.rate_half_step_day is not None else 0.05
+            for row in observations
+        )
+        emission_jds = [
+            row.jd + sign * max_rate_half_step - 65.0 / C_AU_DAY
+            for row in observations
+            for sign in (-1.0, 1.0)
+        ]
         dense = dense_two_body_span(
             r0,
             v0,
@@ -59,10 +67,14 @@ def evaluate_state(
     rate_normalized = []
     for observation in observations:
         if light_time:
-            predicted = predict_observation_light_time(dense, state_jd, observation.jd)
+            predicted = predict_observation_light_time(
+                dense, state_jd, observation.jd, observation=observation
+            )
         else:
             state = dense(observation.jd - state_jd)
-            predicted = predict_observation(state[:3], state[3:], observation.jd)
+            predicted = predict_observation(
+                state[:3], state[3:], observation.jd, observation=observation
+            )
         observed_unit = unit_vector(observation.ra_deg, observation.dec_deg)
         predicted_unit = unit_vector(predicted["ra_deg"], predicted["dec_deg"])
         east, north = tangent_basis(observation.ra_deg, observation.dec_deg)

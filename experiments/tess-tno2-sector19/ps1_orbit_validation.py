@@ -51,8 +51,8 @@ def assess_omitted(observation, fit):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--validation", type=Path, default=Path("ps1-validation-metrics.json"))
-    parser.add_argument("--out", type=Path, default=Path("ps1-orbit-validation-metrics.json"))
+    parser.add_argument("--validation", type=Path, default=Path("ps1-validation-exact-metrics.json"))
+    parser.add_argument("--out", type=Path, default=Path("ps1-orbit-validation-exact-metrics.json"))
     parser.add_argument("--max-nfev", type=int, default=100)
     args = parser.parse_args()
 
@@ -82,19 +82,18 @@ def main():
         "median_position_separation_arcsec": float(np.median([row["position_separation_arcsec"] for row in independent_rows])) if independent_rows else None,
         "max_position_separation_arcsec": float(max(row["position_separation_arcsec"] for row in independent_rows)) if independent_rows else None,
         "limitations": [
-            "Only three compressed ground-night observations are available, so omitting one leaves little ground-arc leverage.",
+            "Only a small number of compressed ground-night observations are available, so omitting one leaves little ground-arc leverage.",
             "The 2010 anchor residual is not counted as independent validation because the later tracks were selected using that anchor.",
-            "The force model includes major planets but uses heliocentric Earth rather than spacecraft/topocentric observer states.",
-            "The local least-squares refit is a validation diagnostic, not a posterior sample or calibrated covariance.",
+            "The force model includes major planets and observation-specific TESS/topocentric observer states, but the local least-squares refit is a validation diagnostic rather than a posterior sample or calibrated covariance.",
         ],
     }
-    args.out.write_text(json.dumps(json_ready(output), indent=2, allow_nan=False) + "\n", encoding="utf-8")
+    args.out.write_text(json.dumps(json_ready(output), separators=(",", ":"), allow_nan=False) + "\n", encoding="utf-8")
     print(json.dumps(json_ready({
         "median_position_separation_arcsec": output["median_position_separation_arcsec"],
         "max_position_separation_arcsec": output["max_position_separation_arcsec"],
         "labels": [row["label"] for row in independent_rows],
         "anchor_diagnostic_arcsec": output["anchor_selection_dependent_diagnostic"]["position_separation_arcsec"] if output["anchor_selection_dependent_diagnostic"] else None,
-    }), indent=2, allow_nan=False), flush=True)
+    }), separators=(",", ":"), allow_nan=False), flush=True)
 
 
 if __name__ == "__main__":

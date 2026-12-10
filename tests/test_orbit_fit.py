@@ -18,6 +18,10 @@ try:
         propagate_two_body,
         planetary_acceleration,
         planetary_ephemeris,
+        observation_observer_state_ecliptic,
+        topocentric_observer_state_ecliptic,
+        earth_state_ecliptic,
+        PALOMAR_COORDINATES,
     )
 except ImportError as exc:
     np = None
@@ -158,6 +162,56 @@ class OrbitFit(unittest.TestCase):
         )
         self.assertTrue(np.all(np.isfinite(dense(10.0))))
         self.assertTrue(np.all(np.isfinite(dense(20.0))))
+
+    def test_predict_observation_uses_supplied_observer_state(self):
+        jd = 2458827.85454125
+        observation = SkyObservation(
+            "tess",
+            jd,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            observer_position_ecliptic_au=[0.1, 0.0, 0.0],
+            observer_velocity_ecliptic_au_day=[0.0, 0.0, 0.0],
+        )
+        predicted = predict_observation(
+            np.array([1.0, 0.0, 0.0]),
+            np.zeros(3),
+            jd,
+            observation=observation,
+        )
+        self.assertAlmostEqual(predicted["ra_deg"], 0.0)
+        self.assertAlmostEqual(predicted["dec_deg"], 0.0)
+        self.assertAlmostEqual(predicted["geocentric_distance_au"], 0.9)
+
+    def test_topocentric_observer_differs_from_earth_center_by_observatory_scale(self):
+        jd = 2458827.85454125
+        observer, observer_velocity = topocentric_observer_state_ecliptic(jd, *PALOMAR_COORDINATES)
+        earth, earth_velocity = earth_state_ecliptic(jd)
+        separation = np.linalg.norm(observer - earth)
+        self.assertGreater(separation, 2e-5)
+        self.assertLess(separation, 5e-5)
+        self.assertGreater(np.linalg.norm(observer_velocity - earth_velocity), 1e-5)
+
+    def test_observer_rate_endpoint_state_overrides_linear_extrapolation(self):
+        jd = 2458827.85454125
+        observation = SkyObservation(
+            "tess",
+            jd,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            observer_position_ecliptic_au=[0.1, 0.0, 0.0],
+            observer_velocity_ecliptic_au_day=[0.01, 0.0, 0.0],
+            rate_half_step_day=2.0,
+            observer_rate_plus_position_ecliptic_au=[0.3, 0.2, 0.1],
+            observer_rate_plus_velocity_ecliptic_au_day=[0.02, 0.0, 0.0],
+        )
+        position, velocity = observation_observer_state_ecliptic(observation, jd + 2.0)
+        np.testing.assert_allclose(position, [0.3, 0.2, 0.1])
+        np.testing.assert_allclose(velocity, [0.02, 0.0, 0.0])
 
     def test_dense_two_body_span_interpolates_backward_and_forward(self):
         r1 = np.array([8.0, 43.0, 35.0])

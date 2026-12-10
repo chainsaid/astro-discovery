@@ -9,6 +9,7 @@ try:
     import numpy as np
 
     import ps1_validate
+    import ps1_false_match
 except ImportError as exc:
     np = None
     IMPORT_ERROR = exc
@@ -132,6 +133,15 @@ class PS1ValidationHelpers(unittest.TestCase):
         expected = np.sqrt(2.0) * track["position_sigma_arcsec"] / 3600.0 / (rows[-1]["mjd"] - rows[0]["mjd"])
         self.assertAlmostEqual(observation.rate_sigma_deg_day, expected, places=8)
         self.assertGreater(observation.rate_sigma_deg_day, 0.001)
+
+    def test_offset_predictor_shifts_position_but_not_motion(self):
+        predictor = ps1_false_match.OffsetPredictor(self.Predictor(), east_arcsec=180.0, north_arcsec=-60.0)
+        ra, dec, distance = predictor.position(60000.4)
+        cos_dec = np.cos(np.radians(20.0))
+        self.assertAlmostEqual((ra - 10.0) * cos_dec * 3600.0, 180.0, places=7)
+        self.assertAlmostEqual((dec - 20.0) * 3600.0, -60.0, places=7)
+        self.assertEqual(distance, 55.0)
+        self.assertEqual(predictor.displacement_arcsec(1.0, 2.0), self.Predictor().displacement_arcsec(1.0, 2.0))
 
 
 if __name__ == "__main__":

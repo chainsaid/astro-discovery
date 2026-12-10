@@ -8,7 +8,7 @@ sys.path.insert(0, str(EXPERIMENT))
 try:
     import numpy as np
 
-    from blind_search import candidate_displacement, circular_distance_from_speed, cluster_candidates, json_ready, mean_motion_velocity, nearest_truth_trial, quadratic_slope_offset, reversed_time_frames, scan_curved_velocities, scan_velocities, segmented_fixed_trial_scores, time_reversed_candidate, velocity_grid
+    from blind_search import candidate_displacement, circular_distance_from_speed, cluster_candidates, json_ready, mean_motion_velocity, nearest_truth_trial, quadratic_slope_offset, reversed_time_frames, scan_curved_velocities, scan_exact_velocities, scan_velocities, segmented_fixed_trial_scores, time_reversed_candidate, velocity_grid
 except ImportError as exc:  # experiment dependencies are optional for the stdlib framework tests
     np = None
     IMPORT_ERROR = exc
@@ -55,6 +55,30 @@ class BlindSearch(unittest.TestCase):
             np.zeros(1),
             np.array([ax]),
             np.zeros(1),
+            3,
+        )
+        self.assertEqual(int(out[0, 1]), 16)
+        self.assertEqual(int(out[0, 2]), 14)
+        self.assertGreater(out[0, 3], 3.5)
+
+    def test_exact_scan_recovers_tabulated_nonquadratic_motion(self):
+        nt = 11
+        tau = np.arange(nt, dtype=float) - 5
+        rng = np.random.default_rng(5)
+        data = (0.001 * rng.normal(size=(nt, 28, 28))).astype("f4")
+        vx = -1.0
+        nonlinear = 0.006 * tau**3 / 5.0
+        for i in range(nt):
+            x = 16 + vx * tau[i] + nonlinear[i]
+            data[i, 14, int(round(x))] += 5
+        out = scan_exact_velocities(
+            data,
+            np.ones(nt),
+            tau,
+            np.array([vx]),
+            np.zeros(1),
+            nonlinear[:, None],
+            np.zeros((nt, 1)),
             3,
         )
         self.assertEqual(int(out[0, 1]), 16)

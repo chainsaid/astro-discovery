@@ -8,6 +8,7 @@ import numpy as np
 
 import blind_search
 from gaia_pilot import load_residuals, quality_bins
+from tess_ephemeris import TessEphemeris
 
 
 def main():
@@ -28,6 +29,9 @@ def main():
     parser.add_argument("--parallactic-cone-deg", type=float, default=30.0)
     parser.add_argument("--margin", type=int, default=8)
     parser.add_argument("--seed", type=int, default=40)
+    parser.add_argument("--ephemeris-cache", type=Path, default=Path("tess-ephemeris-cache"))
+    parser.add_argument("--ephemeris-step-hours", type=float, default=3.0)
+    parser.add_argument("--ephemeris-cache-only", action="store_true")
     args = parser.parse_args()
 
     source, wcs, meta, residuals, coefficients = load_residuals(
@@ -39,7 +43,21 @@ def main():
     reference_epoch = float(np.median(source.time))
     tau = tm - reference_epoch
     slope_offset = blind_search.quadratic_slope_offset(tau, weights)
-    geometry = blind_search.parallax_geometry(wcs, reference_epoch, data.shape[1:])
+    reference_jd = reference_epoch + 2457000.0
+    ephemeris_half_span = float(np.max(np.abs(tau)) + 1.0)
+    tess_ephemeris = TessEphemeris.load(
+        reference_jd - ephemeris_half_span,
+        reference_jd + ephemeris_half_span,
+        cache_dir=args.ephemeris_cache,
+        step_hours=args.ephemeris_step_hours,
+        cache_only=args.ephemeris_cache_only,
+    )
+    geometry = blind_search.parallax_geometry(
+        wcs, reference_epoch, data.shape[1:],
+        observer_position_at=tess_ephemeris.position_equatorial,
+        fit_offsets=tau,
+        fit_weights=weights,
+    )
     scale = blind_search.pixel_scale_deg(wcs, data.shape[1:])
     vxs_all, vys_all = blind_search.velocity_grid(
         args.vx_min, args.vx_max, args.velocity_step,
@@ -58,15 +76,24 @@ def main():
         for speed in np.hypot(vxs, vys)
     ])
     axs, ays = blind_search.curved_coefficients(geometry, distances)
+    observer_path = blind_search.SectorObserverPath(
+        wcs, reference_epoch, data.shape[1:], tau, weights,
+        observer_position_at=tess_ephemeris.position_equatorial,
+    )
+    dx_offsets, dy_offsets = observer_path.trial_offsets(tau, distances)
     domain = np.ones(len(vxs), dtype=bool)
 
     rng = np.random.default_rng(args.seed)
     trials = []
     started_all = time.time()
     for trial in range(args.trials):
-        scrambled_tau = np.ascontiguousarray(tau[rng.permutation(len(tau))])
-        out = blind_search.scan_curved_velocities(
-            data, weights, scrambled_tau, vxs, vys, axs, ays, args.margin
+        permutation = rng.permutation(len(tau))
+        scrambled_tau = np.ascontiguousarray(tau[permutation])
+        scrambled_dx_offsets = np.ascontiguousarray(dx_offsets[permutation, :])
+        scrambled_dy_offsets = np.ascontiguousarray(dy_offsets[permutation, :])
+        out = blind_search.scan_exact_velocities(
+            data, weights, scrambled_tau, vxs, vys,
+            scrambled_dx_offsets, scrambled_dy_offsets, args.margin
         )
         summary = blind_search.summarize_scan(out, vxs, vys, domain, axs=axs, ays=ays)
         for row in summary["clustered_candidates"]:
@@ -86,15 +113,21 @@ def main():
             "domain_trial_count": int(len(vxs)),
         },
         "curvature_model": geometry,
+        "exact_observer_path": observer_path.summary,
+        "path_model": "exact tabulated TESS-spacecraft parallax path residuals scaled in inverse distance, plus trial-linear motion",
         "reference_epoch_btjd": reference_epoch,
+        "time_offset_range_days": [float(np.min(tau)), float(np.max(tau))],
+        "rate_half_step_day": float((np.max(tau) - np.min(tau)) / 2.0),
         "quadratic_velocity_slope_offset_days": slope_offset,
+        "observer_ephemeris": "JPL Horizons TESS/-95 heliocentric ecliptic vectors; TDB; local cubic interpolation; sector-baseline quadratic scan coefficients",
+        "observer_ephemeris_step_hours": float(args.ephemeris_step_hours),
         "elapsed_seconds": float(time.time() - started_all),
         **rejection_meta,
         **meta,
     }
     args.out.mkdir(parents=True, exist_ok=True)
     (args.out / "blind-curve-control-metrics.json").write_text(
-        json.dumps(blind_search.json_ready(result), indent=2, allow_nan=False) + "\n", encoding="utf-8"
+        json.dumps(blind_search.json_ready(result), separators=(",", ":"), allow_nan=False) + "\n", encoding="utf-8"
     )
     print(json.dumps({"trial_count": len(trials), "elapsed_seconds": result["elapsed_seconds"]}, indent=2), flush=True)
 

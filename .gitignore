@@ -17,3 +17,4 @@ experiments/tess-tno2-sector19/ztf-metadata*.csv
 experiments/tess-tno2-sector19/ztf-metadata*.query.json
 experiments/tess-tno2-sector19/ztf-validation*/
 experiments/tess-tno2-sector19/false-alarm-chain-s*/
+experiments/tess-tno2-sector19/tess-ephemeris-cache/

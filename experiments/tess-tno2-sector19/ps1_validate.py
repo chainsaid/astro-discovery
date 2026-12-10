@@ -24,8 +24,10 @@ from fit_refined_orbit import load_refined_observations
 from orbit_ephemeris import dense_from_state
 from orbit_fit import (
     SkyObservation,
+    HALEAKALA_COORDINATES,
     direction_light_time,
     earth_heliocentric_equatorial,
+    topocentric_observer_state_ecliptic,
     json_ready,
     ra_dec,
 )
@@ -118,14 +120,30 @@ def unique_rows(rows):
 
 
 class OrbitPredictor:
-    def __init__(self, state, jd_values, margin_days=2.0, planetary=False):
+    def __init__(self, state, jd_values, margin_days=2.0, planetary=True, observer_coordinates=HALEAKALA_COORDINATES):
         self.dense, self.reference_jd = dense_from_state(state, jd_values, margin_days=margin_days, planetary=planetary)
+        self.observer_coordinates = observer_coordinates
         self.cache = {}
 
     def position(self, jd):
         key = round(float(jd), 7)
         if key not in self.cache:
-            direction, distance = direction_light_time(self.dense, self.reference_jd, float(jd))
+            observation = None
+            if self.observer_coordinates is not None:
+                position, velocity = topocentric_observer_state_ecliptic(key, *self.observer_coordinates)
+                observation = SkyObservation(
+                    "ps1-haleakala",
+                    key,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    observer_position_ecliptic_au=tuple(float(x) for x in position),
+                    observer_velocity_ecliptic_au_day=tuple(float(x) for x in velocity),
+                )
+            direction, distance = direction_light_time(
+                self.dense, self.reference_jd, float(jd), observation=observation
+            )
             ra, dec = ra_dec(direction)
             self.cache[key] = (ra, dec, distance)
         return self.cache[key]
@@ -355,17 +373,37 @@ def track_direction_metrics(track, predictor):
     }
 
 
+def haleakala_observer_fields(jd, rate_half_step_day=None):
+    position, velocity = topocentric_observer_state_ecliptic(jd, *HALEAKALA_COORDINATES)
+    fields = {
+        "observer_position_ecliptic_au": tuple(float(x) for x in position),
+        "observer_velocity_ecliptic_au_day": tuple(float(x) for x in velocity),
+    }
+    if rate_half_step_day is not None:
+        fields["rate_half_step_day"] = float(rate_half_step_day)
+        for prefix, offset in (("minus", -float(rate_half_step_day)), ("plus", float(rate_half_step_day))):
+            endpoint_position, endpoint_velocity = topocentric_observer_state_ecliptic(
+                float(jd) + offset, *HALEAKALA_COORDINATES
+            )
+            fields[f"observer_rate_{prefix}_position_ecliptic_au"] = tuple(float(x) for x in endpoint_position)
+            fields[f"observer_rate_{prefix}_velocity_ecliptic_au_day"] = tuple(float(x) for x in endpoint_velocity)
+    return fields
+
+
 def track_observation(track, rate_sigma):
     noise_sigma = track_rate_noise_sigma(track)
+    jd = float(track["center_jd"])
+    half_step = float(track.get("baseline_days", 0.1)) / 2.0
     return SkyObservation(
         f"ps1-{Time(track['center_mjd'], format='mjd').iso[:10]}",
-        float(track["center_jd"]),
+        jd,
         float(track["ra"]),
         float(track["dec"]),
         float(track["dra_deg_day"]),
         float(track["ddec_deg_day"]),
         position_sigma_arcsec=float(track["position_sigma_arcsec"]),
         rate_sigma_deg_day=float(max(rate_sigma, noise_sigma)),
+        **haleakala_observer_fields(jd, half_step),
     )
 
 
@@ -479,15 +517,17 @@ def validate_night(rows, predictor, residual_limit_arcsec=60.0, reference_rows=N
 def observation_from_pair(pair, label_prefix="ps1-anchor"):
     a, b = pair["detections"]
     dt = b["mjd"] - a["mjd"]
+    jd = float(pair["mean_jd"])
     return SkyObservation(
         f"{label_prefix}-{Time(pair['mean_mjd'], format='mjd').iso[:10]}",
-        float(pair["mean_jd"]),
+        jd,
         float(pair["mean_ra"]),
         float(pair["mean_dec"]),
         float((b["ra"] - a["ra"]) / dt),
         float((b["dec"] - a["dec"]) / dt),
         position_sigma_arcsec=float(max(0.2, np.mean([max(a["ra_err"], a["dec_err"]), max(b["ra_err"], b["dec_err"])]))),
         rate_sigma_deg_day=float(max(0.002, np.sqrt(2.0) * max(0.2, np.mean([max(a["ra_err"], a["dec_err"]), max(b["ra_err"], b["dec_err"])])) / 3600.0 / max(dt, 1e-6))),
+        **haleakala_observer_fields(jd, dt / 2.0),
     )
 
 
@@ -507,7 +547,10 @@ def main():
     args = parser.parse_args()
 
     posterior = json.loads(args.posterior.read_text(encoding="utf-8"))
-    initial_state = posterior["least_squares_fit"]["initial_state_ecliptic"]
+    if "planetary_state_least_squares" in posterior:
+        initial_state = posterior["planetary_state_least_squares"]["initial_state_ecliptic"]
+    else:
+        initial_state = posterior["least_squares_fit"]["initial_state_ecliptic"]
     start_jd = jd_from_mjd_tai(args.anchor_start_mjd)
     end_jd = jd_from_mjd_tai(args.anchor_end_mjd)
     opposition_jd, opposition_dot = find_opposition_jd(initial_state, start_jd, end_jd, step_days=1.0)
@@ -548,9 +591,9 @@ def main():
         raise RuntimeError("no acceptable PS1 moving-pair anchor in the posterior opposition cone")
 
     tess_observations = load_refined_observations([
-        ("s19", "blind-metrics-s19.json", "curve-refine-s19.json"),
-        ("s59", "blind-metrics-s59.json", "curve-refine-s59.json"),
-        ("s73", "blind-metrics-s73.json", "curve-refine-s73.json"),
+        ("s19", "curve-scan-exact-s19/blind-curve-metrics.json", "curve-refine-exact-s19.json"),
+        ("s59", "curve-scan-exact-s59/blind-curve-metrics.json", "curve-refine-exact-s59.json"),
+        ("s73", "curve-scan-exact-s73/blind-curve-metrics.json", "curve-refine-exact-s73.json"),
     ])
     anchor_observation = observation_from_pair(anchor)
     first_joint_observations = sorted([anchor_observation, *tess_observations], key=lambda row: row.jd)
@@ -683,7 +726,7 @@ def main():
             "PS1 cone centers currently use the least-squares orbit rather than marginalizing over the full posterior cloud.",
         ],
     }
-    args.out.write_text(json.dumps(json_ready(output), indent=2, allow_nan=False) + "\n", encoding="utf-8")
+    args.out.write_text(json.dumps(json_ready(output), separators=(",", ":"), allow_nan=False) + "\n", encoding="utf-8")
     print(json.dumps(json_ready({
         "anchor_night": anchor["night"],
         "anchor_score": anchor["score"],
@@ -693,7 +736,7 @@ def main():
         "final_chi2": final_fit["chi2"],
         "final_planetary_elements": planetary_state_fit["elements"],
         "final_planetary_chi2": planetary_state_fit["chi2"],
-    }), indent=2, allow_nan=False), flush=True)
+    }), separators=(",", ":"), allow_nan=False), flush=True)
 
 
 if __name__ == "__main__":

@@ -3,9 +3,8 @@
 This is a small-cutout reproduction implementation, not the full Han et al.
 image-likelihood posterior.  It solves zero-revolution two-body Lambert arcs
 from sky directions, then scores the implied positions and mean sky motions at
-all linked epochs.  The first implementation uses heliocentric Earth rather
-than a spacecraft-specific TESS ephemeris; that limitation is recorded in the
-metrics and is important for precision comparisons.
+all linked epochs.  Observations may carry spacecraft- or observatory-specific
+observer states; legacy observations fall back to the Earth's center.
 """
 import argparse
 import json
@@ -15,7 +14,7 @@ from pathlib import Path
 
 import numpy as np
 from astropy import units as u
-from astropy.coordinates import get_body_barycentric
+from astropy.coordinates import EarthLocation, get_body_barycentric
 from astropy.io import fits
 from astropy.time import Time
 from astropy.wcs import WCS
@@ -50,6 +49,12 @@ PLANET_MU_AU3_DAY2 = {
 }
 PLANET_NAMES = tuple(PLANET_GM_KM3_S2)
 
+# Observatory coordinates used for topocentric archival astrometry.  Heights are
+# approximate geodetic heights; the dominant correction is the rotational
+# displacement from the Earth's center.
+PALOMAR_COORDINATES = (-116.865, 33.356, 1700.0)
+HALEAKALA_COORDINATES = (-156.257, 20.707, 3055.0)
+
 
 @lru_cache(maxsize=32)
 def _planet_heliocentric_positions(start_jd_key, end_jd_key, step_days=1.0):
@@ -69,8 +74,11 @@ def _planet_heliocentric_positions(start_jd_key, end_jd_key, step_days=1.0):
 
 
 def planetary_ephemeris(start_jd, end_jd, step_days=1.0):
-    start_key = int(np.floor(min(start_jd, end_jd) - 1.0))
-    end_key = int(np.ceil(max(start_jd, end_jd) + 1.0))
+    # Quantize cache boundaries so many overlapping orbit evaluations share one
+    # ephemeris instead of rebuilding nearly identical astropy tables.
+    block = 30.0
+    start_key = int(block * np.floor((min(start_jd, end_jd) - 1.0) / block))
+    end_key = int(block * np.ceil((max(start_jd, end_jd) + 1.0) / block))
     return _planet_heliocentric_positions(start_key, end_key, float(step_days))
 
 
@@ -118,6 +126,47 @@ class SkyObservation:
     ddec_deg_day: float
     position_sigma_arcsec: float | None = None
     rate_sigma_deg_day: float | None = None
+    observer_position_ecliptic_au: tuple | list | None = None
+    observer_velocity_ecliptic_au_day: tuple | list | None = None
+    rate_half_step_day: float | None = None
+    observer_rate_minus_position_ecliptic_au: tuple | list | None = None
+    observer_rate_minus_velocity_ecliptic_au_day: tuple | list | None = None
+    observer_rate_plus_position_ecliptic_au: tuple | list | None = None
+    observer_rate_plus_velocity_ecliptic_au_day: tuple | list | None = None
+
+
+def observation_observer_state_ecliptic(observation, jd=None):
+    """Observer state, defaulting to the Earth's center for legacy observations."""
+    if observation is None:
+        if jd is None:
+            raise ValueError("jd is required when no observation is supplied")
+        return earth_state_ecliptic(float(jd))
+    jd = float(observation.jd if jd is None else jd)
+    if observation.observer_position_ecliptic_au is not None:
+        delta = jd - float(observation.jd)
+        if observation.rate_half_step_day is not None:
+            half = float(observation.rate_half_step_day)
+            endpoint_states = [
+                (-half,
+                 observation.observer_rate_minus_position_ecliptic_au,
+                 observation.observer_rate_minus_velocity_ecliptic_au_day),
+                (half,
+                 observation.observer_rate_plus_position_ecliptic_au,
+                 observation.observer_rate_plus_velocity_ecliptic_au_day),
+            ]
+            for offset, endpoint_position, endpoint_velocity in endpoint_states:
+                if endpoint_position is not None and abs(delta - offset) < 1e-7:
+                    velocity = (np.zeros(3, dtype=float) if endpoint_velocity is None
+                                else np.array(endpoint_velocity, dtype=float))
+                    return np.array(endpoint_position, dtype=float), velocity
+        position = np.array(observation.observer_position_ecliptic_au, dtype=float)
+        if observation.observer_velocity_ecliptic_au_day is not None:
+            velocity = np.array(observation.observer_velocity_ecliptic_au_day, dtype=float)
+            position = position + velocity * delta
+        else:
+            velocity = np.zeros(3, dtype=float)
+        return position, velocity
+    return earth_state_ecliptic(jd)
 
 
 def unit_vector(ra_deg, dec_deg):
@@ -163,6 +212,35 @@ def earth_state_ecliptic(jd):
     plus = EQUATORIAL_TO_ECLIPTIC @ np.array(earth_heliocentric_equatorial(jd + 0.5))
     minus = EQUATORIAL_TO_ECLIPTIC @ np.array(earth_heliocentric_equatorial(jd - 0.5))
     return position, plus - minus  # au/day
+
+
+def topocentric_position_equatorial(jd, longitude_deg, latitude_deg, height_m):
+    """Observatory heliocentric position in equatorial coordinates."""
+    time = Time(float(jd), format="jd", scale="tdb")
+    earth = get_body_barycentric("earth", time)
+    sun = get_body_barycentric("sun", time)
+    location = EarthLocation.from_geodetic(
+        float(longitude_deg) * u.deg,
+        float(latitude_deg) * u.deg,
+        float(height_m) * u.m,
+    )
+    observatory, _ = location.get_gcrs_posvel(time)
+    return np.array((earth - sun).xyz.to_value(u.au).T) + observatory.xyz.to_value(u.au)
+
+
+def topocentric_observer_state_ecliptic(jd, longitude_deg, latitude_deg, height_m):
+    """Observatory heliocentric position and velocity in ecliptic coordinates."""
+    position = EQUATORIAL_TO_ECLIPTIC @ topocentric_position_equatorial(
+        jd, longitude_deg, latitude_deg, height_m
+    )
+    step_day = 0.001
+    plus = EQUATORIAL_TO_ECLIPTIC @ topocentric_position_equatorial(
+        jd + step_day, longitude_deg, latitude_deg, height_m
+    )
+    minus = EQUATORIAL_TO_ECLIPTIC @ topocentric_position_equatorial(
+        jd - step_day, longitude_deg, latitude_deg, height_m
+    )
+    return position, (plus - minus) / (2.0 * step_day)  # au/day
 
 
 def stumpff(z):
@@ -372,15 +450,15 @@ def dense_two_body_span(r0, v0, dt_min, dt_max, mu=MU_SUN, planetary=False, refe
     return evaluate
 
 
-def light_time_state(dense_state, reference_emission_jd, observer_jd, tolerance=1e-10):
+def light_time_state(dense_state, reference_emission_jd, observer_jd, tolerance=1e-10, observation=None):
     """Evaluate the object state at the retarded emission time for an observation."""
+    observer_position, _ = observation_observer_state_ecliptic(observation, observer_jd)
     light_time = 55.0 / C_AU_DAY
     for _ in range(20):
         emission_jd = observer_jd - light_time
         state = dense_state(emission_jd - reference_emission_jd)
         r = state[:3]
-        earth = EQUATORIAL_TO_ECLIPTIC @ np.array(earth_heliocentric_equatorial(observer_jd))
-        updated = float(np.linalg.norm(r - earth) / C_AU_DAY)
+        updated = float(np.linalg.norm(r - observer_position) / C_AU_DAY)
         if abs(updated - light_time) < tolerance:
             light_time = updated
             break
@@ -390,20 +468,31 @@ def light_time_state(dense_state, reference_emission_jd, observer_jd, tolerance=
     return state[:3], state[3:], emission_jd, light_time
 
 
-def direction_light_time(dense_state, reference_emission_jd, observer_jd):
-    r, _, _, _ = light_time_state(dense_state, reference_emission_jd, observer_jd)
-    earth_eq = np.array(earth_heliocentric_equatorial(observer_jd))
+def direction_light_time(dense_state, reference_emission_jd, observer_jd, observation=None):
+    r, _, _, _ = light_time_state(
+        dense_state, reference_emission_jd, observer_jd, observation=observation
+    )
+    observer_ecliptic, _ = observation_observer_state_ecliptic(observation, observer_jd)
+    observer_eq = ECLIPTIC_TO_EQUATORIAL @ observer_ecliptic
     object_eq = ECLIPTIC_TO_EQUATORIAL @ r
-    geocentric = object_eq - earth_eq
+    geocentric = object_eq - observer_eq
     return geocentric / np.linalg.norm(geocentric), float(np.linalg.norm(geocentric))
 
 
-def predict_observation_light_time(dense_state, reference_emission_jd, jd, rate_half_step_day=0.05):
-    direction, distance = direction_light_time(dense_state, reference_emission_jd, jd)
+def predict_observation_light_time(dense_state, reference_emission_jd, jd, rate_half_step_day=0.05, observation=None):
+    if observation is not None and observation.rate_half_step_day is not None:
+        rate_half_step_day = float(observation.rate_half_step_day)
+    direction, distance = direction_light_time(
+        dense_state, reference_emission_jd, jd, observation=observation
+    )
     ra, dec = ra_dec(direction)
     east, north = tangent_basis(ra, dec)
-    before, _ = direction_light_time(dense_state, reference_emission_jd, jd - rate_half_step_day)
-    after, _ = direction_light_time(dense_state, reference_emission_jd, jd + rate_half_step_day)
+    before, _ = direction_light_time(
+        dense_state, reference_emission_jd, jd - rate_half_step_day, observation=observation
+    )
+    after, _ = direction_light_time(
+        dense_state, reference_emission_jd, jd + rate_half_step_day, observation=observation
+    )
     delta = after - before
     east_rate = float(np.degrees(np.dot(delta, east) / (2.0 * rate_half_step_day)))
     north_rate = float(np.degrees(np.dot(delta, north) / (2.0 * rate_half_step_day)))
@@ -416,11 +505,10 @@ def predict_observation_light_time(dense_state, reference_emission_jd, jd, rate_
     }
 
 
-def predict_observation(r_ecl, v_ecl, jd):
-    earth_eq = np.array(earth_heliocentric_equatorial(jd))
-    earth_plus = np.array(earth_heliocentric_equatorial(jd + 0.5))
-    earth_minus = np.array(earth_heliocentric_equatorial(jd - 0.5))
-    earth_velocity_eq = earth_plus - earth_minus
+def predict_observation(r_ecl, v_ecl, jd, observation=None):
+    observer_ecliptic, observer_velocity_ecliptic = observation_observer_state_ecliptic(observation, jd)
+    earth_eq = ECLIPTIC_TO_EQUATORIAL @ observer_ecliptic
+    earth_velocity_eq = ECLIPTIC_TO_EQUATORIAL @ observer_velocity_ecliptic
     object_eq = ECLIPTIC_TO_EQUATORIAL @ r_ecl
     velocity_eq = ECLIPTIC_TO_EQUATORIAL @ v_ecl
     geocentric = object_eq - earth_eq
@@ -471,8 +559,8 @@ def evaluate_chain(
     # Offset pairs parameterize the first two chronological Lambert endpoints,
     # independently of the order in which the observations were supplied.
     first, second = observations[0], observations[1]
-    earth1, _ = earth_state_ecliptic(first.jd)
-    earth2, _ = earth_state_ecliptic(second.jd)
+    earth1, _ = observation_observer_state_ecliptic(first, first.jd)
+    earth2, _ = observation_observer_state_ecliptic(second, second.jd)
     u1 = EQUATORIAL_TO_ECLIPTIC @ adjusted_direction(first, direction_offsets[0], direction_offsets[1])
     u2 = EQUATORIAL_TO_ECLIPTIC @ adjusted_direction(second, direction_offsets[2], direction_offsets[3])
     r1 = earth1 + float(rho1) * u1
@@ -487,10 +575,23 @@ def evaluate_chain(
 
     dense_state = None
     if light_time:
-        latest = max(observation.jd - float(max(rho1, rho2)) / C_AU_DAY for observation in observations)
-        dense_state = dense_two_body(
+        max_light_time = float(max(rho1, rho2)) / C_AU_DAY
+        max_rate_half_step = max(
+            float(observation.rate_half_step_day) if observation.rate_half_step_day is not None else 0.05
+            for observation in observations
+        )
+        earliest = min(
+            observation.jd - max_rate_half_step - max_light_time
+            for observation in observations
+        )
+        latest = max(
+            observation.jd + max_rate_half_step - max_light_time
+            for observation in observations
+        )
+        dense_state = dense_two_body_span(
             r1,
             v1,
+            earliest - first_emission_jd - 1.0,
             latest - first_emission_jd + 1.0,
             planetary=planetary,
             reference_jd=first_emission_jd,
@@ -501,7 +602,9 @@ def evaluate_chain(
     rate_normalized = []
     for index, observation in enumerate(observations):
         if light_time:
-            predicted = predict_observation_light_time(dense_state, first_emission_jd, observation.jd)
+            predicted = predict_observation_light_time(
+                dense_state, first_emission_jd, observation.jd, observation=observation
+            )
         else:
             if index == 0:
                 r, v = r1, v1
@@ -513,7 +616,7 @@ def evaluate_chain(
                     planetary=planetary,
                     reference_jd=first.jd,
                 )
-            predicted = predict_observation(r, v, observation.jd)
+            predicted = predict_observation(r, v, observation.jd, observation=observation)
         observed_unit = unit_vector(observation.ra_deg, observation.dec_deg)
         predicted_unit = unit_vector(predicted["ra_deg"], predicted["dec_deg"])
         east, north = tangent_basis(observation.ra_deg, observation.dec_deg)
@@ -633,8 +736,14 @@ def scan_lambert_chain(
         rate_sigma_deg_day=rate_sigma_deg_day,
         light_time=light_time,
     )
+    observer_model = (
+        "observation-specific observer states (TESS spacecraft/observatory where supplied; Earth-center fallback)"
+        if any(observation.observer_position_ecliptic_au is not None for observation in observations)
+        else "heliocentric Earth observer approximation"
+    )
+    light_time_model = "retarded-light-time predictions" if light_time else "no light-time iteration"
     return {
-        "model": "zero-revolution two-body Lambert scan with heliocentric Earth observer approximation and retarded-light-time predictions" if light_time else "zero-revolution two-body Lambert scan with heliocentric Earth observer approximation; no light-time iteration",
+        "model": f"zero-revolution two-body Lambert scan with {observer_model}; {light_time_model}",
         "distance_grid_au": [float(distance_min), float(distance_max), float(distance_step)],
         "position_sigma_arcsec": float(position_sigma_arcsec),
         "rate_sigma_deg_day": float(rate_sigma_deg_day),
@@ -713,7 +822,7 @@ def main():
         light_time=not args.no_light_time,
     )
     result["input_observations"] = [observation.__dict__ for observation in observations]
-    args.out.write_text(json.dumps(json_ready(result), indent=2, allow_nan=False) + "\n", encoding="utf-8")
+    args.out.write_text(json.dumps(json_ready(result), separators=(",", ":"), allow_nan=False) + "\n", encoding="utf-8")
     best = result["best"]
     print(json.dumps(json_ready({
         "rho1": best["rho1_au"],
@@ -721,7 +830,7 @@ def main():
         "chi2": best["chi2"],
         "physical": best["physical"],
         "elements": best["elements"],
-    }), indent=2, allow_nan=False), flush=True)
+    }), separators=(",", ":"), allow_nan=False), flush=True)
 
 
 if __name__ == "__main__":

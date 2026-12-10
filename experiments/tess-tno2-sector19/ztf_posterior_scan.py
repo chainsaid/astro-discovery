@@ -11,10 +11,10 @@ from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 import numpy as np
-from scipy.ndimage import gaussian_filter
+from scipy.ndimage import gaussian_filter, shift
 
-from orbit_ephemeris import dense_from_state, evenly_spaced_rows, sample_state
-from orbit_fit import SkyObservation, direction_light_time, json_ready, ra_dec
+from orbit_ephemeris import cartesian_posterior_states, dense_from_state, evenly_spaced_rows, sample_state
+from orbit_fit import PALOMAR_COORDINATES, SkyObservation, direction_light_time, json_ready, ra_dec, topocentric_observer_state_ecliptic
 from ztf_orbit_refine import prepare_cube, weighted_mean_stack
 from ztf_validate import robust_mad
 
@@ -58,12 +58,42 @@ def integer_shift_image(image, dx, dy):
     return out
 
 
-def moving_frame_stack(cube, inverse_variance, dx, dy):
-    shifted = np.array([
-        integer_shift_image(image, -x, -y)
-        for image, x, y in zip(cube, dx, dy)
-    ])
+def moving_frame_stack(cube, inverse_variance, dx, dy, subpixel=True):
+    if subpixel:
+        shifted = np.array([
+            shift(image, (-y, -x), order=1, mode="constant", cval=np.nan, prefilter=False)
+            for image, x, y in zip(cube, dx, dy)
+        ])
+    else:
+        shifted = np.array([
+            integer_shift_image(image, -x, -y)
+            for image, x, y in zip(cube, dx, dy)
+        ])
     return weighted_mean_stack(shifted, inverse_variance)
+
+
+def static_artifact_mask(cube, sigma=5.0):
+    """Mask pixels with strong time-persistent subtraction residuals."""
+    with np.errstate(invalid="ignore"):
+        persistent = np.nanmedian(cube, axis=0)
+    finite = persistent[np.isfinite(persistent)]
+    if len(finite) < 100:
+        return np.zeros(cube.shape[1:], dtype=bool)
+    center = float(np.nanmedian(finite))
+    scatter = float(robust_mad(finite))
+    if not np.isfinite(scatter) or scatter <= 0.0:
+        return np.zeros(cube.shape[1:], dtype=bool)
+    return np.abs(persistent - center) > float(sigma) * scatter
+
+
+def strong_residual_mask(cube, noise, sigma=4.0):
+    """Mask per-frame strong subtraction residuals.
+
+    The validated TNO is below single-exposure detection depth, so pixels this
+    bright in one difference image are artifacts rather than useful target flux.
+    """
+    noise = np.maximum(np.asarray(noise, dtype=float), 1e-12)
+    return np.abs(cube) > float(sigma) * noise[:, None, None]
 
 
 def centered_detection_score(stacked, noise_radius=60.0, peak_radius=6.0):
@@ -131,6 +161,13 @@ def load_exposures(stacks_npz, validation_metrics, groups=None):
 
 def posterior_states(posterior_metrics, sample_count):
     data = json.loads(Path(posterior_metrics).read_text(encoding="utf-8"))
+    cartesian_states = cartesian_posterior_states(data, sample_count)
+    if cartesian_states is not None:
+        light_time = bool(data["planetary_state_least_squares"].get("light_time", True))
+        states = [("least_squares", None, cartesian_states[0])]
+        for index, state in enumerate(cartesian_states[1:]):
+            states.append((f"posterior_{index}", None, state))
+        return states, light_time, True
     observations = [SkyObservation(**row) for row in data["input_observations"]]
     light_time = bool(data["least_squares_fit"].get("light_time", True))
     samples = evenly_spaced_rows(data["posterior"]["thinned_parameter_samples"], sample_count)
@@ -145,17 +182,34 @@ def posterior_states(posterior_metrics, sample_count):
             [float(x) for x in parameters],
             sample_state(observations, parameters, light_time=light_time),
         ))
-    return states, light_time
+    return states, light_time, False
 
 
-def orbit_pixel_track(state, rows, light_time=True):
+def orbit_pixel_track(state, rows, light_time=True, planetary=False, topocentric=True):
     jd_values = [row["jd"] for row in rows]
-    dense, reference_jd = dense_from_state(state, jd_values)
+    dense, reference_jd = dense_from_state(state, jd_values, planetary=planetary)
+    observer_cache = {}
     dx = []
     dy = []
     sky = []
     for row in rows:
-        direction, _ = direction_light_time(dense, reference_jd, row["jd"])
+        observation = None
+        if topocentric:
+            key = round(float(row["jd"]), 8)
+            if key not in observer_cache:
+                position, velocity = topocentric_observer_state_ecliptic(key, *PALOMAR_COORDINATES)
+                observer_cache[key] = SkyObservation(
+                    "ztf-palomar",
+                    key,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    observer_position_ecliptic_au=tuple(float(x) for x in position),
+                    observer_velocity_ecliptic_au_day=tuple(float(x) for x in velocity),
+                )
+            observation = observer_cache[key]
+        direction, _ = direction_light_time(dense, reference_jd, row["jd"], observation=observation)
         ra, dec = ra_dec(direction)
         x, y, east, north = sky_offset_to_pixels(ra, dec, row["ra_pred"], row["dec_pred"])
         dx.append(x)
@@ -182,22 +236,26 @@ def control_offsets_pixel():
 _SCAN_CONTEXT = {}
 
 
-def _initialize_scan(cube, inverse_variance, tracks, light_time):
+def _initialize_scan(cube, inverse_variance, tracks, light_time, subpixel=True):
     _SCAN_CONTEXT["cube"] = cube
     _SCAN_CONTEXT["inverse_variance"] = inverse_variance
     _SCAN_CONTEXT["tracks"] = tracks
     _SCAN_CONTEXT["light_time"] = light_time
+    _SCAN_CONTEXT["subpixel"] = bool(subpixel)
 
 
 def _scan_one(argument):
     state_index, state_name, dx, dy = argument
     cube = _SCAN_CONTEXT["cube"]
     inverse_variance = _SCAN_CONTEXT["inverse_variance"]
-    target_stack = moving_frame_stack(cube, inverse_variance, dx, dy)
+    target_stack = moving_frame_stack(cube, inverse_variance, dx, dy, subpixel=_SCAN_CONTEXT.get("subpixel", True))
     target = centered_detection_score(target_stack)
     controls = []
     for control in control_offsets_pixel():
-        stack = moving_frame_stack(cube, inverse_variance, dx + control["dx"], dy + control["dy"])
+        stack = moving_frame_stack(
+            cube, inverse_variance, dx + control["dx"], dy + control["dy"],
+            subpixel=_SCAN_CONTEXT.get("subpixel", True),
+        )
         score = centered_detection_score(stack)
         score.update(control)
         controls.append(score)
@@ -214,11 +272,11 @@ def _scan_one(argument):
     }
 
 
-def scan_posterior(cube, inverse_variance, rows, states, light_time=True, workers=1):
+def scan_posterior(cube, inverse_variance, rows, states, light_time=True, workers=1, planetary=False, topocentric=True, subpixel=True):
     jobs = []
     tracks = {}
     for state_index, (name, parameters, state) in enumerate(states):
-        dx, dy, sky = orbit_pixel_track(state, rows, light_time=light_time)
+        dx, dy, sky = orbit_pixel_track(state, rows, light_time=light_time, planetary=planetary, topocentric=topocentric)
         tracks[state_index] = sky
         jobs.append((state_index, name, dx, dy))
     started = time.time()
@@ -226,11 +284,11 @@ def scan_posterior(cube, inverse_variance, rows, states, light_time=True, worker
         with ProcessPoolExecutor(
             max_workers=workers,
             initializer=_initialize_scan,
-            initargs=(cube, inverse_variance, tracks, light_time),
+            initargs=(cube, inverse_variance, tracks, light_time, subpixel),
         ) as executor:
             results = list(executor.map(_scan_one, jobs))
     else:
-        _initialize_scan(cube, inverse_variance, tracks, light_time)
+        _initialize_scan(cube, inverse_variance, tracks, light_time, subpixel)
         results = [_scan_one(job) for job in jobs]
     for result in results:
         result["track"] = tracks[result["state_index"]]
@@ -246,16 +304,32 @@ def main():
     parser.add_argument("--samples", type=int, default=40)
     parser.add_argument("--workers", type=int, default=6)
     parser.add_argument("--out", type=Path, default=Path("ztf-posterior-scan-metrics.json"))
+    parser.add_argument("--earth-center-observer", action="store_true")
+    parser.add_argument("--integer-pixel", action="store_true")
+    parser.add_argument("--no-artifact-mask", action="store_true")
     args = parser.parse_args()
 
     cube, rows = load_exposures(args.stacks, args.validation_metrics, groups=args.groups)
-    clipped, inverse_variance, _ = prepare_cube(cube)
-    states, light_time = posterior_states(args.posterior, args.samples)
-    results, runtime = scan_posterior(clipped, inverse_variance, rows, states, light_time=light_time, workers=args.workers)
+    clipped, inverse_variance, noise = prepare_cube(cube)
+    if args.no_artifact_mask:
+        artifact_mask = np.zeros(clipped.shape, dtype=bool)
+    else:
+        persistent_mask = static_artifact_mask(clipped)
+        artifact_mask = strong_residual_mask(cube, noise) | persistent_mask[None, :, :]
+    if np.any(artifact_mask):
+        clipped[artifact_mask] = np.nan
+    states, light_time, planetary = posterior_states(args.posterior, args.samples)
+    results, runtime = scan_posterior(
+        clipped, inverse_variance, rows, states,
+        light_time=light_time, workers=args.workers,
+        planetary=planetary, topocentric=not args.earth_center_observer,
+        subpixel=not args.integer_pixel,
+    )
     best = results[0]
     finite_controls = [row["control_max_z"] for row in results if row["control_max_z"] is not None]
     output = {
-        "mode": "ZTF shift-and-stack scan along TESS two-body posterior orbit samples; integer-pixel approximation",
+        "mode": "ZTF shift-and-stack scan along planetary Cartesian-state posterior orbit samples; linear-interpolated subpixel shifts" if planetary else "ZTF shift-and-stack scan along TESS two-body posterior orbit samples; linear-interpolated subpixel shifts",
+        "observer_model": "topocentric Palomar observer states" if not args.earth_center_observer else "Earth-center observer approximation",
         "exposure_count": int(len(rows)),
         "groups": sorted({row["group"] for row in rows}, key=int),
         "posterior_sample_count_including_least_squares": int(len(states)),
@@ -264,12 +338,18 @@ def main():
         "top10": results[:10],
         "scan_control_max_z": float(np.max(finite_controls)) if finite_controls else None,
         "scan_control_median_z": float(np.median(finite_controls)) if finite_controls else None,
+        "artifact_masked_pixel_count": int(np.count_nonzero(np.any(artifact_mask, axis=0))),
+        "artifact_masked_entry_fraction": float(np.count_nonzero(artifact_mask) / artifact_mask.size),
+        "artifact_mask_model": "mask >4 sigma per-frame strong residuals plus >5 sigma time-persistent residual pixels" if not args.no_artifact_mask else "disabled",
+        "shift_model": "linear-interpolated subpixel shifts" if not args.integer_pixel else "integer-pixel shifts",
         "limitations": [
+            "This is an archival validation scan, not yet a joint TESS+ZTF image-likelihood posterior refit.",
+        ] if not args.integer_pixel else [
             "Integer-pixel shifts are used for speed; subpixel centering is approximated by the 6-pixel peak window.",
             "This is an archival validation scan, not yet a joint TESS+ZTF image-likelihood posterior refit.",
         ],
     }
-    args.out.write_text(json.dumps(json_ready(output), indent=2, allow_nan=False) + "\n", encoding="utf-8")
+    args.out.write_text(json.dumps(json_ready(output), separators=(",", ":"), allow_nan=False) + "\n", encoding="utf-8")
     print(json.dumps(json_ready({
         "best_state": best["state_name"],
         "best_z": best["target"]["z"],
@@ -278,7 +358,7 @@ def main():
         "scan_control_max_z": output["scan_control_max_z"],
         "exposures": len(rows),
         "runtime_seconds": runtime,
-    }), indent=2, allow_nan=False), flush=True)
+    }), separators=(",", ":"), allow_nan=False), flush=True)
 
 
 if __name__ == "__main__":

@@ -228,13 +228,13 @@ def main():
         "posterior": posterior,
         "input_observations": [observation.__dict__ for observation in observations],
     }
-    args.out.write_text(json.dumps(json_ready(result), indent=2, allow_nan=False) + "\n", encoding="utf-8")
+    args.out.write_text(json.dumps(json_ready(result), separators=(",", ":"), allow_nan=False) + "\n", encoding="utf-8")
     print(json.dumps(json_ready({
         "fit_chi2": fit["chi2"],
         "fit_elements": fit["elements"],
         "posterior_elements": posterior["orbital_element_summary"],
         "acceptance_fraction_mean": posterior["acceptance_fraction_mean"],
-    }), indent=2, allow_nan=False), flush=True)
+    }), separators=(",", ":"), allow_nan=False), flush=True)
 
 
 if __name__ == "__main__":

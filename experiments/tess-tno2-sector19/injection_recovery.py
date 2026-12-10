@@ -152,7 +152,7 @@ def main():
         **meta,
     }
     (args.out / "injection-metrics.json").write_text(
-        json.dumps(json_ready(result), indent=2, allow_nan=False) + "\n", encoding="utf-8"
+        json.dumps(json_ready(result), separators=(",", ":"), allow_nan=False) + "\n", encoding="utf-8"
     )
     print(json.dumps(json_ready({"flux_summary": grouped, "elapsed_seconds": result["elapsed_seconds"]}), indent=2), flush=True)
 

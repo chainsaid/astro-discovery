@@ -11,6 +11,7 @@ from pathlib import Path
 import numpy as np
 from astropy.time import Time
 from numba import njit, prange
+from scipy.interpolate import CubicSpline
 from scipy.ndimage import gaussian_filter
 from scipy.optimize import brentq
 
@@ -93,6 +94,109 @@ def scan_curved_velocities(data, weights, tau, vxs, vys, axs, ays, margin):
 
 
 @njit(parallel=True, cache=True)
+def scan_exact_velocities(data, weights, tau, vxs, vys, dx_offsets, dy_offsets, margin):
+    """Weighted bilinear shift-and-stack maxima for exact tabulated curved paths."""
+    nt, ny, nx = data.shape
+    nv = len(vxs)
+    out = np.empty((nv, 4), dtype=np.float64)
+    height = ny - 2 * margin
+    width = nx - 2 * margin
+    required_weight = 0.9 * np.sum(weights)
+    for iv in prange(nv):
+        acc = np.zeros((height, width), dtype=np.float64)
+        coverage = np.zeros((height, width), dtype=np.float64)
+        vx = vxs[iv]
+        vy = vys[iv]
+        for i in range(nt):
+            dx = vx * tau[i] + dx_offsets[i, iv]
+            dy = vy * tau[i] + dy_offsets[i, iv]
+            wi = weights[i]
+            for oy in range(height):
+                y = oy + margin
+                sy = y + dy
+                y0 = int(np.floor(sy))
+                fy = sy - y0
+                if y0 < 0 or y0 + 1 >= ny:
+                    continue
+                for ox in range(width):
+                    x = ox + margin
+                    sx = x + dx
+                    x0 = int(np.floor(sx))
+                    fx = sx - x0
+                    if x0 < 0 or x0 + 1 >= nx:
+                        continue
+                    v00 = data[i, y0, x0]
+                    v01 = data[i, y0, x0 + 1]
+                    v10 = data[i, y0 + 1, x0]
+                    v11 = data[i, y0 + 1, x0 + 1]
+                    val = ((1 - fy) * ((1 - fx) * v00 + fx * v01) +
+                           fy * ((1 - fx) * v10 + fx * v11))
+                    acc[oy, ox] += wi * val
+                    coverage[oy, ox] += wi
+        flat_acc = acc.ravel()
+        flat_coverage = coverage.ravel()
+        means = np.full(height * width, np.nan, dtype=np.float64)
+        valid = np.empty(height * width, dtype=np.float64)
+        nvalid = 0
+        for ip in range(height * width):
+            if flat_coverage[ip] >= required_weight:
+                mean = flat_acc[ip] / flat_coverage[ip]
+                means[ip] = mean
+                valid[nvalid] = mean
+                nvalid += 1
+        zmax = np.nan
+        best = 0
+        if nvalid:
+            observed = valid[:nvalid]
+            med = np.median(observed)
+            mad = 1.4826 * np.median(np.abs(observed - med))
+            if mad != 0 and np.isfinite(mad):
+                best_z = -np.inf
+                for ip in range(height * width):
+                    if np.isfinite(means[ip]):
+                        z = (means[ip] - med) / mad
+                        if z > best_z:
+                            best_z = z
+                            best = ip
+                zmax = best_z
+        out[iv, 0] = zmax
+        out[iv, 1] = best % width + margin
+        out[iv, 2] = best // width + margin
+        out[iv, 3] = means[best] if nvalid else np.nan
+    return out
+
+
+@njit(parallel=True, cache=True)
+def fixed_position_exact_path_values(data, weights, tau, x, y, vxs, vys, dx_offsets, dy_offsets):
+    """Weighted path values at one position across the exact curved-velocity grid."""
+    nt, ny, nx = data.shape
+    nv = len(vxs)
+    out = np.empty((nv, 2), dtype=np.float64)
+    required_weight = 0.9 * np.sum(weights)
+    for iv in prange(nv):
+        total = 0.0
+        coverage = 0.0
+        vx = vxs[iv]
+        vy = vys[iv]
+        for i in range(nt):
+            sx = x + vx * tau[i] + dx_offsets[i, iv]
+            sy = y + vy * tau[i] + dy_offsets[i, iv]
+            x0 = int(np.floor(sx))
+            y0 = int(np.floor(sy))
+            if x0 < 0 or y0 < 0 or x0 + 1 >= nx or y0 + 1 >= ny:
+                continue
+            fx = sx - x0
+            fy = sy - y0
+            value = ((1 - fy) * ((1 - fx) * data[i, y0, x0] + fx * data[i, y0, x0 + 1]) +
+                     fy * ((1 - fx) * data[i, y0 + 1, x0] + fx * data[i, y0 + 1, x0 + 1]))
+            total += weights[i] * value
+            coverage += weights[i]
+        out[iv, 0] = total / coverage if coverage >= required_weight else np.nan
+        out[iv, 1] = coverage / np.sum(weights)
+    return out
+
+
+@njit(parallel=True, cache=True)
 def scan_velocities(data, weights, tau, vxs, vys, margin):
     """Weighted bilinear shift-and-stack maxima for a grid of linear velocities."""
     return scan_curved_velocities(
@@ -133,22 +237,93 @@ def center_direction(wcs, shape):
     return float(ra), float(dec), unit_vector(float(ra), float(dec))
 
 
-def fixed_object_pixel(wcs, jd, object_heliocentric):
-    earth = np.array(earth_heliocentric_equatorial(float(jd)), dtype=float)
-    geocentric = np.asarray(object_heliocentric, dtype=float) - earth
+def fixed_object_pixel(wcs, jd, object_heliocentric, observer_position=None):
+    if observer_position is None:
+        observer_position = earth_heliocentric_equatorial(float(jd))
+    observer = np.array(observer_position, dtype=float)
+    geocentric = np.asarray(object_heliocentric, dtype=float) - observer
     geocentric = geocentric / np.linalg.norm(geocentric)
     ra = float(np.degrees(np.arctan2(geocentric[1], geocentric[0])) % 360.0)
     dec = float(np.degrees(np.arcsin(np.clip(geocentric[2], -1.0, 1.0))))
     return np.array(wcs.world_to_pixel_values(ra, dec), dtype=float)
 
 
-def fixed_object_path(wcs, reference_jd, rho, center_unit, offsets):
-    earth0 = np.array(earth_heliocentric_equatorial(float(reference_jd)), dtype=float)
+def fixed_object_path(wcs, reference_jd, rho, center_unit, offsets, observer_position_at=None):
+    if observer_position_at is None:
+        observer_position_at = lambda jd: earth_heliocentric_equatorial(float(jd))
+    earth0 = np.array(observer_position_at(reference_jd), dtype=float)
     object_heliocentric = earth0 + float(rho) * np.asarray(center_unit, dtype=float)
     return np.array([
-        fixed_object_pixel(wcs, float(reference_jd) + float(offset), object_heliocentric)
+        fixed_object_pixel(
+            wcs,
+            float(reference_jd) + float(offset),
+            object_heliocentric,
+            observer_position=observer_position_at(float(reference_jd) + float(offset)),
+        )
         for offset in offsets
     ])
+
+
+class SectorObserverPath:
+    """Exact nonlinear observer-parallax path residual for one TESS sector.
+
+    The best-fitting linear component is intentionally removed because scan trial
+    velocities already absorb all linear apparent motion.  The remaining tabulated
+    displacement is the nonlinear spacecraft-parallax correction at the reference
+    distance.  Parallax scales as inverse distance to very high accuracy here, so
+    per-trial paths scale that residual by reference_rho / rho.
+    """
+
+    def __init__(self, wcs, reference_epoch_btjd, shape, tau, weights, observer_position_at=None, reference_rho=60.0):
+        reference_jd = float(reference_epoch_btjd) + 2457000.0
+        _, _, center_unit = center_direction(wcs, shape)
+        tau = np.asarray(tau, dtype=float)
+        weights = np.asarray(weights, dtype=float)
+        nodes = np.union1d(tau, np.array([0.0]))
+        path = fixed_object_path(
+            wcs, reference_jd, float(reference_rho), center_unit, nodes,
+            observer_position_at=observer_position_at,
+        )
+        node_spline_x = CubicSpline(nodes, path[:, 0], axis=0)
+        node_spline_y = CubicSpline(nodes, path[:, 1], axis=0)
+        actual = np.vstack([node_spline_x(tau), node_spline_y(tau)]).T
+        center = np.array([node_spline_x(0.0), node_spline_y(0.0)], dtype=float)
+        displacement = actual - center
+        normalized_weights = weights / np.sum(weights)
+        mean_t = float(np.sum(normalized_weights * tau))
+        variance = float(np.sum(normalized_weights * (tau - mean_t)**2))
+        slopes = []
+        for dim in range(2):
+            mean_d = float(np.sum(normalized_weights * displacement[:, dim]))
+            covariance = float(np.sum(
+                normalized_weights * (tau - mean_t) * (displacement[:, dim] - mean_d)
+            ))
+            slopes.append(covariance / variance if variance > 0.0 else 0.0)
+        self.linear_slope_px_day = np.array(slopes, dtype=float)
+        node_displacement = path - center
+        residual_nodes = node_displacement - self.linear_slope_px_day[None, :] * nodes[:, None]
+        self.residual_x_spline = CubicSpline(nodes, residual_nodes[:, 0], axis=0)
+        self.residual_y_spline = CubicSpline(nodes, residual_nodes[:, 1], axis=0)
+        self.reference_rho = float(reference_rho)
+        observed_residual = np.vstack([
+            self.residual_x_spline(tau),
+            self.residual_y_spline(tau),
+        ]).T
+        magnitude = np.linalg.norm(observed_residual, axis=1)
+        self.summary = {
+            "reference_rho_au": self.reference_rho,
+            "linear_slope_px_day": [float(x) for x in self.linear_slope_px_day],
+            "nonlinear_residual_rms_px": float(np.sqrt(np.mean(magnitude**2))),
+            "nonlinear_residual_max_px": float(np.max(magnitude)),
+        }
+
+    def trial_offsets(self, times, distances_au):
+        times = np.asarray(times, dtype=float)
+        distances = np.asarray(distances_au, dtype=float)
+        scale = self.reference_rho / distances
+        dx = self.residual_x_spline(times)[:, None] * scale[None, :]
+        dy = self.residual_y_spline(times)[:, None] * scale[None, :]
+        return np.ascontiguousarray(dx, dtype="f8"), np.ascontiguousarray(dy, dtype="f8")
 
 
 def circular_distance_from_speed(speed_pix_day, pixel_scale_deg, min_rho=1.2, max_rho=500.0):
@@ -178,28 +353,83 @@ def pixel_scale_deg(wcs, shape):
     return float((sx + sy) / 2.0)
 
 
-def parallax_geometry(wcs, reference_epoch_btjd, shape, rho_grid=(20.0, 30.0, 45.0, 70.0, 110.0, 170.0)):
+def fit_quadratic_path(path, offsets, weights=None):
+    """Weighted quadratic coefficients [intercept, velocity, acceleration] for a pixel path."""
+    offsets = np.asarray(offsets, dtype=float)
+    design = np.vstack([np.ones_like(offsets), offsets, 0.5 * offsets**2]).T
+    if weights is None:
+        weighted_design = design
+        weighted_x = path[:, 0]
+        weighted_y = path[:, 1]
+    else:
+        norm = np.sqrt(np.asarray(weights, dtype=float) / np.sum(weights))
+        weighted_design = design * norm[:, None]
+        weighted_x = path[:, 0] * norm
+        weighted_y = path[:, 1] * norm
+    cx = np.linalg.lstsq(weighted_design, weighted_x, rcond=None)[0]
+    cy = np.linalg.lstsq(weighted_design, weighted_y, rcond=None)[0]
+    return cx, cy
+
+
+def parallax_geometry(
+    wcs,
+    reference_epoch_btjd,
+    shape,
+    rho_grid=(20.0, 30.0, 45.0, 70.0, 110.0, 170.0),
+    observer_position_at=None,
+    fit_offsets=None,
+    fit_weights=None,
+):
     """Parallax direction and quadratic curved-path coefficients for circular-orbit distances.
 
-    The coefficients come from the exact geocentric parallax path of a test direction
-    over +/-1 day.  They are interpolated in inverse distance; the dominant term is
-    parallax, so the small circular-orbit centripetal correction is negligible at
-    the outer-Solar-System distances searched here.
+    Without fit offsets this preserves the legacy local +/-1 day finite-difference
+    approximation.  Scans of full TESS sectors should pass the frame-time offsets so
+    coefficients represent the best quadratic approximation over the actual baseline;
+    this matters for TESS because the spacecraft's highly eccentric Earth orbit is not
+    locally quadratic over a whole sector.
     """
     reference_jd = float(reference_epoch_btjd) + 2457000.0
     ra, dec, center_unit = center_direction(wcs, shape)
-    half_step = 0.5
-    path = fixed_object_path(wcs, reference_jd, 60.0, center_unit, [-half_step, half_step])
-    parallax_direction = path[1] - path[0]
-    parallax_direction = parallax_direction / np.linalg.norm(parallax_direction)
     rho_grid = np.array(rho_grid, dtype=float)
+    use_sector_fit = fit_offsets is not None
     ax_grid = []
     ay_grid = []
+    if use_sector_fit:
+        fit_offsets = np.asarray(fit_offsets, dtype=float)
+        direction_path = fixed_object_path(
+            wcs, reference_jd, 60.0, center_unit, fit_offsets,
+            observer_position_at=observer_position_at,
+        )
+        cx, cy = fit_quadratic_path(direction_path, fit_offsets, weights=fit_weights)
+        parallax_direction = np.array([cx[1], cy[1]], dtype=float)
+    else:
+        half_step = 0.5
+        path = fixed_object_path(
+            wcs, reference_jd, 60.0, center_unit, [-half_step, half_step],
+            observer_position_at=observer_position_at,
+        )
+        parallax_direction = path[1] - path[0]
+    norm = np.linalg.norm(parallax_direction)
+    if not np.isfinite(norm) or norm == 0:
+        raise ValueError("parallax direction is zero or non-finite")
+    parallax_direction = parallax_direction / norm
     for rho in rho_grid:
-        plus, minus, center = fixed_object_path(wcs, reference_jd, float(rho), center_unit, [1.0, -1.0, 0.0])
-        acceleration = plus + minus - 2.0 * center
-        ax_grid.append(float(acceleration[0]))
-        ay_grid.append(float(acceleration[1]))
+        if use_sector_fit:
+            path = fixed_object_path(
+                wcs, reference_jd, float(rho), center_unit, fit_offsets,
+                observer_position_at=observer_position_at,
+            )
+            cx, cy = fit_quadratic_path(path, fit_offsets, weights=fit_weights)
+            ax_grid.append(float(cx[2]))
+            ay_grid.append(float(cy[2]))
+        else:
+            plus, minus, center = fixed_object_path(
+                wcs, reference_jd, float(rho), center_unit, [1.0, -1.0, 0.0],
+                observer_position_at=observer_position_at,
+            )
+            acceleration = plus + minus - 2.0 * center
+            ax_grid.append(float(acceleration[0]))
+            ay_grid.append(float(acceleration[1]))
     return {
         "reference_ra_deg": ra,
         "reference_dec_deg": dec,
@@ -207,6 +437,7 @@ def parallax_geometry(wcs, reference_epoch_btjd, shape, rho_grid=(20.0, 30.0, 45
         "rho_grid_au": [float(x) for x in rho_grid],
         "ax_grid_px_day2": ax_grid,
         "ay_grid_px_day2": ay_grid,
+        "coefficient_fit": "sector-baseline weighted quadratic" if use_sector_fit else "local +/-1 day finite difference",
     }
 
 
@@ -284,9 +515,12 @@ def summarize_scan(out, vxs, vys, domain, max_candidates=10, axs=None, ays=None)
     }
 
 
-def fitted_truth_track(tm, wcs, reference_epoch):
+def fitted_truth_track(tm, wcs, reference_epoch, observer_positions=None):
     """Benchmark-only comparison, evaluated after the blind candidate selection."""
-    track = pilot.model(Time(tm + 2457000, format="jd", scale="tdb"), wcs)
+    track = pilot.model(
+        Time(tm + 2457000, format="jd", scale="tdb"), wcs,
+        observer_positions=observer_positions,
+    )
     design = np.vstack([tm - reference_epoch, np.ones_like(tm)]).T
     vx, x0 = np.linalg.lstsq(design, track[0], rcond=None)[0]
     vy, y0 = np.linalg.lstsq(design, track[1], rcond=None)[0]
@@ -602,14 +836,14 @@ def main():
         "stationary_velocity": fixed_trial_scores(data, weights, tau, stationary),
     }
 
-    (args.out / "blind-metrics.json").write_text(json.dumps(json_ready(result), indent=2, allow_nan=False) + "\n", encoding="utf-8")
+    (args.out / "blind-metrics.json").write_text(json.dumps(json_ready(result), separators=(",", ":"), allow_nan=False) + "\n", encoding="utf-8")
     np.savez_compressed(args.out / "blind-scan-rows.npz", forward=forward, vxs=vxs, vys=vys, domain=domain)
     print(json.dumps(json_ready({
         "top_domain_candidate": result["forward_time"]["top"][0],
         "benchmark_truth": truth,
         "top_match": result["post_selection_candidate_matches"][0],
         "nearest_truth_trial": result["post_selection_nearest_truth_trial"],
-    }), indent=2, allow_nan=False), flush=True)
+    }), separators=(",", ":"), allow_nan=False), flush=True)
 
 
 if __name__ == "__main__":

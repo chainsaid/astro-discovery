@@ -76,6 +76,30 @@ def evenly_spaced_rows(rows, count):
     return [rows[int(index)] for index in indices]
 
 
+def cartesian_posterior_states(data, sample_count=None):
+    """Extract Cartesian-state posterior samples, or None for legacy Lambert files."""
+    posterior = data.get("planetary_state_posterior")
+    if posterior is None:
+        return None
+    reference_jd = float(posterior["best_state_vector"]["jd"])
+    least_squares = data["planetary_state_least_squares"]
+    states = [{
+        "jd": reference_jd,
+        "r_au": least_squares["state_vector"]["r_au"],
+        "v_au_day": least_squares["state_vector"]["v_au_day"],
+    }]
+    rows = posterior.get("thinned_state_samples", [])
+    if sample_count is not None:
+        rows = evenly_spaced_rows(rows, sample_count)
+    for sample in rows:
+        states.append({
+            "jd": reference_jd,
+            "r_au": [float(x) for x in sample[:3]],
+            "v_au_day": [float(x) for x in sample[3:]],
+        })
+    return states
+
+
 def circular_mean_direction(rows):
     vectors = np.array([
         [np.cos(np.radians(row["dec_deg"])) * np.cos(np.radians(row["ra_deg"])),
@@ -128,28 +152,47 @@ def main():
     else:
         raise ValueError("provide --jd or both --jd-min and --jd-max")
 
-    light_time = bool(data["least_squares_fit"].get("light_time", True))
-    best_state = data["least_squares_fit"]["initial_state_ecliptic"]
-    result = {
-        "light_time": light_time,
-        "least_squares_ephemeris": ephemeris_from_state(best_state, jd_values, light_time=light_time),
-    }
-    observations_data = data.get("input_observations", [])
-    all_samples = data.get("posterior", {}).get("thinned_parameter_samples", [])
-    samples = evenly_spaced_rows(all_samples, args.posterior_samples)
-    if observations_data and samples:
-        # input_observations is already serialized; reconstruct the small dataclass
-        # directly rather than rereading experiment products.
-        from orbit_fit import SkyObservation
-        observations = [SkyObservation(**row) for row in observations_data]
-        sample_rows = []
-        for parameters in samples:
-            state = sample_state(observations, parameters, light_time=light_time)
-            sample_rows.append(ephemeris_from_state(state, jd_values, light_time=light_time))
-        result["posterior_ephemeris"] = summarize_posterior_ephemeris(sample_rows)
-        result["posterior_sample_count"] = len(sample_rows)
-    args.out.write_text(json.dumps(json_ready(result), indent=2, allow_nan=False) + "\n", encoding="utf-8")
-    print(json.dumps(json_ready(result.get("posterior_ephemeris", result["least_squares_ephemeris"])[:3]), indent=2, allow_nan=False), flush=True)
+    cartesian_states = cartesian_posterior_states(data, args.posterior_samples)
+    if cartesian_states is not None:
+        light_time = bool(data["planetary_state_least_squares"].get("light_time", True))
+        result = {
+            "light_time": light_time,
+            "planetary_perturbations": True,
+            "least_squares_ephemeris": ephemeris_from_state(
+                cartesian_states[0], jd_values, light_time=light_time, planetary=True
+            ),
+        }
+        sample_rows = [
+            ephemeris_from_state(state, jd_values, light_time=light_time, planetary=True)
+            for state in cartesian_states[1:]
+        ]
+        if sample_rows:
+            result["posterior_ephemeris"] = summarize_posterior_ephemeris(sample_rows)
+            result["posterior_sample_count"] = len(sample_rows)
+    else:
+        light_time = bool(data["least_squares_fit"].get("light_time", True))
+        best_state = data["least_squares_fit"]["initial_state_ecliptic"]
+        result = {
+            "light_time": light_time,
+            "planetary_perturbations": False,
+            "least_squares_ephemeris": ephemeris_from_state(best_state, jd_values, light_time=light_time),
+        }
+        observations_data = data.get("input_observations", [])
+        all_samples = data.get("posterior", {}).get("thinned_parameter_samples", [])
+        samples = evenly_spaced_rows(all_samples, args.posterior_samples)
+        if observations_data and samples:
+            # input_observations is already serialized; reconstruct the small dataclass
+            # directly rather than rereading experiment products.
+            from orbit_fit import SkyObservation
+            observations = [SkyObservation(**row) for row in observations_data]
+            sample_rows = []
+            for parameters in samples:
+                state = sample_state(observations, parameters, light_time=light_time)
+                sample_rows.append(ephemeris_from_state(state, jd_values, light_time=light_time))
+            result["posterior_ephemeris"] = summarize_posterior_ephemeris(sample_rows)
+            result["posterior_sample_count"] = len(sample_rows)
+    args.out.write_text(json.dumps(json_ready(result), separators=(",", ":"), allow_nan=False) + "\n", encoding="utf-8")
+    print(json.dumps(json_ready(result.get("posterior_ephemeris", result["least_squares_ephemeris"])[:3]), separators=(",", ":"), allow_nan=False), flush=True)
 
 
 if __name__ == "__main__":

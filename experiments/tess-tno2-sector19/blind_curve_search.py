@@ -17,6 +17,7 @@ import blind_search
 import pilot
 from astropy.time import Time
 from gaia_pilot import load_residuals, quality_bins
+from tess_ephemeris import TessEphemeris
 
 
 def consistency_summary(fixed_scores):
@@ -38,9 +39,67 @@ def consistency_summary(fixed_scores):
 
 
 
-def fitted_truth_quadratic_track(tm, wcs, reference_epoch):
+def exact_random_path_calibration(candidate, data, weights, tau, vxs, vys, dx_offsets, dy_offsets):
+    """Empirical path-noise calibration for an already measured scan candidate.
+
+    The random-path score compares the candidate with the distribution of all
+    exact curved trial paths through the same pixel.  The local score compares
+    the same path's center with nearby positions in its stacked image.  This is
+    the benchmark analogue of the paper's random-path/local normalization, but
+    it is not yet the full Gaussian matched-filter image likelihood.
+    """
+    velocity_distance = (vxs - float(candidate["vx"]))**2 + (vys - float(candidate["vy"]))**2
+    index = int(np.argmin(velocity_distance))
+    values = blind_search.fixed_position_exact_path_values(
+        data, weights, tau,
+        float(candidate["x"]), float(candidate["y"]),
+        vxs, vys, dx_offsets, dy_offsets,
+    )[:, 0]
+    finite = values[np.isfinite(values)]
+    if len(finite) < 10:
+        return {"random_path_score": None, "same_path_local_score": None}
+    random_median = float(np.median(finite))
+    random_scatter = float(pilot.mad(finite))
+    target_value = float(values[index])
+    random_score = (target_value - random_median) / random_scatter if random_scatter > 0 else np.nan
+    dx = float(candidate["vx"]) * tau + dx_offsets[:, index]
+    dy = float(candidate["vy"]) * tau + dy_offsets[:, index]
+    stacked = pilot.stack(data, weights, np.vstack([dx, dy]))
+    x = int(round(candidate["x"]))
+    y = int(round(candidate["y"]))
+    yy, xx = np.indices(stacked.shape)
+    radius2 = (xx - x)**2 + (yy - y)**2
+    local_mask = (radius2 <= 50.0**2) & (radius2 > 6.0**2) & np.isfinite(stacked)
+    local_values = stacked[local_mask]
+    if len(local_values) < 100 or not np.isfinite(stacked[y, x]):
+        return {
+            "random_path_score": float(random_score) if np.isfinite(random_score) else None,
+            "same_path_local_score": None,
+        }
+    local_median = float(np.median(local_values))
+    local_scatter = float(pilot.mad(local_values))
+    local_score = (float(stacked[y, x]) - local_median) / local_scatter if local_scatter > 0 else np.nan
+    approximate_local_random = (target_value - random_median) / local_scatter if local_scatter > 0 else np.nan
+    return {
+        "random_path_score": float(random_score) if np.isfinite(random_score) else None,
+        "same_path_local_score": float(local_score) if np.isfinite(local_score) else None,
+        "approximate_local_random_score": float(approximate_local_random) if np.isfinite(approximate_local_random) else None,
+        "target_path_mean": target_value,
+        "random_path_median": random_median,
+        "random_path_scatter": random_scatter,
+        "same_path_local_median": local_median,
+        "same_path_local_scatter": local_scatter,
+        "velocity_grid_index": index,
+        "model": "exact curved paths; same-pixel random-velocity scatter plus same-path local spatial scatter; no Gaussian matched-filter correction yet",
+    }
+
+
+def fitted_truth_quadratic_track(tm, wcs, reference_epoch, observer_positions=None):
     """Benchmark-only quadratic truth coefficients, evaluated after selection."""
-    track = pilot.model(Time(tm + 2457000, format="jd", scale="tdb"), wcs)
+    track = pilot.model(
+        Time(tm + 2457000, format="jd", scale="tdb"), wcs,
+        observer_positions=observer_positions,
+    )
     design = np.vstack([np.ones_like(tm), tm - reference_epoch, 0.5 * (tm - reference_epoch)**2]).T
     cx = np.linalg.lstsq(design, track[0], rcond=None)[0]
     cy = np.linalg.lstsq(design, track[1], rcond=None)[0]
@@ -61,7 +120,21 @@ def scan_curve_search(args):
     reference_epoch = float(np.median(source.time))
     tau = tm - reference_epoch
     slope_offset = blind_search.quadratic_slope_offset(tau, weights)
-    geometry = blind_search.parallax_geometry(wcs, reference_epoch, data.shape[1:])
+    reference_jd = reference_epoch + 2457000.0
+    ephemeris_half_span = float(np.max(np.abs(tau)) + 1.0)
+    tess_ephemeris = TessEphemeris.load(
+        reference_jd - ephemeris_half_span,
+        reference_jd + ephemeris_half_span,
+        cache_dir=args.ephemeris_cache,
+        step_hours=args.ephemeris_step_hours,
+        cache_only=args.ephemeris_cache_only,
+    )
+    geometry = blind_search.parallax_geometry(
+        wcs, reference_epoch, data.shape[1:],
+        observer_position_at=tess_ephemeris.position_equatorial,
+        fit_offsets=tau,
+        fit_weights=weights,
+    )
     scale = blind_search.pixel_scale_deg(wcs, data.shape[1:])
 
     vxs_all, vys_all = blind_search.velocity_grid(
@@ -82,18 +155,24 @@ def scan_curve_search(args):
         for speed in speeds
     ])
     axs, ays = blind_search.curved_coefficients(geometry, distances)
+    observer_path = blind_search.SectorObserverPath(
+        wcs, reference_epoch, data.shape[1:], tau, weights,
+        observer_position_at=tess_ephemeris.position_equatorial,
+    )
+    dx_offsets, dy_offsets = observer_path.trial_offsets(tau, distances)
     domain = np.ones(len(vxs), dtype=bool)
 
     started = time.time()
-    forward = blind_search.scan_curved_velocities(
-        data, weights, tau, vxs, vys, axs, ays, args.margin
+    forward = blind_search.scan_exact_velocities(
+        data, weights, tau, vxs, vys, dx_offsets, dy_offsets, args.margin
     )
     scan_seconds = time.time() - started
     print(f"forward curved-time: scanned {len(vxs)} velocities in {scan_seconds:.1f}s", flush=True)
 
     result = {
         "mode": "blind curve-aware quadratic-motion scan; benchmark truth compared only after selection",
-        "path_model": "parallax curvature interpolated in inverse circular-orbit distance inferred from opposition angular speed",
+        "path_model": "exact tabulated TESS-spacecraft parallax path residuals scaled in inverse distance, plus trial-linear motion; quadratic coefficients retained only as sector approximations",
+        "exact_observer_path": observer_path.summary,
         "search_domain": {
             "speed_range_px_day": [args.min_speed, args.max_speed],
             "parallactic_cone_deg": args.parallactic_cone_deg,
@@ -106,7 +185,11 @@ def scan_curve_search(args):
         "input_bins": int(len(source.time)),
         "retained_bins": int(len(tm)),
         "reference_epoch_btjd": reference_epoch,
+        "time_offset_range_days": [float(np.min(tau)), float(np.max(tau))],
+        "rate_half_step_day": float((np.max(tau) - np.min(tau)) / 2.0),
         "quadratic_velocity_slope_offset_days": slope_offset,
+        "observer_ephemeris": "JPL Horizons TESS/-95 heliocentric ecliptic vectors; TDB; local cubic interpolation; sector-baseline quadratic scan coefficients",
+        "observer_ephemeris_step_hours": float(args.ephemeris_step_hours),
         **rejection_meta,
         **meta,
     }
@@ -122,17 +205,23 @@ def scan_curve_search(args):
         reversed_data, reversed_weights, reversed_tau = blind_search.reversed_time_frames(data, weights, tau)
         reversed_axs = np.ascontiguousarray(-axs)
         reversed_ays = np.ascontiguousarray(-ays)
+        reversed_dx_offsets = np.ascontiguousarray(-dx_offsets[::-1, :])
+        reversed_dy_offsets = np.ascontiguousarray(-dy_offsets[::-1, :])
         started = time.time()
-        reversed_out = blind_search.scan_curved_velocities(
+        reversed_out = blind_search.scan_exact_velocities(
             reversed_data, reversed_weights, reversed_tau,
-            vxs, vys, reversed_axs, reversed_ays, args.margin
+            vxs, vys, reversed_dx_offsets, reversed_dy_offsets, args.margin
         )
         print(f"reversed curved-time control: scanned {len(vxs)} velocities in {time.time() - started:.1f}s", flush=True)
         rng = np.random.default_rng(args.seed)
-        scrambled_tau = np.ascontiguousarray(tau[rng.permutation(len(tau))])
+        permutation = rng.permutation(len(tau))
+        scrambled_tau = np.ascontiguousarray(tau[permutation])
+        scrambled_dx_offsets = np.ascontiguousarray(dx_offsets[permutation, :])
+        scrambled_dy_offsets = np.ascontiguousarray(dy_offsets[permutation, :])
         started = time.time()
-        permuted_out = blind_search.scan_curved_velocities(
-            data, weights, scrambled_tau, vxs, vys, axs, ays, args.margin
+        permuted_out = blind_search.scan_exact_velocities(
+            data, weights, scrambled_tau, vxs, vys,
+            scrambled_dx_offsets, scrambled_dy_offsets, args.margin
         )
         print(f"scrambled curved-time control: scanned {len(vxs)} velocities in {time.time() - started:.1f}s", flush=True)
         result["time_controls"] = {
@@ -141,9 +230,17 @@ def scan_curve_search(args):
             "note": "Time controls are diagnostics, not a calibrated false-alarm probability; reversed curvature signs preserve the time-reversed trial paths.",
         }
 
-    truth = blind_search.fitted_truth_track(tm, wcs, reference_epoch)
+    observer_positions = np.array([
+        tess_ephemeris.position_equatorial(float(epoch) + 2457000.0)
+        for epoch in tm
+    ])
+    truth = blind_search.fitted_truth_track(
+        tm, wcs, reference_epoch, observer_positions=observer_positions
+    )
     result["post_selection_benchmark_truth"] = truth
-    quadratic_truth = fitted_truth_quadratic_track(tm, wcs, reference_epoch)
+    quadratic_truth = fitted_truth_quadratic_track(
+        tm, wcs, reference_epoch, observer_positions=observer_positions
+    )
     result["post_selection_benchmark_quadratic_truth"] = quadratic_truth
     result["post_selection_candidate_matches"] = blind_search.match_truth(
         result["forward_time"]["clustered_candidates"], truth
@@ -154,6 +251,10 @@ def scan_curve_search(args):
     candidate_scores = blind_search.candidate_fixed_trial_scores(
         data, weights, tau, result["forward_time"]["clustered_candidates"], max_candidates=args.score_candidates
     )
+    for row in candidate_scores[:args.calibrate_candidates]:
+        row["random_path_calibration"] = exact_random_path_calibration(
+            row, data, weights, tau, vxs, vys, dx_offsets, dy_offsets
+        )
     for row in candidate_scores:
         row["consistency"] = consistency_summary(row)
     consistent = [row for row in candidate_scores if row["consistency"]["passes_paper_like_cuts"]]
@@ -193,14 +294,18 @@ def main():
     parser.add_argument("--parallactic-cone-deg", type=float, default=30.0)
     parser.add_argument("--margin", type=int, default=8)
     parser.add_argument("--score-candidates", type=int, default=100)
+    parser.add_argument("--calibrate-candidates", type=int, default=20)
     parser.add_argument("--no-time-controls", action="store_true")
     parser.add_argument("--seed", type=int, default=4)
+    parser.add_argument("--ephemeris-cache", type=Path, default=Path("tess-ephemeris-cache"))
+    parser.add_argument("--ephemeris-step-hours", type=float, default=3.0)
+    parser.add_argument("--ephemeris-cache-only", action="store_true")
     args = parser.parse_args()
 
     args.out.mkdir(exist_ok=True, parents=True)
     result, forward, vxs, vys, axs, ays, distances = scan_curve_search(args)
     (args.out / "blind-curve-metrics.json").write_text(
-        json.dumps(blind_search.json_ready(result), indent=2, allow_nan=False) + "\n", encoding="utf-8"
+        json.dumps(blind_search.json_ready(result), separators=(",", ":"), allow_nan=False) + "\n", encoding="utf-8"
     )
     np.savez_compressed(
         args.out / "blind-curve-scan-rows.npz",
@@ -215,7 +320,7 @@ def main():
         "nearest_truth_consistency": result["post_selection_nearest_truth_fixed_trial_scores"]["consistency"],
         "consistent_candidate_count": len(result["consistent_candidates"]),
         "top_consistent_match": result["consistent_candidate_matches"][0] if result["consistent_candidate_matches"] else None,
-    }), indent=2, allow_nan=False), flush=True)
+    }), separators=(",", ":"), allow_nan=False), flush=True)
 
 
 if __name__ == "__main__":

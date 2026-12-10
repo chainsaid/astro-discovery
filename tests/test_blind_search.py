@@ -90,6 +90,29 @@ class BlindSearch(unittest.TestCase):
         self.assertGreater(result["without_strongest_fraction_of_full"], 0.6)
         self.assertTrue(all(row["flux"] > 0 for row in result["rows"]))
 
+    def test_segmented_scores_ignore_unmeasurable_strongest_segment(self):
+        nt = 12
+        tau = np.arange(nt, dtype=float) - 5.5
+        rng = np.random.default_rng(3)
+        data = (0.002 * rng.normal(size=(nt, 24, 24))).astype("f4")
+        # Only some middle frames have in-frame target coverage.  Outside-coverage
+        # segments move beyond the cutout and must not win the strongest test.
+        for i in range(nt):
+            x = int(round(12 + 3.0 * tau[i]))
+            if 0 <= x < data.shape[2]:
+                data[i, 12, x] += 4.0
+        result = segmented_fixed_trial_scores(
+            data,
+            np.ones(nt),
+            tau,
+            {"x": 12, "y": 12, "vx": 3.0, "vy": 0.0},
+            count=6,
+        )
+        strongest_row = result["rows"][result["strongest_segment"]]
+        self.assertTrue(np.isfinite(strongest_row["flux"]))
+        self.assertGreater(strongest_row["flux"], 0.0)
+        self.assertLess(result["measured_count"], result["count"])
+
     def test_scan_normalizes_weighted_mean(self):
         nt = 9
         data = np.ones((nt, 20, 20), dtype="f4")

@@ -259,24 +259,36 @@ def segmented_fixed_trial_scores(data, weights, tau, candidate, count=6):
     rows = []
     for index, mask in enumerate(masks):
         rows.append(dict(segment=index, **stacked_pixel_measurement(data, weights, tau, candidate, mask)))
-    flux = np.array([row["flux"] for row in rows])
-    sigma = np.array([max(row["local_mad"], 1e-12) for row in rows])
-    inverse_variance = 1.0 / sigma**2
-    mean = float(np.sum(flux * inverse_variance) / np.sum(inverse_variance))
-    chi2_dof = float(np.sum(((flux - mean) / sigma)**2) / max(len(rows) - 1, 1))
-    strongest = int(np.argmax(flux))
-    keep = np.ones(len(tau), dtype=bool)
-    strongest_times = masks[strongest]
-    keep[strongest_times] = False
-    without = stacked_pixel_measurement(data, weights, tau, candidate, keep)
+    measured_indices = [
+        index for index, row in enumerate(rows)
+        if np.isfinite(row["flux"]) and np.isfinite(row["local_mad"]) and row["local_mad"] > 0.0
+    ]
+    flux = np.array([rows[index]["flux"] for index in measured_indices])
+    sigma = np.array([max(rows[index]["local_mad"], 1e-12) for index in measured_indices])
+    if len(measured_indices) >= 2:
+        inverse_variance = 1.0 / sigma**2
+        mean = float(np.sum(flux * inverse_variance) / np.sum(inverse_variance))
+        chi2_dof = float(np.sum(((flux - mean) / sigma)**2) / max(len(measured_indices) - 1, 1))
+    else:
+        chi2_dof = None
+    if measured_indices:
+        strongest = int(measured_indices[int(np.argmax(flux))])
+        keep = np.ones(len(tau), dtype=bool)
+        strongest_times = masks[strongest]
+        keep[strongest_times] = False
+        without = stacked_pixel_measurement(data, weights, tau, candidate, keep)
+    else:
+        strongest = None
+        without = {"score": None}
     full = stacked_pixel_measurement(data, weights, tau, candidate, np.ones(len(tau), dtype=bool))
     full_score = full["score"] or 0.0
     return {
         "count": int(len(rows)),
+        "measured_count": int(len(measured_indices)),
         "flux_chi2_per_dof": chi2_dof,
         "strongest_segment": strongest,
         "without_strongest_score": without["score"],
-        "without_strongest_fraction_of_full": float((without["score"] or 0.0) / full_score) if full_score else None,
+        "without_strongest_fraction_of_full": float((without["score"] or 0.0) / full_score) if full_score and without["score"] is not None else None,
         "rows": rows,
     }
 

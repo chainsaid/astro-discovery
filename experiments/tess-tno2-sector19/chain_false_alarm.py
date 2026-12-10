@@ -36,6 +36,15 @@ def prepare_epoch(label, fits_path, blind_metrics_path, control_metrics_path):
     trials = control_metrics.get("control_candidates")
     if not trials:
         raise ValueError(f"{control_metrics_path}: no saved control candidates")
+    identity_keys = ["sector", "rows_read", "cutout_shape", "fits_sha256"]
+    mismatched = [
+        key for key in identity_keys
+        if key in blind_metrics and key in control_metrics and blind_metrics[key] != control_metrics[key]
+    ]
+    if mismatched:
+        raise ValueError(
+            f"{control_metrics_path}: control metadata do not match the blind epoch ({', '.join(mismatched)})"
+        )
     converted = []
     crval = None
     for candidates in trials:
@@ -49,7 +58,8 @@ def prepare_epoch(label, fits_path, blind_metrics_path, control_metrics_path):
     }
 
 
-def link_trial(prepared, trial_index, ra_ref, dec_ref):
+def link_trial(prepared, trial_index, ra_ref, dec_ref,
+               position_sigma_deg=0.003, velocity_sigma_deg_day=0.0002):
     epochs = []
     for item in prepared:
         epoch = {
@@ -66,7 +76,11 @@ def link_trial(prepared, trial_index, ra_ref, dec_ref):
         epoch["earth_projection_au"] = projection
         epoch["earth_derivative_au_day"] = derivative
     le.add_tangent_coordinates(epochs, ra_ref, dec_ref)
-    return le.link_candidates(epochs)
+    return le.link_candidates(
+        epochs,
+        position_sigma_deg=position_sigma_deg,
+        velocity_sigma_deg_day=velocity_sigma_deg_day,
+    )
 
 
 def main():
@@ -75,6 +89,8 @@ def main():
                         metavar=("LABEL", "FITS", "BLIND_METRICS", "CONTROL_METRICS"))
     parser.add_argument("--out", type=Path, default=Path("chain-false-alarm-results"))
     parser.add_argument("--observed-chi2", type=float, required=True)
+    parser.add_argument("--position-sigma-deg", type=float, default=0.003)
+    parser.add_argument("--velocity-sigma-deg-day", type=float, default=0.0002)
     args = parser.parse_args()
     if len(args.epoch) < 2:
         parser.error("chain-level calibration requires at least two epochs")
@@ -89,7 +105,11 @@ def main():
 
     rows = []
     for trial in range(trial_count):
-        linked = link_trial(prepared, trial, ra_ref, dec_ref)
+        linked = link_trial(
+            prepared, trial, ra_ref, dec_ref,
+            position_sigma_deg=args.position_sigma_deg,
+            velocity_sigma_deg_day=args.velocity_sigma_deg_day,
+        )
         physical = [row for row in linked if row["physical_distance"]]
         top = physical[0] if physical else linked[0]
         rows.append({
@@ -108,6 +128,10 @@ def main():
         "limitation": "Trial indices pair independently generated within-sector time scrambles. This tests spurious cross-epoch geometrical/parallax coherence but is still an empirical diagnostic, not a formal global false-alarm probability.",
         "trial_count": trial_count,
         "observed_chi2": args.observed_chi2,
+        "sigmas": {
+            "position_deg": args.position_sigma_deg,
+            "velocity_deg_day": args.velocity_sigma_deg_day,
+        },
         "control_chi2_median": float(np.median([row["chi2"] for row in rows])),
         "control_chi2_min": float(np.min([row["chi2"] for row in rows])),
         "control_chi2_max": float(np.max([row["chi2"] for row in rows])),

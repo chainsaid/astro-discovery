@@ -63,7 +63,8 @@ def _planet_heliocentric_positions(start_jd_key, end_jd_key, step_days=1.0):
     positions = []
     for name in PLANET_NAMES:
         planet = get_body_barycentric(name, time).xyz.to_value(u.au).T
-        positions.append(planet - sun)
+        equatorial = planet - sun
+        positions.append((EQUATORIAL_TO_ECLIPTIC @ equatorial.T).T)
     return times, np.array(positions).transpose(1, 0, 2)
 
 

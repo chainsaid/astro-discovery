@@ -139,6 +139,11 @@ class OrbitFit(unittest.TestCase):
         self.assertGreater(np.linalg.norm(perturbed - two_body), 1e-5)
 
 
+    def test_planet_ephemeris_is_ecliptic(self):
+        _, positions = planetary_ephemeris(2455500.0, 2455502.0)
+        ratios = np.abs(positions[:, :, 2]) / np.linalg.norm(positions, axis=2)
+        self.assertLess(float(np.max(ratios)), 0.15)
+
     def test_planetary_dense_span_includes_reference_when_offsets_are_positive(self):
         jd = 2455500.0
         r1 = np.array([50.0, 0.0, 0.0])

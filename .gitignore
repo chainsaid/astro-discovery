@@ -4,3 +4,8 @@ __pycache__/
 .astro-discovery/
 *.fits
 *.fits.gz
+*.zip
+*.ecsv
+*.npz
+**/*results*/
+**/gaia-smoke/

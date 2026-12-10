@@ -1,4 +1,6 @@
-numpy==2.3.5
-scipy==1.17.0
-astropy==8.0.3
-matplotlib==3.10.8
+numpy==1.26.4
+scipy==1.17.1
+astropy==6.1.7
+astroquery==0.4.7
+matplotlib==3.11.2
+tglc==0.8.1

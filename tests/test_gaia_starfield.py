@@ -1,0 +1,93 @@
+import sys
+import unittest
+from pathlib import Path
+
+EXPERIMENT = Path(__file__).resolve().parents[1] / "experiments" / "tess-tno2-sector19"
+sys.path.insert(0, str(EXPERIMENT))
+
+try:
+    import numpy as np
+    from astropy.table import Table
+    from astropy.wcs import WCS
+
+    from gaia_starfield import prepare_gaia_table, query_radius_deg, subtract_gaia_model, tess_magnitude
+except ImportError as exc:  # experiment dependencies are optional for the stdlib framework tests
+    np = None
+    IMPORT_ERROR = exc
+else:
+    IMPORT_ERROR = None
+
+
+@unittest.skipIf(np is None, f"experiment dependencies unavailable: {IMPORT_ERROR}")
+class GaiaStarfield(unittest.TestCase):
+    def test_tess_magnitude_uses_color_or_fallback(self):
+        converted = tess_magnitude(
+            np.array([12.0, 14.0]),
+            np.array([12.4, np.nan]),
+            np.array([11.9, np.nan]),
+        )
+        self.assertTrue(np.isfinite(converted).all())
+        self.assertAlmostEqual(converted[1], 14.0 - 0.430)
+
+    def test_prepare_gaia_table_projects_and_filters_sources(self):
+        wcs = WCS(naxis=2)
+        wcs.wcs.crpix = [0.0, 0.0]
+        wcs.wcs.crval = [79.0, 39.0]
+        scale = 21.0 / 3600.0
+        wcs.wcs.cd = np.array([[scale, 0.0], [0.0, scale]])
+        wcs.wcs.ctype = ["RA---TAN", "DEC--TAN"]
+        catalog = Table({
+            "DESIGNATION": ["inside", "outside"],
+            "phot_g_mean_mag": [12.0, 13.0],
+            "phot_bp_mean_mag": [12.2, 13.2],
+            "phot_rp_mean_mag": [11.8, 12.8],
+            "ra": [79.0, 80.0],
+            "dec": [39.0, 39.0],
+            "pmra": [0.0, 0.0],
+            "pmdec": [0.0, 0.0],
+            "ref_epoch": [2016.0, 2016.0],
+        })
+        table = prepare_gaia_table(catalog, wcs, np.array([2000.0]), 19, (30, 30))
+        self.assertEqual(len(table), 1)
+        self.assertIn("tess_flux_ratio", table.colnames)
+        self.assertIn("sector_19_x", table.colnames)
+        self.assertAlmostEqual(float(table["tess_flux_ratio"][0]), 1.0)
+        self.assertGreater(query_radius_deg(85), 0.3)
+
+    def test_static_star_is_forward_modeled_and_subtracted(self):
+        from types import SimpleNamespace
+
+        size = 21
+        y, x = np.indices((size, size))
+        cx, cy = 10.2, 9.8
+        psf = np.exp(-((x - cx) ** 2 + (y - cy) ** 2) / (2 * .8 ** 2))
+        psf /= psf.sum()
+        flux = np.array([5 + .02 * x + .01 * y + (100 + 2 * t) * psf for t in range(4)]).astype("f4")
+        gaia = Table({
+            "DESIGNATION": ["synthetic"],
+            "tess_mag": [10.0],
+            "tess_flux": [1.0],
+            "tess_flux_ratio": [1.0],
+            "sector_1_x": [cx],
+            "sector_1_y": [cy],
+        })
+        source = SimpleNamespace(
+            size=size,
+            sector=1,
+            time=np.arange(4.0),
+            flux=flux,
+            quality=np.zeros(4, dtype=np.int32),
+            mask=np.ma.masked_array(np.ones((size, size)), mask=np.zeros((size, size), dtype=bool)),
+            gaia=gaia,
+        )
+        residuals, models, coefficients, diagnostics = subtract_gaia_model(source)
+        self.assertEqual(diagnostics["epsf_failures"], [])
+        self.assertTrue(np.isfinite(coefficients).all())
+        self.assertLess(float(np.nanmax(np.abs(residuals))), 1e-5)
+        static_peak = float(np.max(flux[0] - (5 + .02 * x + .01 * y)))
+        removed = float(np.max(models[0]) / static_peak)
+        self.assertGreater(removed, .9)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,27 @@
+{
+  "capabilities": [
+    "tess-ffi-cutout"
+  ],
+  "controls": [
+    "stationary",
+    "opposite displacement",
+    "Gaia forward-model residual diagnostics",
+    "fitted-background scattered-light rejection",
+    "paired post-static-model synthetic injections",
+    "split-data diagnostic"
+  ],
+  "entrypoint": "experiments/tess-tno2-sector19/gaia_pilot.py",
+  "id": "guided-shift-stack",
+  "kind": "methods",
+  "limitations": "Uses SPOC cutouts rather than the paper's TICA images and a reconstructed published track rather than the authors' fitted ephemeris. Injection response currently reuses the fitted static-sky model, so it is not yet a full end-to-end injection campaign or blind-search completeness measurement.",
+  "sources": [
+    "https://arxiv.org/abs/2611.18452v1",
+    "https://github.com/TeHanHunter/TESS_Gaia_Light_Curve"
+  ],
+  "speed_px_day": [
+    2,
+    3.2
+  ],
+  "title": "Guided shift-and-stack with Gaia forward-model star subtraction",
+  "version": 2
+}

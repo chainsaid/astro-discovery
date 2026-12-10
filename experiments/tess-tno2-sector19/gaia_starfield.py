@@ -60,7 +60,7 @@ def load_tess_cutout(path, bin_hours=3.0, min_frames_per_bin=3):
     with fits.open(path) as hdul:
         data = hdul[1].data
         wcs = WCS(hdul[2].header).celestial
-        sector = int(hdul[0].header.get("SECTOR", 0))
+        sector = int(hdul[0].header.get("SECTOR", hdul[1].header.get("SECTOR", 0)))
         use = (data["QUALITY"] == 0) & np.isfinite(data["TIME"])
         flux = data["FLUX"][use].astype("f4")
         if "TIMECORR" in data.columns.names:
@@ -80,6 +80,7 @@ def load_tess_cutout(path, bin_hours=3.0, min_frames_per_bin=3):
         "bin_hours": float(bin_hours),
         "min_frames_per_bin": int(min_frames_per_bin),
         "sector": sector,
+        "cutout_shape": [int(x) for x in flux.shape[-2:]],
     }
     return binned_flux, binned_time, wcs, meta
 

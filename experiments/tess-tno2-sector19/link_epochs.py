@@ -39,24 +39,32 @@ def local_wcs_jacobian(wcs, x, y, step=0.5):
     }
 
 
-def load_epoch(label, fits_path, metrics_path, max_candidates):
+def load_epoch(label, fits_path, metrics_path, max_candidates, candidate_set="forward_time"):
     metrics = json.loads(metrics_path.read_text(encoding="utf-8"))
     fits_hash = sha256_file(fits_path)
     exact_hash_match = metrics.get("fits_sha256") == fits_hash
     with fits.open(fits_path) as hdul:
         wcs = WCS(hdul[2].header).celestial
-        header = hdul[1].header
+        primary_sector = hdul[0].header.get("SECTOR", hdul[1].header.get("SECTOR"))
         row_count = len(hdul[1].data)
+        cutout_shape = [int(hdul[2].header["NAXIS2"]), int(hdul[2].header["NAXIS1"])]
+    if "cutout_shape" not in metrics:
+        raise ValueError(f"{label}: metrics lack the cutout pixel shape needed for safe linking")
     identity_match = (
-        int(metrics.get("sector", -1)) == int(header.get("SECTOR", -2))
+        int(metrics.get("sector", -1)) == int(primary_sector or -2)
         and int(metrics.get("rows_read", -1)) == row_count
+        and list(metrics["cutout_shape"]) == cutout_shape
         and np.isclose(metrics.get("center_ra", np.nan), wcs.wcs.crval[0], atol=2e-3)
         and np.isclose(metrics.get("center_dec", np.nan), wcs.wcs.crval[1], atol=2e-3)
     )
     if not exact_hash_match and not identity_match:
         raise ValueError(f"{label}: metrics were generated from a different FITS cutout")
+    if candidate_set == "forward_time":
+        candidate_rows = metrics["forward_time"]["clustered_candidates"]
+    else:
+        candidate_rows = metrics["time_controls"][candidate_set]["clustered_candidates"]
     candidates = []
-    for candidate in metrics["forward_time"]["clustered_candidates"][:max_candidates]:
+    for candidate in candidate_rows[:max_candidates]:
         ra, dec = wcs.pixel_to_world_values(candidate["x"], candidate["y"])
         jacobian = local_wcs_jacobian(wcs, candidate["x"], candidate["y"])
         dra = jacobian["dra_dx"] * candidate["vx"] + jacobian["dra_dy"] * candidate["vy"]
@@ -222,6 +230,8 @@ def main():
     parser.add_argument("--epoch", nargs=3, action="append", required=True,
                         metavar=("LABEL", "FITS", "METRICS"),
                         help="epoch label, FITS cutout, and blind metrics JSON; repeat three or more times")
+    parser.add_argument("--candidate-set", choices=["forward_time", "reversed_time", "permuted_time"],
+                        default="forward_time")
     parser.add_argument("--out", type=Path, default=Path("link-results"))
     parser.add_argument("--max-candidates", type=int, default=10)
     parser.add_argument("--position-sigma-deg", type=float, default=0.003)
@@ -233,7 +243,8 @@ def main():
         parser.error("candidate-chain linking requires at least two epochs")
 
     epochs = [
-        load_epoch(label, Path(fits_path), Path(metrics_path), args.max_candidates)
+        load_epoch(label, Path(fits_path), Path(metrics_path), args.max_candidates,
+                   candidate_set=args.candidate_set)
         for label, fits_path, metrics_path in args.epoch
     ]
     ra_ref = float(np.mean([epoch["crval"][0] for epoch in epochs]))
@@ -258,6 +269,7 @@ def main():
     physical = [row for row in linked if row["physical_distance"]]
     result = {
         "mode": "blind candidate-chain linking; benchmark truth compared only after chain ranking",
+        "candidate_set": args.candidate_set,
         "model": "linear heliocentric tangent-plane motion plus first-order Earth parallax",
         "epoch_count": len(epochs),
         "candidate_counts": {epoch["label"]: len(epoch["candidates"]) for epoch in epochs},

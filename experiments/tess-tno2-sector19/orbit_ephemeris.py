@@ -6,8 +6,10 @@ from pathlib import Path
 import numpy as np
 
 from orbit_fit import (
+    ECLIPTIC_TO_EQUATORIAL,
     dense_two_body_span,
     direction_light_time,
+    earth_heliocentric_equatorial,
     evaluate_chain,
     json_ready,
     ra_dec,
@@ -27,11 +29,21 @@ def dense_from_state(state, jd_values, margin_days=2.0):
     ), reference_jd
 
 
-def ephemeris_from_state(state, jd_values):
+def direction_from_dense(dense, reference_jd, jd, light_time=True):
+    if light_time:
+        return direction_light_time(dense, reference_jd, jd)
+    state = dense(float(jd) - float(reference_jd))
+    object_eq = ECLIPTIC_TO_EQUATORIAL @ state[:3]
+    earth_eq = np.array(earth_heliocentric_equatorial(float(jd)))
+    geocentric = object_eq - earth_eq
+    return geocentric / np.linalg.norm(geocentric), float(np.linalg.norm(geocentric))
+
+
+def ephemeris_from_state(state, jd_values, light_time=True):
     dense, reference_jd = dense_from_state(state, jd_values)
     rows = []
     for jd in jd_values:
-        direction, distance = direction_light_time(dense, reference_jd, float(jd))
+        direction, distance = direction_from_dense(dense, reference_jd, float(jd), light_time=light_time)
         ra, dec = ra_dec(direction)
         rows.append({
             "jd": float(jd),
@@ -42,7 +54,7 @@ def ephemeris_from_state(state, jd_values):
     return rows
 
 
-def sample_state(observations, parameters):
+def sample_state(observations, parameters, light_time=True):
     rho1, rho2, east1, north1, east2, north2 = parameters
     return evaluate_chain(
         observations,
@@ -50,9 +62,16 @@ def sample_state(observations, parameters):
         rho2,
         position_sigma_arcsec=8.0,
         rate_sigma_deg_day=5e-4,
-        light_time=True,
+        light_time=light_time,
         direction_offsets=[east1, north1, east2, north2],
     )["initial_state_ecliptic"]
+
+
+def evenly_spaced_rows(rows, count):
+    if count >= len(rows):
+        return list(rows)
+    indices = np.unique(np.linspace(0, len(rows) - 1, int(count)).round().astype(int))
+    return [rows[int(index)] for index in indices]
 
 
 def circular_mean_direction(rows):
@@ -107,12 +126,15 @@ def main():
     else:
         raise ValueError("provide --jd or both --jd-min and --jd-max")
 
+    light_time = bool(data["least_squares_fit"].get("light_time", True))
     best_state = data["least_squares_fit"]["initial_state_ecliptic"]
     result = {
-        "least_squares_ephemeris": ephemeris_from_state(best_state, jd_values),
+        "light_time": light_time,
+        "least_squares_ephemeris": ephemeris_from_state(best_state, jd_values, light_time=light_time),
     }
     observations_data = data.get("input_observations", [])
-    samples = data.get("posterior", {}).get("thinned_parameter_samples", [])[:args.posterior_samples]
+    all_samples = data.get("posterior", {}).get("thinned_parameter_samples", [])
+    samples = evenly_spaced_rows(all_samples, args.posterior_samples)
     if observations_data and samples:
         # input_observations is already serialized; reconstruct the small dataclass
         # directly rather than rereading experiment products.
@@ -120,8 +142,8 @@ def main():
         observations = [SkyObservation(**row) for row in observations_data]
         sample_rows = []
         for parameters in samples:
-            state = sample_state(observations, parameters)
-            sample_rows.append(ephemeris_from_state(state, jd_values))
+            state = sample_state(observations, parameters, light_time=light_time)
+            sample_rows.append(ephemeris_from_state(state, jd_values, light_time=light_time))
         result["posterior_ephemeris"] = summarize_posterior_ephemeris(sample_rows)
         result["posterior_sample_count"] = len(sample_rows)
     args.out.write_text(json.dumps(json_ready(result), indent=2, allow_nan=False) + "\n", encoding="utf-8")

@@ -22,16 +22,36 @@ from gaia_pilot import sha256_file
 solar_system_ephemeris.set("builtin")
 
 
+def wrapped_delta_ra(ra_after, ra_before):
+    return (ra_after - ra_before + 180.0) % 360.0 - 180.0
+
+
+def local_wcs_jacobian(wcs, x, y, step=0.5):
+    ra_x0, dec_x0 = wcs.pixel_to_world_values(x - step, y)
+    ra_x1, dec_x1 = wcs.pixel_to_world_values(x + step, y)
+    ra_y0, dec_y0 = wcs.pixel_to_world_values(x, y - step)
+    ra_y1, dec_y1 = wcs.pixel_to_world_values(x, y + step)
+    return {
+        "dra_dx": wrapped_delta_ra(ra_x1, ra_x0) / (2 * step),
+        "dra_dy": wrapped_delta_ra(ra_y1, ra_y0) / (2 * step),
+        "ddec_dx": (dec_x1 - dec_x0) / (2 * step),
+        "ddec_dy": (dec_y1 - dec_y0) / (2 * step),
+    }
+
+
 def load_epoch(label, fits_path, metrics_path, max_candidates):
     metrics = json.loads(metrics_path.read_text(encoding="utf-8"))
+    fits_hash = sha256_file(fits_path)
+    if metrics.get("fits_sha256") and metrics["fits_sha256"] != fits_hash:
+        raise ValueError(f"{label}: metrics were generated from a different FITS cutout")
     with fits.open(fits_path) as hdul:
         wcs = WCS(hdul[2].header).celestial
     candidates = []
     for candidate in metrics["forward_time"]["clustered_candidates"][:max_candidates]:
         ra, dec = wcs.pixel_to_world_values(candidate["x"], candidate["y"])
-        pc = wcs.wcs.pc
-        dra = pc[0, 0] * candidate["vx"] + pc[0, 1] * candidate["vy"]
-        ddec = pc[1, 0] * candidate["vx"] + pc[1, 1] * candidate["vy"]
+        jacobian = local_wcs_jacobian(wcs, candidate["x"], candidate["y"])
+        dra = jacobian["dra_dx"] * candidate["vx"] + jacobian["dra_dy"] * candidate["vy"]
+        ddec = jacobian["ddec_dx"] * candidate["vx"] + jacobian["ddec_dy"] * candidate["vy"]
         candidates.append({
             **candidate,
             "ra_deg": float(ra),
@@ -43,7 +63,7 @@ def load_epoch(label, fits_path, metrics_path, max_candidates):
         "label": label,
         "fits_path": fits_path,
         "metrics_path": metrics_path,
-        "fits_sha256": sha256_file(fits_path),
+        "fits_sha256": fits_hash,
         "reference_epoch_btjd": float(metrics["reference_epoch_btjd"]),
         "crval": [float(x) for x in wcs.wcs.crval],
         "candidates": candidates,
@@ -199,6 +219,8 @@ def main():
     parser.add_argument("--min-distance-au", type=float, default=10.0)
     parser.add_argument("--max-distance-au", type=float, default=300.0)
     args = parser.parse_args()
+    if len(args.epoch) < 2:
+        parser.error("candidate-chain linking requires at least two epochs")
 
     epochs = [
         load_epoch(label, Path(fits_path), Path(metrics_path), args.max_candidates)

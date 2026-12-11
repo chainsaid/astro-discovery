@@ -32,6 +32,8 @@ def main():
     ztf_extended_2023_injection = ztf_extended_injections["2023"]
     ztf_ablation = load("ztf-extended-ablation-metrics.json")
     subaru = load("subaru-archive-access-metrics.json")
+    ps1_false_match = load("ps1-false-match-expanded-metrics.json")
+    igaps = load("igaps-archive-audit-metrics.json")
 
     def posterior_state(scan, name):
         row = next((item for item in scan.get("state_results", []) if item["state_name"] == name), None)
@@ -217,12 +219,28 @@ def main():
             "control_max_z": [row["scan_control_max_z"] for row in ztf_inj["results"]],
         },
         "all_sky_scaling": scaling["survey_extrapolation"] | {"false_alarm_context": scaling["false_alarm_context"]},
+        "ps1_false_match_controls": {
+            "trial_count": ps1_false_match["trial_count"],
+            "accepted_count": ps1_false_match["accepted_count"],
+            "strong_accepted_count": ps1_false_match["strong_accepted_count"],
+            "strong_accepted_rate_one_sided": ps1_false_match["strong_accepted_rate_one_sided"],
+            "offset_radii_arcsec": ps1_false_match["offset_radii_arcsec"],
+            "direction_count": ps1_false_match["direction_count"],
+        },
+        "igaps_int_audit": {
+            "moving_prediction_exact_frames": igaps["moving_prediction_exact_coverage"]["all_frame_count"],
+            "uniform_a_plus_plus_frames": igaps["moving_prediction_exact_coverage"]["uniform_a_plus_plus_count"],
+            "distinct_nights": igaps["moving_prediction_exact_coverage"]["distinct_nights"],
+            "r_pair_max_consistent_z": igaps.get("forced_photometry_diagnostic", {}).get("pair_consistency", {}).get("r", {}).get("maximum_consistent_minimum_z"),
+            "g_pair_max_consistent_z": igaps.get("forced_photometry_diagnostic", {}).get("pair_consistency", {}).get("g", {}).get("maximum_consistent_minimum_z"),
+            "validation_counted": False,
+        },
         "subaru_access": {
             "cadc_matches": subaru["cadc_hsc_coordinate_match_count"],
             "smoka_reachable": subaru["smoka_https_probe"]["reachable"],
             "hsc_das_status": subaru["hsc_pdr3_das_probe"].get("status"),
         },
-        "limitations": "Summary of benchmark-scale validation. The all-sky scan is an extrapolation rather than an executed survey; Subaru validation is access-blocked; single-sector scan false alarms remain contaminated by artifacts/asteroids; scan z values are empirical maxima rather than calibrated global false-alarm probabilities; ZTF spatial inverse-variance weighting is an interpolated empirical approximation; the 2023 ZTF season remains an unresolved injection-sensitive inconclusive/systematics-limited window.",
+        "limitations": "Summary of benchmark-scale validation. The all-sky scan is an extrapolation rather than an executed survey; Subaru validation is access-blocked; public IGAPS/INT coverage is shallow single-night coverage and is not counted as validation; single-sector scan false alarms remain contaminated by artifacts/asteroids; scan z values are empirical maxima rather than calibrated global false-alarm probabilities; ZTF spatial inverse-variance weighting is an interpolated empirical approximation; the 2023 ZTF season remains an unresolved injection-sensitive inconclusive/systematics-limited window.",
     }
     out = ROOT / "paper-level-validation-summary.json"
     out.write_text(json.dumps(json_ready(output), separators=(",", ":"), allow_nan=False) + "\n", encoding="utf-8")

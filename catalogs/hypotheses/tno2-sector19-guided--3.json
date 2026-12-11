@@ -13,7 +13,7 @@
     "image-level-astrometric-measurement"
   ],
   "discovery_note": "Blind curved-path detections in TESS Sectors 19, 59, and 73 must pass segment consistency and link into a physically plausible orbit without benchmark truth.",
-  "holdout_note": "Independent evidence uses posterior-guided ZTF image stacks and Pan-STARRS moving-source tracks; all four night-disjoint chronological/odd-even halves of the 71-exposure ZTF archive independently exceed their scan controls, and all 62 combined leave-one-whole-night-out scans remain above control. Robust positive ZTF evidence is counted in 2021 and 2024, with 2022 positive but less uniformly robust and 2020 marginal; the inconclusive/systematics-limited 2023 season, sparse late-2019 groups, and inaccessible Subaru data are not counted as positive evidence.",
+  "holdout_note": "Independent evidence uses posterior-guided ZTF image stacks and Pan-STARRS moving-source tracks; all four night-disjoint chronological/odd-even halves of the 71-exposure ZTF archive independently exceed their scan controls, and all 62 combined leave-one-whole-night-out scans remain above control. Robust positive ZTF evidence is counted in 2021 and 2024, with 2022 positive but less uniformly robust and 2020 marginal; the inconclusive/systematics-limited 2023 season, sparse late-2019 groups, shallow/inconclusive public IGAPS coverage, and inaccessible Subaru data are not counted as positive evidence.",
   "id": "tno2-sector19-guided",
   "kind": "hypotheses",
   "last_pilot": "experiments/tess-tno2-sector19/README.md",

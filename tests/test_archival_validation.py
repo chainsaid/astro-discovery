@@ -10,6 +10,7 @@ try:
     import numpy as np
 
     import chain_false_alarm
+    import igaps_archive_probe
     import ztf_extended_archive
     import ztf_orbit_refine
     import ztf_posterior_scan
@@ -449,6 +450,37 @@ class ArchivalValidationHelpers(unittest.TestCase):
         self.assertEqual(output["control_margin_z"], 3.0)
         self.assertTrue(output["above_control"])
         self.assertEqual(output["artifact_masked_entry_fraction"], 0.0)
+
+    def test_igaps_decode_and_forced_photometry_recovers_synthetic_source(self):
+        import tempfile
+        from astropy.io import fits
+
+        self.assertEqual(igaps_archive_probe.decode(b"r_u"), "r_u")
+        rng = np.random.default_rng(12)
+        image = 100.0 + rng.normal(0.0, 2.0, (41, 41))
+        yy, xx = np.indices(image.shape, dtype=float)
+        image += 150.0 * np.exp(-0.5 * ((xx - 20.0) ** 2 + (yy - 20.0) ** 2) / 1.4**2)
+        header = fits.Header({"SEEING": 1.0})
+        with tempfile.NamedTemporaryFile(suffix=".fits") as handle:
+            fits.HDUList([fits.PrimaryHDU(), fits.ImageHDU(image, header)]).writeto(handle.name, overwrite=True)
+            result = igaps_archive_probe.fixed_photometry(handle.name, 20.0, 20.0)
+        self.assertGreater(result["amplitude_counts"], 100.0)
+        self.assertGreater(result["z"], 10.0)
+        self.assertGreater(result["aperture_z"], 10.0)
+
+    def test_igaps_sky_offset_pixels_uses_local_wcs_rotation(self):
+        from astropy.wcs import WCS
+
+        wcs = WCS(naxis=2)
+        wcs.wcs.crpix = [100.0, 100.0]
+        wcs.wcs.crval = [75.0, 38.0]
+        scale = igaps_archive_probe.PIXEL_SCALE_ARCSEC / 3600.0
+        wcs.wcs.cd = scale * np.array([[1.0, 0.0], [0.0, 1.0]])
+        wcs.wcs.ctype = ["RA---TAN", "DEC--TAN"]
+        x, y = wcs.all_world2pix([[75.01, 38.0]], 0)[0]
+        dx, dy = igaps_archive_probe.sky_offset_pixels(wcs, x, y, 1.0, 0.0)
+        self.assertAlmostEqual(dx, 1.0 / igaps_archive_probe.PIXEL_SCALE_ARCSEC, places=2)
+        self.assertAlmostEqual(dy, 0.0, places=2)
 
     def test_subset_indices_keep_repeat_exposures_on_same_night_together(self):
         jds = [100.2, 100.6, 101.2, 101.6, 102.2]

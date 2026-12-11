@@ -28,7 +28,8 @@ def main():
     ztf_extended_all_subsets = load("ztf-extended-scan-all-subsets-metrics.json")
     ztf_extended_loo = {str(year): load(f"ztf-extended-scan-{year}-loo-metrics.json") for year in range(2020, 2025)}
     ztf_extended_all_loo = load("ztf-extended-scan-all-loo-metrics.json")
-    ztf_extended_2023_injection = load("ztf-extended-injection-2023-metrics.json")
+    ztf_extended_injections = {str(year): load(f"ztf-extended-injection-{year}-metrics.json") for year in range(2020, 2025)}
+    ztf_extended_2023_injection = ztf_extended_injections["2023"]
     subaru = load("subaru-archive-access-metrics.json")
 
     def posterior_state(scan, name):
@@ -72,6 +73,27 @@ def main():
             "worst_night": int(worst_night) if worst_night is not None else None,
             "worst_target_z": worst["target_z"] if worst is not None else None,
             "worst_control_max_z": worst["scan_control_max_z"] if worst is not None else None,
+        }
+
+    def injection_summary(metrics):
+        rows = metrics["results"]
+        return {
+            "injection_offset_pixels": metrics.get("injection_offset_pixels"),
+            "candidate_mask_radius_pixels": metrics.get("candidate_mask_radius_pixels"),
+            "flux_scales": [row["flux_scale"] for row in rows],
+            "strictly_recovered": [row["recovered"] for row in rows],
+            "injected_state_above_control": [
+                bool(
+                    row["injected_state_target_z"] is not None
+                    and row["scan_control_max_z"] is not None
+                    and row["injected_state_target_z"] > row["scan_control_max_z"]
+                )
+                for row in rows
+            ],
+            "best_target_z": [row["best_target_z"] for row in rows],
+            "injected_state_target_z": [row["injected_state_target_z"] for row in rows],
+            "scan_control_max_z": [row["scan_control_max_z"] for row in rows],
+            "best_target_peak_xy": [row["best_target_peak_xy"] for row in rows],
         }
 
     output = {
@@ -157,6 +179,10 @@ def main():
                 for year, metrics in sorted(ztf_extended_loo.items())
             },
             "combined_all_seasons_leave_one_night_out": loo_summary(ztf_extended_all_loo),
+            "season_injection_recovery": {
+                year: injection_summary(metrics)
+                for year, metrics in sorted(ztf_extended_injections.items())
+            },
             "season2023_injection_recovery": {
                 "injection_offset_pixels": ztf_extended_2023_injection.get("injection_offset_pixels"),
                 "candidate_mask_radius_pixels": ztf_extended_2023_injection.get("candidate_mask_radius_pixels"),

@@ -63,6 +63,16 @@ class ArchivalValidationHelpers(unittest.TestCase):
         self.assertEqual(row["chain_count"], 0)
         self.assertEqual(chain_false_alarm.chi2_summary([row]), {"median": None, "min": None, "max": None})
 
+    def test_production_chain_limitation_matches_production_candidate_selection(self):
+        limitation = chain_false_alarm.control_family_limitation([
+            {
+                "control_generation": "random_block_time_permutation",
+                "candidate_selection": "production raw-scan clustered candidates passing Han-style calibrated-S/N and segment-consistency cuts",
+            }
+        ])
+        self.assertIn("same production raw-scan clustering", limitation)
+        self.assertNotIn("Raw-cluster controls", limitation)
+
     def test_production_chain_candidates_require_paper_consistency_pass(self):
         rows = production_chain_validation.production_consistency_candidates({
             "post_selection_candidate_matched_calibrations": [

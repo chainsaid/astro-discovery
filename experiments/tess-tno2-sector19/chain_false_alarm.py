@@ -181,10 +181,15 @@ def control_family_limitation(prepared):
         family = "Random time-permutation controls provide more distinct realizations but destroy most temporal noise covariance, making them complementary rather than conservative artifact controls."
     else:
         family = "Mixed or unspecified control generations require family-specific interpretation."
+    selections = {item.get("candidate_selection") for item in prepared}
+    if selections == {"production raw-scan clustered candidates passing Han-style calibrated-S/N and segment-consistency cuts"}:
+        selection_note = "Controls use the same production raw-scan clustering and Han-style consistency selection as the forward chain."
+    else:
+        selection_note = "Raw-cluster controls are conservative relative to consistency-vetted production selection."
     return (
         "Synchronized trials pair same-index controls; bootstrap trials independently mix control sets across epochs to enlarge the effective chain-control budget. "
         "This tests spurious cross-epoch geometrical/parallax coherence but is still an empirical diagnostic, not a formal global false-alarm probability. "
-        "Raw-cluster controls are conservative relative to consistency-vetted production selection. " + family
+        + selection_note + " " + family
     )
 
 

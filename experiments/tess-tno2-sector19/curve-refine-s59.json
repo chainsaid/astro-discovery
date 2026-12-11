@@ -1,0 +1,66 @@
+{
+  "x": 40.53842333121768,
+  "y": 41.999956712278994,
+  "vx": -2.7029799079752355,
+  "vy": -8.533560541928162e-05,
+  "quadratic_x_px_day2": -0.011973009580074793,
+  "quadratic_y_px_day2": 1.8856564164959585e-05,
+  "initial_path_mean": 0.6992029407417066,
+  "refined_path_mean": 0.7266315062748923,
+  "mean_improvement": 0.027428565533185623,
+  "segment_means": [
+    {
+      "segment": 0,
+      "frames": 27,
+      "mean": 0.9591960582945365
+    },
+    {
+      "segment": 1,
+      "frames": 27,
+      "mean": 0.29875948332183583
+    },
+    {
+      "segment": 2,
+      "frames": 26,
+      "mean": 1.351082780643485
+    },
+    {
+      "segment": 3,
+      "frames": 26,
+      "mean": 0.28168037232431004
+    },
+    {
+      "segment": 4,
+      "frames": 26,
+      "mean": 0.8145623162005917
+    },
+    {
+      "segment": 5,
+      "frames": 26,
+      "mean": 0.9764915288546994
+    }
+  ],
+  "segment_normalized_variance": 0.2403298077408712,
+  "optimizer": {
+    "success": true,
+    "message": "Optimization terminated successfully.",
+    "objective": -0.7266315062748923,
+    "evaluations": 730
+  },
+  "sky": {
+    "ra_deg": 82.07909194576499,
+    "dec_deg": 38.864974459205925,
+    "dra_deg_day": -0.01996373529726725,
+    "ddec_deg_day": -0.0007579584462718003
+  },
+  "input_candidate": {
+    "z": 5.4617771644669935,
+    "x": 40,
+    "y": 42,
+    "vx": -2.7,
+    "vy": 0.0,
+    "weighted_mean": 0.6992029407417066,
+    "rank": 3
+  },
+  "reference_epoch_btjd": 2924.2035805254186
+}

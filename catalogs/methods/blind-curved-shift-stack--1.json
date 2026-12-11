@@ -1,0 +1,28 @@
+{
+  "capabilities": [
+    "tess-ffi-cutout"
+  ],
+  "controls": [
+    "time-reversed curved-path scan",
+    "permuted-time curved-path scan",
+    "six-segment flux consistency with 30 percent scatter allowance",
+    "strongest-segment removal",
+    "fixed-trial split-data persistence",
+    "stationary fixed-trial comparison",
+    "cross-epoch chain controls"
+  ],
+  "entrypoint": "experiments/tess-tno2-sector19/blind_curve_search.py",
+  "id": "blind-curved-shift-stack",
+  "kind": "methods",
+  "title": "Blind curve-aware shift-and-stack with circular-orbit parallax curvature",
+  "version": 1,
+  "speed_px_day": [
+    1.0,
+    6.0
+  ],
+  "limitations": "Benchmark-scale small-cutout scan rather than the all-sky GPU survey. Velocity trials span 1-6 px/day within 30 degrees of the local parallactic direction. Curvature is a quadratic interpolation of exact geocentric parallax paths using circular-orbit distances inferred with an opposition approximation; it is not a full orbital trajectory search. Scan z values use field-position scatter rather than the paper's calibrated random-path/local noise normalization, and single-epoch candidates remain artifact/asteroid contaminated until cross-epoch linking.",
+  "sources": [
+    "https://arxiv.org/abs/2611.18452v1",
+    "https://www.anthropic.com/research/new-dwarf-planet-hidden-in-public-data"
+  ]
+}

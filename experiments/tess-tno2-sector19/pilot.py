@@ -12,15 +12,16 @@ from astropy import units as u
 # Vector marker centers in Figure 1 of arXiv:2611.18452v1 (published heliocentric positions).
 POINTS = np.array([[246.61569,34.89960,415.41968],[240.73721,36.65498,416.68921],[238.71010,37.31289,417.13995]])
 EPOCHS = ['2019-12-10','2022-12-10','2023-12-21']
-def model(t,wcs):
+def model(t,wcs,observer_positions=None):
     xyz=(POINTS-[225.80003,167.89438,452.91815])*[1,-1,-1]/(60.43224/25)
     # Secant over the first two survey epochs approximates local physical velocity.
     td=Time(EPOCHS,scale='utc').tdb.jd
     e=0.409092804
     rot=np.array([[1,0,0],[0,np.cos(e),-np.sin(e)],[0,np.sin(e),np.cos(e)]])
     d=(xyz[0]+(t.jd-td[0])[:,None]*((xyz[1]-xyz[0])/(td[1]-td[0])))@rot.T
-    earth=(get_body_barycentric('earth',t)-get_body_barycentric('sun',t)).xyz.to_value(u.au).T
-    d-=earth
+    if observer_positions is None:
+        observer_positions=(get_body_barycentric('earth',t)-get_body_barycentric('sun',t)).xyz.to_value(u.au).T
+    d-=np.asarray(observer_positions,dtype=float)
     ra=(np.degrees(np.arctan2(d[:,1],d[:,0]))+360)%360
     dec=np.degrees(np.arctan2(d[:,2],np.hypot(d[:,0],d[:,1])))
     return np.array(wcs.world_to_pixel_values(ra,dec))

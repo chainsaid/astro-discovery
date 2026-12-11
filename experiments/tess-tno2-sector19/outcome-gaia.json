@@ -1,0 +1,15 @@
+{
+  "run_id": "tno2-s19-guided-gaia-1",
+  "status": "inconclusive",
+  "data": "mast-tess-s19-c1-d4-79-39@1",
+  "method": "guided-shift-stack@2",
+  "hypothesis": "tno2-sector19-guided@1",
+  "metrics": "gaia-metrics.json",
+  "note": "Gaia forward-model subtraction materially improved sensitivity to paper-like injected sources and produced a compact guided peak at the reconstructed reference pixel, with the expected compact-versus-smeared morphology relative to the stationary stack. The peak is still reported in uncalibrated local MAD units, stationary flux is not a clean no-source null, injections reuse the fitted static-sky model, and no blind search or independent holdout was run. This is an improved benchmark, not a reproduction of the discovery workflow.",
+  "curation_feedback": [
+    "Run end-to-end injections before the Gaia/ePSF fit rather than reusing the fitted static-sky model.",
+    "Calibrate false alarms with randomized paths and larger off-target control samples.",
+    "Replace the reconstructed figure-marker track with a documented orbit posterior or independent ephemeris if available.",
+    "Freeze predictions and test them in Sector 59 or 73, then in a ground-based archive."
+  ]
+}

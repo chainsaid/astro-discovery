@@ -1,0 +1,51 @@
+{
+  "run_id": "tno2-blind-multiepoch-linking-1",
+  "status": "supported",
+  "data": [
+    "TESS Sector 19 85x85 cutout",
+    "TESS Sector 59 85x85 cutout",
+    "TESS Sector 73 85x85 cutout",
+    "ZTF public r-band difference images, 2019 Nov-2020 Jan",
+    "Pan-STARRS DR2 single-epoch detections, 2010-2014"
+  ],
+  "method": "blind-curved-shift-stack@2",
+  "hypothesis": "tno2-sector19-guided@1",
+  "metrics": [
+    "blind-curve-metrics-exact-s19.json",
+    "blind-curve-metrics-exact-s59.json",
+    "blind-curve-metrics-exact-s73.json",
+    "blind-curve-control-metrics-exact-s19.json",
+    "blind-curve-control-metrics-exact-s59.json",
+    "blind-curve-control-metrics-exact-s73.json",
+    "link-curve-metrics-exact.json",
+    "curve-chain-false-alarm-exact-metrics.json",
+    "curve-refine-exact-s19.json",
+    "curve-refine-exact-s59.json",
+    "curve-refine-exact-s73.json",
+    "orbit-refined-exact.json",
+    "orbit-state-posterior-exact-final.json",
+    "injection-metrics-s19.json",
+    "injection-metrics-s59.json",
+    "injection-metrics-s73.json",
+    "ztf-orbit-refine-metrics.json",
+    "ztf-joint-ephemeris-metrics.json",
+    "ztf-posterior-scan-exact-groups-metrics.json",
+    "ztf-posterior-scan-joint-all-metrics.json",
+    "ztf-posterior-scan-joint-groups-metrics.json",
+    "ztf-posterior-scan-joint-later-metrics.json",
+    "ps1-validation-exact-metrics.json",
+    "ps1-orbit-validation-exact-metrics.json",
+    "ps1-false-match-exact-metrics.json",
+    "orbit-state-posterior-joint-exact-final.json"
+  ],
+  "figure": "ztf-validation-panel.png",
+  "note": "A spacecraft-aware curve-aware blind scan recovered the reconstructed TNO-2 benchmark position and velocity in three independent TESS epochs. The benchmark-matching clustered candidates rank 3/7/3 in Sectors 19/59/73, with position errors 0.03/0.80/0.48 px and velocity errors 0.015/0.061/0.105 px/day. They pass six-segment flux-consistency and strongest-segment-removal cuts in every sector. Without benchmark truth for chain selection, linking the consistency-vetted candidates selects exactly the benchmark-matching chain, with chi2 46.27 and first-order distance 56.68 AU versus 813.36 for the next physical chain. Twenty synchronized scrambled-time controls have minimum/median/maximum chi2 314.29/537.78/1485.54; independently mixing the control candidate sets in 1000 bootstrap chain trials gives minimum chi2 114.48 and zero exceedances of 46.27, a one-sided empirical rate of 1/1001 = 0.000999. This is benchmark-scale empirical evidence, not a formal all-sky false-alarm probability. Injection completion remains 9/9 in all sectors at 3.0 e/s and incomplete at 0.8 e/s, but the injection campaign is still based on the earlier straight-scan/static-sky pipeline. The original archival ZTF refinement fitted only 13 exposures from 2019 Nov 3-16 and then predicts independent 2019 Nov 17-27 exposures with S/N 6.87; the combined 22-exposure November stack has S/N 10.18, approximate r magnitude 21.35, exceeds all 42 displaced parallel-track controls, and survives leave-one-night-out removal with minimum S/N 8.91. Posterior-guided subpixel/artifact-masked scanning independently confirms both disjoint November chunks using only the TESS-only orbit prior (group 0 z 11.52 versus control max 3.62; group 1 z 9.60 versus control max 4.26). With the joint posterior the full-season target z is 7.63 versus scan-control max 4.64, while sparse later-season groups remain negative (z 4.02 versus control max 5.89) and are not counted as confirmation. Posterior-guided Pan-STARRS validation recovers hour-scale moving tracks on 2013 Nov 28 (three g/g/r positions over 75 minutes) and 2014 Dec 3 (three i positions over 50 minutes). Sixteen nearby-field control trials produce no accepted track, giving a one-sided empirical strong-track rate below 1/17 = 0.0588. The final Cartesian planetary fit using exact TESS spacecraft states and topocentric Haleakala states has chi2 3.14 and elements a 62.00 AU, e 0.4473, i 16.408 deg, q 34.27 AU. Omitting either independent follow-up night predicts its mean position within 0.485-0.685 arcsec. The joint TESS+PS1 dynamically consistent planetary posterior has medians a 61.957 (+0.101/-0.071) AU, e 0.44702 (+0.00077/-0.00066), i 16.40843 (+0.00033/-0.00038) deg, q 34.270 (+0.039/-0.051) AU, and r 61.053 (+0.022/-0.020) AU at the 2010 state epoch; propagated to the ZTF epoch the median geocentric distance is about 56.9 AU, matching the published distance scale. This reproduces much of the central blind-detection, cross-epoch-linking, orbit, and independent ground-archive evidence chain, but not the complete Claude/Han discovery workflow: the survey is benchmark-scale, scan calibration is approximate rather than Gaussian matched-filter image likelihood, chain controls are not a formal all-sky trials budget, injections are not yet a raw-frame curve-aware campaign, the posterior uses compressed astrometry rather than image-level/shared-error likelihoods, later-season ZTF is artifact-limited, and a small fraction of Cartesian posterior samples remains at the wide r_y prior boundary.",
+  "curation_feedback": [
+    "Classify the higher-ranked off-target scan candidates as asteroids, residual artifacts, or other moving sources.",
+    "Implement Gaussian matched-filter image-level scan likelihood and covariance/shared-error terms.",
+    "Run raw-frame curve-aware injection completion rather than reusing the earlier straight-scan/static-sky injection campaign.",
+    "Expand the control budget toward a formal all-sky trials factor.",
+    "Improve later-season ZTF subtraction-artifact rejection before using sparse long-arc groups as positive evidence.",
+    "Replace compressed sector/night astrometry with image-level TESS likelihoods for a formal paper covariance."
+  ]
+}

@@ -1,0 +1,480 @@
+"""Validate the frozen TESS candidate chain in independent public ZTF images.
+
+The archival ephemeris is extrapolated from the already-frozen blind TESS chain.
+ZTF metadata and pixels are then searched without using the published benchmark
+track; truth positions are attached only after the measurement for diagnostics.
+"""
+import argparse
+import csv
+import io
+import json
+import time
+import urllib.parse
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+import numpy as np
+from astropy.io import fits
+from astropy.wcs import WCS
+from matplotlib.path import Path as MplPath
+from scipy.ndimage import gaussian_filter, shift
+
+import link_epochs as le
+
+
+def project_tangent(ra, dec, ra_ref, dec_ref):
+    cos_dec = np.cos(np.radians(dec_ref))
+    dra = (ra - ra_ref + 180.0) % 360.0 - 180.0
+    return dra * cos_dec, dec - dec_ref
+
+
+def load_quadratic_ephemeris(link_metrics_path, fits_metrics_epochs):
+    """Fit quadratic heliocentric motion plus parallax to the frozen top chain."""
+    link_metrics = json.loads(Path(link_metrics_path).read_text(encoding="utf-8"))
+    top = link_metrics["top_physical_chain"]
+    candidate_set = link_metrics.get("candidate_set", "forward_time")
+    epochs = [
+        le.load_epoch(label, Path(fits_path), Path(metrics_path), 10, candidate_set=candidate_set)
+        for label, fits_path, metrics_path in fits_metrics_epochs
+    ]
+    ra_ref = float(np.mean([epoch["crval"][0] for epoch in epochs]))
+    dec_ref = float(np.mean([epoch["crval"][1] for epoch in epochs]))
+    east, north = le.tangent_basis(ra_ref, dec_ref)
+    for epoch in epochs:
+        projection, derivative = le.earth_projection_and_derivative(
+            epoch["reference_epoch_btjd"], east, north
+        )
+        epoch["earth_projection_au"] = projection
+        epoch["earth_derivative_au_day"] = derivative
+    le.add_tangent_coordinates(epochs, ra_ref, dec_ref)
+
+    chain = []
+    for epoch in epochs:
+        rank = top["epoch_ranks"][epoch["label"]]
+        chain.append(next(c for c in epoch["candidates"] if c["rank"] == rank))
+
+    ref0 = epochs[0]["reference_epoch_btjd"]
+    rows = []
+    values = []
+    sigmas = []
+    for candidate, epoch in zip(chain, epochs):
+        dt = epoch["reference_epoch_btjd"] - ref0
+        for dim, pos_key, vel_key in [
+            (0, "xi_deg", "vxi_deg_day"),
+            (1, "eta_deg", "veta_deg_day"),
+        ]:
+            row = np.zeros(7)
+            row[dim] = 1.0
+            row[dim + 2] = dt
+            row[dim + 4] = 0.5 * dt * dt
+            row[6] = -epoch["earth_projection_au"][dim]
+            rows.append(row)
+            values.append(candidate[pos_key])
+            sigmas.append(0.003)
+
+            row = np.zeros(7)
+            row[dim + 2] = 1.0
+            row[dim + 4] = dt
+            row[6] = -epoch["earth_derivative_au_day"][dim]
+            rows.append(row)
+            values.append(candidate[vel_key])
+            sigmas.append(0.0002)
+    design = np.array(rows)
+    values = np.array(values)
+    sigmas = np.array(sigmas)
+    coefficients = np.linalg.lstsq(design / sigmas[:, None], values / sigmas, rcond=None)[0]
+    residuals = (design @ coefficients - values) / sigmas
+    return {
+        "coefficients": coefficients,
+        "ra_ref": ra_ref,
+        "dec_ref": dec_ref,
+        "reference_epoch_btjd": ref0,
+        "earth_projection_basis": (east, north),
+        "chi2": float(np.sum(residuals**2)),
+        "dof": int(len(values) - len(coefficients)),
+        "distance_au": float(57.29577951308232 / coefficients[6]),
+    }
+
+
+def predict_position(ephemeris, jd):
+    btjd = jd - 2457000.0
+    dt = btjd - ephemeris["reference_epoch_btjd"]
+    c = ephemeris["coefficients"]
+    xi = c[0] + c[2] * dt + 0.5 * c[4] * dt * dt
+    eta = c[1] + c[3] * dt + 0.5 * c[5] * dt * dt
+    east, north = ephemeris["earth_projection_basis"]
+    projection = le.earth_projection(btjd, east, north)
+    xi -= c[6] * projection[0]
+    eta -= c[6] * projection[1]
+    cos_dec = np.cos(np.radians(ephemeris["dec_ref"]))
+    return ephemeris["ra_ref"] + xi / cos_dec, ephemeris["dec_ref"] + eta
+
+
+def query_ztf_metadata(ra, dec, size_deg, jd_min, jd_max, cache_path):
+    query = {
+        "ra": round(float(ra), 6),
+        "dec": round(float(dec), 6),
+        "size_deg": round(float(size_deg), 4),
+        "jd_min": round(float(jd_min), 5),
+        "jd_max": round(float(jd_max), 5),
+    }
+    query_path = cache_path.with_name(cache_path.name + ".query.json")
+    cache_matches = False
+    if cache_path.exists() and query_path.exists():
+        try:
+            cache_matches = json.loads(query_path.read_text(encoding="utf-8")) == query
+        except json.JSONDecodeError:
+            cache_matches = False
+    if cache_matches:
+        text = cache_path.read_text(encoding="utf-8")
+    else:
+        params = {
+            "POS": f"{ra:.6f},{dec:.6f}",
+            "SIZE": f"{size_deg:.4f}",
+            "ct": "csv",
+            "WHERE": f"obsjd between {jd_min:.5f} and {jd_max:.5f}",
+        }
+        url = "https://irsa.ipac.caltech.edu/ibe/search/ztf/products/sci?" + urllib.parse.urlencode(params)
+        text = urllib.request.urlopen(url, timeout=120).read().decode()
+        cache_path.parent.mkdir(parents=True, exist_ok=True)
+        cache_path.write_text(text, encoding="utf-8")
+        query_path.write_text(json.dumps(query, sort_keys=True), encoding="utf-8")
+    rows = list(csv.DictReader(io.StringIO(text)))
+    for row in rows:
+        for key in ["obsjd", "seeing", "maglimit", "exptime", "ra", "dec"]:
+            row[key] = float(row[key])
+        for key in ["infobits", "field", "ccdid", "qid"]:
+            row[key] = int(row[key])
+    return rows
+
+
+def footprint_contains(row, ra, dec):
+    corners = []
+    for i in range(1, 5):
+        corners.append((float(row[f"ra{i}"]) * np.cos(np.radians(dec)), float(row[f"dec{i}"])))
+    return bool(MplPath(corners).contains_point((ra * np.cos(np.radians(dec)), dec)))
+
+
+def ztf_product_url(row, ra, dec, size_arcsec, product="sciimg.fits"):
+    year = row["obsdate"][:4]
+    mmdd = row["obsdate"][5:7] + row["obsdate"][8:10]
+    frac = row["filefracday"][-6:]
+    filename = (
+        f"ztf_{row['filefracday']}_{row['field']:06d}_{row['filtercode']}_"
+        f"c{row['ccdid']:02d}_o_q{row['qid']}_{product}"
+    )
+    query = urllib.parse.urlencode({
+        "center": f"{ra:.6f},{dec:.6f}",
+        "size": f"{size_arcsec}arcsec",
+        "gzip": "false",
+    })
+    return (
+        f"https://irsa.ipac.caltech.edu/ibe/data/ztf/products/sci/"
+        f"{year}/{mmdd}/{frac}/{filename}?{query}"
+    )
+
+
+def download_cutout(row, ra, dec, size_arcsec, cache_dir, product="sciimg.fits"):
+    product_tag = "diff" if "diff" in product else "sci"
+    name = (
+        f"ztf_{row['filefracday']}_{row['field']:06d}_{row['filtercode']}_"
+        f"c{row['ccdid']:02d}_q{row['qid']}_{ra:.5f}_{dec:.5f}_{size_arcsec}_{product_tag}.fits"
+    )
+    path = cache_dir / name
+    if not path.exists():
+        url = ztf_product_url(row, ra, dec, size_arcsec, product=product)
+        last_error = None
+        for attempt in range(4):
+            try:
+                data = urllib.request.urlopen(url, timeout=120).read()
+                break
+            except Exception as exc:
+                last_error = exc
+                time.sleep(1.5 * (attempt + 1))
+        else:
+            raise last_error
+        cache_dir.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+        time.sleep(0.4)
+    return path
+
+
+def robust_mad(values):
+    values = np.asarray(values)
+    return float(1.4826 * np.nanmedian(np.abs(values - np.nanmedian(values))))
+
+
+def crop_or_pad_center(image, output_shape):
+    out = np.full(output_shape, np.nan)
+    center_y = (image.shape[0] - 1) / 2.0
+    center_x = (image.shape[1] - 1) / 2.0
+    out_center_y = (output_shape[0] - 1) / 2.0
+    out_center_x = (output_shape[1] - 1) / 2.0
+    for oy in range(output_shape[0]):
+        iy = int(round(center_y + oy - out_center_y))
+        if not 0 <= iy < image.shape[0]:
+            continue
+        for ox in range(output_shape[1]):
+            ix = int(round(center_x + ox - out_center_x))
+            if 0 <= ix < image.shape[1]:
+                out[oy, ox] = image[iy, ix]
+    return out
+
+
+def read_aligned_cutout(path, ra, dec, output_shape):
+    with fits.open(path) as hdul:
+        hdu = next(h for h in hdul if h.data is not None)
+        image = np.asarray(hdu.data, dtype=float)
+        header = hdu.header
+        wcs = WCS(header).celestial
+    x, y = wcs.world_to_pixel_values(ra, dec)
+    input_center_y = (image.shape[0] - 1) / 2.0
+    input_center_x = (image.shape[1] - 1) / 2.0
+    aligned = shift(image, (input_center_y - y, input_center_x - x), order=1,
+                    mode="constant", cval=np.nan, prefilter=False)
+    aligned = crop_or_pad_center(aligned, output_shape)
+    zp = float(header.get("MAGZP", 26.0))
+    aligned = aligned * 10.0 ** (-0.4 * (zp - 26.0))
+    aligned = aligned - np.nanmedian(aligned)
+    return aligned, {"magzp": zp, "pixel_x": float(x), "pixel_y": float(y)}
+
+
+def aperture_grid_scores(image, radius=3.0, step=8, search_radius=55):
+    yy, xx = np.indices(image.shape)
+    cy = (image.shape[0] - 1) / 2.0
+    cx = (image.shape[1] - 1) / 2.0
+    inside = (xx - cx) ** 2 + (yy - cy) ** 2 <= radius ** 2
+    rows = []
+    ys = np.arange(max(step, cy - search_radius), min(image.shape[0], cy + search_radius + 1), step)
+    xs = np.arange(max(step, cx - search_radius), min(image.shape[1], cx + search_radius + 1), step)
+    smoothed = gaussian_filter(np.nan_to_num(image, nan=0.0), 0.7)
+    weight = gaussian_filter(np.isfinite(image).astype(float), 0.7)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        normalized = smoothed / weight
+    normalized[weight < 0.5] = np.nan
+    for y in ys:
+        for x in xs:
+            dx = x - cx
+            dy = y - cy
+            if dx * dx + dy * dy > search_radius ** 2:
+                continue
+            shifted = shift(normalized, (cy - y, cx - x), order=0, mode="constant", cval=np.nan, prefilter=False)
+            rows.append({"x": float(x - cx), "y": float(y - cy), "flux": float(np.nansum(shifted[inside]))})
+    fluxes = np.array([row["flux"] for row in rows])
+    center_flux = float(np.nansum(normalized[inside]))
+    median = float(np.nanmedian(fluxes))
+    sigma = robust_mad(fluxes)
+    for row in rows:
+        row["z"] = float((row["flux"] - median) / sigma) if sigma else None
+    center_z = float((center_flux - median) / sigma) if sigma else None
+    peak = max(rows, key=lambda row: -np.inf if row["z"] is None else row["z"])
+    return {
+        "center_flux": center_flux,
+        "center_z": center_z,
+        "peak": peak,
+        "aperture_median": median,
+        "aperture_mad": sigma,
+        "grid_count": len(rows),
+    }
+
+
+def download_one(row, ra, dec, size_arcsec, cache_dir, product):
+    try:
+        return row, ra, dec, download_cutout(row, ra, dec, size_arcsec, cache_dir, product=product), None
+    except Exception as exc:
+        return row, ra, dec, None, str(exc)[:160]
+
+
+def process_group(rows, ephemeris, cache_dir, size_arcsec, product="sciimg.fits", download=True):
+    shape = (int(size_arcsec) - 20, int(size_arcsec) - 20)
+    images = []
+    used = []
+    failures = []
+    eligible = []
+    for row in rows:
+        ra, dec = predict_position(ephemeris, row["obsjd"])
+        if footprint_contains(row, ra, dec):
+            eligible.append((row, ra, dec))
+    if download:
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            downloaded = list(executor.map(
+                lambda item: download_one(item[0], item[1], item[2], size_arcsec, cache_dir, product),
+                eligible,
+            ))
+    else:
+        downloaded = []
+    for row, ra, dec, path, error in downloaded:
+        if error is not None:
+            failures.append({"pid": row["pid"], "error": error})
+            continue
+        try:
+            aligned, meta = read_aligned_cutout(path, ra, dec, shape)
+        except Exception as exc:
+            failures.append({"pid": row["pid"], "error": str(exc)[:160]})
+            continue
+        images.append(aligned)
+        used.append({
+            "pid": row["pid"], "obsjd": row["obsjd"], "obsdate": row["obsdate"],
+            "ra_pred": float(ra), "dec_pred": float(dec), "seeing": row["seeing"],
+            "maglimit": row["maglimit"], "field": row["field"], "ccdid": row["ccdid"], "qid": row["qid"],
+            **meta,
+        })
+    if len(images) < 3:
+        return {"exposure_count": len(images), "used": used, "failures": failures}
+    cube = np.array(images)
+    finite = np.isfinite(cube)
+    # Inverse-variance weight each difference image by its empirical robust noise.
+    noise = np.array([robust_mad(image[np.isfinite(image)]) for image in cube])
+    noise = np.maximum(noise, np.nanmedian(noise) * 0.5)
+    inverse_variance = 1.0 / noise**2
+    # Clipped inverse-variance weighted mean in the moving frame preserves the co-aligned
+    # moving source while limiting subtraction residuals and cosmic-ray-like artifacts.
+    pixel_median = np.nanmedian(np.where(finite, cube, np.nan), axis=0)
+    pixel_mad = 1.4826 * np.nanmedian(np.abs(cube - pixel_median), axis=0)
+    clipped = np.where(np.abs(cube - pixel_median) <= 4.0 * np.maximum(pixel_mad, 1e-6), cube, np.nan)
+    finite = np.isfinite(clipped)
+    count = finite.sum(axis=0)
+    weight_cube = np.where(finite, inverse_variance[:, None, None], 0.0)
+    weight_sum = weight_cube.sum(axis=0)
+    stacked = np.sum(np.where(finite, clipped * inverse_variance[:, None, None], 0.0), axis=0) / np.maximum(weight_sum, 1e-12)
+    stacked[count < max(3, int(0.6 * len(images)))] = np.nan
+    scores = aperture_grid_scores(stacked)
+    return {
+        "exposure_count": len(images),
+        "used": used,
+        "failure_count": len(failures),
+        "failures": failures[:10],
+        "scores": scores,
+        "stacked": stacked,
+        "cube": cube,
+        "obsjd": np.array([item["obsjd"] for item in used]),
+    }
+
+
+def select_rows(rows, filtercode, jd_min, jd_max, max_seeing=2.5, min_maglimit=20.0):
+    unique = {}
+    for row in rows:
+        if row["filtercode"] != filtercode or row["infobits"] != 0:
+            continue
+        if not (jd_min <= row["obsjd"] <= jd_max):
+            continue
+        if row["seeing"] >= max_seeing or row["maglimit"] < min_maglimit:
+            continue
+        key = (row["filefracday"], row["field"], row["ccdid"], row["qid"])
+        unique[key] = row
+    return list(unique.values())
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--link-metrics", type=Path, default=Path("link-metrics.json"))
+    parser.add_argument("--epoch", nargs=3, action="append", required=True,
+                        metavar=("LABEL", "FITS", "METRICS"))
+    parser.add_argument("--out", type=Path, default=Path("ztf-validation-results"))
+    parser.add_argument("--cache", type=Path, default=Path("ztf-cache"))
+    parser.add_argument("--filtercode", default="zr")
+    parser.add_argument("--product", default="scimrefdiffimg.fits.fz",
+                        choices=["sciimg.fits", "scimrefdiffimg.fits.fz"])
+    parser.add_argument("--jd-min", type=float, default=2458790.0)
+    parser.add_argument("--jd-max", type=float, default=2458825.0)
+    parser.add_argument("--group-days", type=float, default=14.0)
+    parser.add_argument("--size-arcsec", type=int, default=240)
+    parser.add_argument("--metadata-size-deg", type=float, default=2.2)
+    parser.add_argument("--max-exposures-per-group", type=int, default=45)
+    parser.add_argument("--max-seeing", type=float, default=2.5)
+    parser.add_argument("--min-maglimit", type=float, default=20.0)
+    parser.add_argument("--metadata-cache", type=Path, default=Path("ztf-metadata-cache.csv"))
+    args = parser.parse_args()
+
+    ephemeris = load_quadratic_ephemeris(
+        args.link_metrics,
+        [(label, fits_path, metrics_path) for label, fits_path, metrics_path in args.epoch],
+    )
+    center_jd = 0.5 * (args.jd_min + args.jd_max)
+    center_ra, center_dec = predict_position(ephemeris, center_jd)
+    rows = query_ztf_metadata(
+        center_ra, center_dec, args.metadata_size_deg, args.jd_min, args.jd_max, args.metadata_cache
+    )
+    selected = select_rows(
+        rows, args.filtercode, args.jd_min, args.jd_max,
+        max_seeing=args.max_seeing, min_maglimit=args.min_maglimit,
+    )
+    for row in selected:
+        row["ra_pred"], row["dec_pred"] = predict_position(ephemeris, row["obsjd"])
+    in_footprint = [
+        row for row in selected
+        if footprint_contains(row, row["ra_pred"], row["dec_pred"])
+    ]
+    in_footprint.sort(key=lambda row: row["obsjd"])
+
+    groups = {}
+    for row in in_footprint:
+        group_index = int((row["obsjd"] - args.jd_min) // args.group_days)
+        groups.setdefault(group_index, []).append(row)
+
+    args.out.mkdir(parents=True, exist_ok=True)
+    result_groups = {}
+    npz_outputs = {}
+    for group_index, group_rows in sorted(groups.items()):
+        # Prefer the deepest, best-seeing exposures when a group is large.
+        group_rows = sorted(group_rows, key=lambda row: (row["seeing"], -row["maglimit"]))
+        group_rows = group_rows[:args.max_exposures_per_group]
+        print(f"group {group_index}: downloading/processing {len(group_rows)} exposures", flush=True)
+        processed = process_group(group_rows, ephemeris, args.cache, args.size_arcsec, product=args.product)
+        if "stacked" in processed:
+            npz_outputs[f"group_{group_index}"] = processed.pop("stacked")
+            npz_outputs[f"group_{group_index}_cube"] = processed.pop("cube")
+            npz_outputs[f"group_{group_index}_obsjd"] = processed.pop("obsjd")
+        result_groups[str(group_index)] = processed
+        if processed.get("scores"):
+            print(
+                f"group {group_index}: n={processed['exposure_count']} "
+                f"center_z={processed['scores']['center_z']:.2f} "
+                f"peak_z={processed['scores']['peak']['z']:.2f} "
+                f"peak=({processed['scores']['peak']['x']:.0f},{processed['scores']['peak']['y']:.0f})",
+                flush=True,
+            )
+
+    result = {
+        "mode": "independent ZTF validation of frozen blind TESS chain; no published-track positions used for measurement",
+        "filtercode": args.filtercode,
+        "jd_range": [args.jd_min, args.jd_max],
+        "quality_cuts": {"max_seeing": args.max_seeing, "min_maglimit": args.min_maglimit},
+        "group_days": args.group_days,
+        "metadata_rows": len(rows),
+        "quality_selected_rows": len(selected),
+        "predicted_positions_in_footprints": len(in_footprint),
+        "quadratic_ephemeris": {
+            "ra_ref": ephemeris["ra_ref"],
+            "dec_ref": ephemeris["dec_ref"],
+            "reference_epoch_btjd": ephemeris["reference_epoch_btjd"],
+            "coefficients": [float(x) for x in ephemeris["coefficients"]],
+            "chi2": ephemeris["chi2"],
+            "dof": ephemeris["dof"],
+            "distance_au": ephemeris["distance_au"],
+        },
+        "groups": result_groups,
+        "caveats": [
+            "Public science-minus-reference difference images are used when available; exposures without usable difference products are skipped.",
+            "The ephemeris extrapolation error grows away from TESS Sector 19, so center_z is diagnostic; the peak within the search aperture is the validation statistic.",
+            "Aperture-grid MAD is an empirical spatial-noise diagnostic, not a calibrated false-alarm probability.",
+        ],
+    }
+    (args.out / "ztf-validation-metrics.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
+    if npz_outputs:
+        np.savez_compressed(args.out / "ztf-stacks.npz", **npz_outputs)
+    print(json.dumps({
+        "groups": {
+            key: None if not value.get("scores") else {
+                "exposures": value["exposure_count"],
+                "center_z": value["scores"]["center_z"],
+                "peak": value["scores"]["peak"],
+            }
+            for key, value in result_groups.items()
+        }
+    }, indent=2))
+
+
+if __name__ == "__main__":
+    main()

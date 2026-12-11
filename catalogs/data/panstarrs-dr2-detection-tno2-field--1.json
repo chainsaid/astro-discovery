@@ -1,0 +1,23 @@
+{
+  "capabilities": [
+    "panstarrs-dr2-detection-catalog"
+  ],
+  "coverage": {
+    "dec": 38.8,
+    "end": "2015-01-31",
+    "ra": 72.5,
+    "radius": 2.0,
+    "start": "2010-11-01"
+  },
+  "id": "panstarrs-dr2-detection-tno2-field",
+  "instrument": "Pan-STARRS1",
+  "kind": "data",
+  "limitations": "Coverage is query-dependent and must be inferred from returned detection epochs; catalog detection completeness varies with magnitude, quality flags, filter, and detector boundaries. Downloaded CSV cones are local cache data and are not committed.",
+  "product": "DR2 detection table",
+  "sources": [
+    "https://catalogs.mast.stsci.edu/panstarrs/"
+  ],
+  "title": "Pan-STARRS DR2 detections around the TNO-2 archival track",
+  "usage": "Use and cite the upstream archive; catalog cone downloads are not committed.",
+  "version": 1
+}

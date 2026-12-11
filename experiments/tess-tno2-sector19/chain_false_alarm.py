@@ -1,6 +1,8 @@
 """Chain-level false-alarm diagnostic using synchronized scrambled-time scans."""
 import argparse
+import itertools
 import json
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -135,6 +137,75 @@ def link_trial(prepared, trial_index, ra_ref, dec_ref,
     )
 
 
+def chain_summary_row(prepared, templates, trial_indices, ra_ref, dec_ref, position_sigma_deg, velocity_sigma_deg_day):
+    linked = link_trial_indices(
+        prepared, templates, trial_indices, ra_ref, dec_ref,
+        position_sigma_deg=position_sigma_deg,
+        velocity_sigma_deg_day=velocity_sigma_deg_day,
+    )
+    physical = [row for row in linked if row["physical_distance"]]
+    top = physical[0] if physical else linked[0]
+    return {
+        "chi2": top["chi2"],
+        "distance_au": top["distance_au"],
+        "epoch_ranks": top["epoch_ranks"],
+        "physical_distance": top["physical_distance"],
+    }
+
+
+def bootstrap_jobs(prepared, count, seed, exhaustive=False):
+    if exhaustive:
+        combinations = itertools.product(*[range(len(item["trials"])) for item in prepared])
+        return [
+            (index, [int(value) for value in combination])
+            for index, combination in enumerate(combinations)
+        ], "exhaustive Cartesian product of independent per-epoch control trials"
+    rng = np.random.default_rng(seed)
+    return [
+        (index, [int(rng.integers(0, len(item["trials"]))) for item in prepared])
+        for index in range(int(count))
+    ], "independent random bootstrap mixtures of per-epoch control trials"
+
+
+_CHAIN_CONTEXT = {}
+
+
+def _initialize_chain_bootstrap(prepared, templates, ra_ref, dec_ref, position_sigma_deg, velocity_sigma_deg_day):
+    _CHAIN_CONTEXT["prepared"] = prepared
+    _CHAIN_CONTEXT["templates"] = templates
+    _CHAIN_CONTEXT["ra_ref"] = ra_ref
+    _CHAIN_CONTEXT["dec_ref"] = dec_ref
+    _CHAIN_CONTEXT["position_sigma_deg"] = position_sigma_deg
+    _CHAIN_CONTEXT["velocity_sigma_deg_day"] = velocity_sigma_deg_day
+
+
+def _scan_chain_bootstrap(job):
+    bootstrap_index, indices = job
+    row = chain_summary_row(
+        _CHAIN_CONTEXT["prepared"], _CHAIN_CONTEXT["templates"], indices,
+        _CHAIN_CONTEXT["ra_ref"], _CHAIN_CONTEXT["dec_ref"],
+        _CHAIN_CONTEXT["position_sigma_deg"], _CHAIN_CONTEXT["velocity_sigma_deg_day"],
+    )
+    return {
+        "trial": int(bootstrap_index),
+        "source_trials": [int(value) for value in indices],
+        **row,
+    }
+
+
+def evaluate_chain_bootstrap(prepared, templates, jobs, ra_ref, dec_ref, position_sigma_deg, velocity_sigma_deg_day, workers=1):
+    initargs = (prepared, templates, ra_ref, dec_ref, position_sigma_deg, velocity_sigma_deg_day)
+    if int(workers) > 1 and len(jobs) > 1:
+        with ProcessPoolExecutor(
+            max_workers=int(workers),
+            initializer=_initialize_chain_bootstrap,
+            initargs=initargs,
+        ) as executor:
+            return list(executor.map(_scan_chain_bootstrap, jobs))
+    _initialize_chain_bootstrap(*initargs)
+    return [_scan_chain_bootstrap(job) for job in jobs]
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--epoch", nargs=4, action="append", required=True,
@@ -149,6 +220,8 @@ def main():
     parser.add_argument("--earth-center-observer", action="store_true")
     parser.add_argument("--bootstrap-count", type=int, default=1000)
     parser.add_argument("--bootstrap-seed", type=int, default=11)
+    parser.add_argument("--exhaustive-bootstrap", action="store_true", help="enumerate every independent combination of per-epoch control trials instead of random bootstrap mixtures")
+    parser.add_argument("--workers", type=int, default=1)
     args = parser.parse_args()
     if len(args.epoch) < 2:
         parser.error("chain-level calibration requires at least two epochs")
@@ -189,27 +262,16 @@ def main():
 
     exceedances = int(np.count_nonzero([row["chi2"] <= args.observed_chi2 for row in rows]))
 
-    bootstrap_rows = []
-    rng = np.random.default_rng(args.bootstrap_seed)
-    for bootstrap_index in range(int(args.bootstrap_count)):
-        indices = [int(rng.integers(0, len(item["trials"]))) for item in prepared]
-        linked = link_trial_indices(
-            prepared, templates, indices, ra_ref, dec_ref,
-            position_sigma_deg=args.position_sigma_deg,
-            velocity_sigma_deg_day=args.velocity_sigma_deg_day,
-        )
-        physical = [row for row in linked if row["physical_distance"]]
-        top = physical[0] if physical else linked[0]
-        bootstrap_rows.append({
-            "trial": int(bootstrap_index),
-            "source_trials": indices,
-            "chi2": top["chi2"],
-            "distance_au": top["distance_au"],
-            "epoch_ranks": top["epoch_ranks"],
-            "physical_distance": top["physical_distance"],
-        })
-        if (bootstrap_index + 1) % 200 == 0:
-            print(f"linked bootstrap trials: {bootstrap_index + 1}/{args.bootstrap_count}", flush=True)
+    jobs, bootstrap_method = bootstrap_jobs(
+        prepared, args.bootstrap_count, args.bootstrap_seed,
+        exhaustive=args.exhaustive_bootstrap,
+    )
+    bootstrap_rows = evaluate_chain_bootstrap(
+        prepared, templates, jobs, ra_ref, dec_ref,
+        args.position_sigma_deg, args.velocity_sigma_deg_day,
+        workers=args.workers,
+    )
+    bootstrap_count = len(bootstrap_rows)
     bootstrap_exceedances = int(np.count_nonzero([row["chi2"] <= args.observed_chi2 for row in bootstrap_rows]))
 
     result = {
@@ -226,12 +288,18 @@ def main():
         "control_chi2_max": float(np.max([row["chi2"] for row in rows])),
         "exceedances_chi2_le_observed": exceedances,
         "empirical_exceedance_rate": float((exceedances + 1) / (trial_count + 1)),
-        "bootstrap_count": int(args.bootstrap_count),
+        "bootstrap_method": bootstrap_method,
+        "bootstrap_count": int(bootstrap_count),
         "bootstrap_chi2_median": float(np.median([row["chi2"] for row in bootstrap_rows])),
         "bootstrap_chi2_min": float(np.min([row["chi2"] for row in bootstrap_rows])),
         "bootstrap_chi2_max": float(np.max([row["chi2"] for row in bootstrap_rows])),
         "bootstrap_exceedances_chi2_le_observed": bootstrap_exceedances,
-        "bootstrap_empirical_exceedance_rate": float((bootstrap_exceedances + 1) / (args.bootstrap_count + 1)),
+        "bootstrap_empirical_exceedance_rate": float(
+            bootstrap_exceedances / bootstrap_count
+            if args.exhaustive_bootstrap
+            else (bootstrap_exceedances + 1) / (bootstrap_count + 1)
+        ),
+        "bootstrap_is_exact_control_ensemble": bool(args.exhaustive_bootstrap),
         "trials": rows,
         "bootstrap_trials": bootstrap_rows,
     }

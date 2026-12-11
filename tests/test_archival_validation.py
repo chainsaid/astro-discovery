@@ -281,6 +281,15 @@ class ArchivalValidationHelpers(unittest.TestCase):
                 write_temp_json({}),
             )
 
+    def test_exhaustive_chain_bootstrap_enumerates_cartesian_control_trials(self):
+        prepared = [{"trials": [0, 1]}, {"trials": [0, 1, 2]}]
+        jobs, method = chain_false_alarm.bootstrap_jobs(prepared, 100, 11, exhaustive=True)
+        self.assertEqual(len(jobs), 6)
+        self.assertEqual(len({tuple(indices) for _, indices in jobs}), 6)
+        self.assertEqual(jobs[0], (0, [0, 0]))
+        self.assertEqual(jobs[-1], (5, [1, 2]))
+        self.assertIn("exhaustive", method)
+
     def test_two_exposure_group_retains_cube_without_robust_stack(self):
         rows = [
             {"obsjd": 10.0, "pid": "a", "obsdate": "2020-01-01", "seeing": 1.5, "maglimit": 21.0, "field": 1, "ccdid": 1, "qid": 1, "cd11": -0.00028, "cd12": 0.0, "cd21": 0.0, "cd22": -0.00028},

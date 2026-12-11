@@ -10,7 +10,7 @@ from orbit_fit import json_ready
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--scan-metrics", nargs="+", type=Path, required=True)
-    parser.add_argument("--chain-metrics", type=Path, default=None)
+    parser.add_argument("--chain-metrics", type=Path, required=True)
     parser.add_argument("--out", type=Path, default=Path("survey-scaling-metrics.json"))
     parser.add_argument("--full-ccd-width", type=int, default=2048)
     parser.add_argument("--margin", type=int, default=8)

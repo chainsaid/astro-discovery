@@ -142,8 +142,8 @@ def query_tap(sql, cache_dir, cache_only=False, pause=0.1):
     return parse_tap_detections(text), str(path), "downloaded"
 
 
-def mpec_ps1_truth(cache_dir):
-    document, _ = fetch_mpec(cache_dir, cache_only=True)
+def mpec_ps1_truth(cache_dir, cache_only=False):
+    document, _ = fetch_mpec(cache_dir, cache_only=cache_only)
     rows = [row for row in parse_observations(document) if row["station"] == "F51"]
     by_date = defaultdict(list)
     for row in rows:
@@ -217,7 +217,7 @@ def validate(args):
         if index % 20 == 0:
             print(json.dumps({"queries_completed": index, "queries_total": len(specifications)}), flush=True)
     all_rows = unique_rows(all_rows)
-    truth_by_date = mpec_ps1_truth(args.mpec_cache_dir)
+    truth_by_date = mpec_ps1_truth(args.mpec_cache_dir, cache_only=args.cache_only)
     input_ps1_dates = set()
     for row in metrics.get("input_observations", []):
         input_ps1_dates.update(re.findall(r"20\d\d-\d\d-\d\d", row.get("label", "")))

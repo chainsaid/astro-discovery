@@ -13,7 +13,7 @@
     "spatially varying local inverse-variance weighting",
     "nearby-field Pan-STARRS false-match controls",
     "leave-one-ground-night-out orbit validation",
-    "disjoint chronological and odd-even ZTF subset scans",
+    "night-disjoint chronological and odd-even ZTF subset scans",
     "candidate-blanked displaced-track moving-source injection sensitivity tests"
   ],
   "entrypoint": "experiments/tess-tno2-sector19/ztf_extended_archive.py",

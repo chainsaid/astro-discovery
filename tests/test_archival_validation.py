@@ -21,6 +21,8 @@ try:
     import ztf_validate
     import jpl_smallbody_identification
     import mpec_crosscheck
+    import ps1_extended_validation
+    import ps1_extended_orbit_refit
 except ImportError as exc:
     np = None
     IMPORT_ERROR = exc
@@ -764,6 +766,61 @@ class ArchivalValidationHelpers(unittest.TestCase):
     def test_mpec_observation_parser_skips_spacecraft_offset_line(self):
         line = "     K10W81D 2s2019 12 03.4359631 + 3470.7    +390553.2   +14780.4      EX162C57"
         self.assertIsNone(mpec_crosscheck.parse_observation_line(line))
+
+    def test_ps1_tap_lowercase_header_is_normalized(self):
+        text = "objid,detectid,filterid,obstime,ra,dec,raerr,decerr,zp,psfflux,psffluxerr,psfqfperfect,psfchisq,infoflag2\n1,2,3,55500.1,71.0,38.6,0.05,0.05,0,1e-6,1e-7,0.9,1.0,0\n"
+        rows = ps1_extended_validation.parse_tap_detections(text)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["objID"], "1")
+        self.assertEqual(rows[0]["filter"], 3)
+        self.assertAlmostEqual(rows[0]["ra"], 71.0)
+
+    def test_ps1_relaxed_pair_tier_accepts_marginal_rate_noise(self):
+        result = {
+            "high_quality_pair": True,
+            "direction_dot": 0.71,
+            "rate_ratio": 0.46,
+            "rate_chi2": 10.8,
+            "residual_arcsec": 6.4,
+        }
+        self.assertTrue(ps1_extended_validation.relaxed_pair_accepted(result, 60.0))
+        result["rate_chi2"] = 20.0
+        self.assertFalse(ps1_extended_validation.relaxed_pair_accepted(result, 60.0))
+
+    def test_ps1_extended_priority_prefers_orbit_residual_over_pair_float_noise(self):
+        base_track = {
+            "detections": [{}, {}],
+            "baseline_days": 0.01,
+            "rms_arcsec": 1e-10,
+        }
+        close = {
+            "well_sampled_track": False,
+            "track": {**base_track, "rms_arcsec": 1e-10},
+            "residual_arcsec": 1.0,
+            "direction_dot": 0.9,
+            "rate_ratio": 1.0,
+            "rate_chi2": 1.0,
+        }
+        far = {
+            "well_sampled_track": False,
+            "track": {**base_track, "rms_arcsec": 1e-12},
+            "residual_arcsec": 50.0,
+            "direction_dot": 1.0,
+            "rate_ratio": 1.0,
+            "rate_chi2": 0.1,
+        }
+        self.assertGreater(ps1_extended_validation.extended_track_priority(close), ps1_extended_validation.extended_track_priority(far))
+
+    def test_ps1_extended_orbit_refit_selects_close_tracks_by_date(self):
+        scan = {
+            "accepted_tracks": [
+                {"residual_arcsec": 5.0, "track": {"center_mjd": 55517.5}},
+                {"residual_arcsec": 50.0, "track": {"center_mjd": 55518.5}},
+            ]
+        }
+        selected = ps1_extended_orbit_refit.select_extension_tracks(scan, 20.0)
+        self.assertEqual(len(selected), 1)
+        self.assertEqual(selected[0][0], "2010-11-17")
 
 
 def write_temp_json(payload):

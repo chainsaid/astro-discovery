@@ -55,6 +55,8 @@ def main():
     igaps_orbit = load("igaps-orbit-consistency-metrics.json")
     jpl_ident = load("jpl-smallbody-identification-metrics.json")
     mpec_crosscheck = load("mpec-crosscheck-metrics.json")
+    ps1_extended = load("ps1-extended-validation-metrics.json")
+    ps1_extended_refit = load("ps1-extended-orbit-refit-metrics.json")
     igaps_posterior_spread = igaps_catalog.get("posterior_predictive_spread_at_first_r_exposure") or {}
 
     def posterior_state(scan, name):
@@ -78,6 +80,29 @@ def main():
                 "least_squares": row.get("least_squares"),
             }
             for subset, row in metrics["subsets"].items()
+        }
+
+    def extended_ps1_summary(metrics):
+        recovery = metrics["post_scan_mpec_recovery"]
+        target_rows = [row for row in metrics["accepted_tracks"] if row["mpec_match"] and row["mpec_match"]["separation_arcsec"] < 1.0]
+        non_target_rows = [row for row in metrics["accepted_tracks"] if not (row["mpec_match"] and row["mpec_match"]["separation_arcsec"] < 1.0)]
+        return {
+            "query_count": metrics["query"]["query_count"],
+            "scanned_night_count": metrics["query"]["scanned_night_count"],
+            "candidate_count": metrics["query"]["candidate_count"],
+            "accepted_track_count_before_dedupe": metrics["accepted_track_count_before_dedupe"],
+            "accepted_track_count": len(metrics["accepted_tracks"]),
+            "official_ps1_mpec_date_count": recovery["official_ps1_date_count"],
+            "matched_date_count": recovery["matched_date_count"],
+            "matched_dates": recovery["matched_dates"],
+            "matched_input_date_count": recovery.get("matched_input_date_count"),
+            "newly_matched_date_count": recovery["matched_date_count"] - recovery.get("matched_input_date_count", 0),
+            "unmatched_dates": recovery["unmatched_dates"],
+            "strong_target_match_count": recovery["strong_target_match_count"],
+            "relaxed_target_match_count": recovery["relaxed_target_match_count"],
+            "non_target_accepted_track_count": recovery["non_target_accepted_track_count"],
+            "target_max_orbit_residual_arcsec": max(row["residual_arcsec"] for row in target_rows),
+            "non_target_min_orbit_residual_arcsec": min(row["residual_arcsec"] for row in non_target_rows),
         }
 
     def loo_summary(metrics):
@@ -307,12 +332,28 @@ def main():
                 },
             },
         },
+        "extended_ps1_validation": extended_ps1_summary(ps1_extended) | {
+            "orbit_refit": {
+                "extension_observation_count": ps1_extended_refit["extension_observation_count"],
+                "extension_dates": ps1_extended_refit["extension_dates"],
+                "chi2": ps1_extended_refit["fit"]["chi2"],
+                "dof": ps1_extended_refit["fit"]["dof"],
+                "semimajor_axis_au": ps1_extended_refit["fit"]["elements"]["semimajor_axis_au"],
+                "eccentricity": ps1_extended_refit["fit"]["elements"]["eccentricity"],
+                "inclination_deg": ps1_extended_refit["fit"]["elements"]["inclination_deg"],
+                "official_semimajor_axis_difference_au": ps1_extended_refit["official_mpec_comparison"]["semimajor_axis_difference_au"],
+                "extension_max_position_residual_arcsec": ps1_extended_refit["fit"]["extension_max_position_residual_arcsec"],
+                "leave_one_extension_out_success_count": ps1_extended_refit["leave_one_extension_out"]["success_count"],
+                "leave_one_extension_out_count": ps1_extended_refit["leave_one_extension_out"]["count"],
+                "leave_one_extension_out_max_position_residual_arcsec": ps1_extended_refit["leave_one_extension_out"]["max_position_residual_arcsec"],
+            },
+        },
         "subaru_access": {
             "cadc_matches": subaru["cadc_hsc_coordinate_match_count"],
             "smoka_reachable": subaru["smoka_https_probe"]["reachable"],
             "hsc_das_status": subaru["hsc_pdr3_das_probe"].get("status"),
         },
-        "limitations": "Summary of benchmark-scale validation. The all-sky scan is an extrapolation rather than an executed survey; Subaru validation is access-blocked; the public IGAPS/INT catalog contains a strong single-night duplicate-source association supported by orbit-consistency controls, and a post-designation JPL cross-identification confirms that source is 2010 WD81; because that database record is post-discovery truth and the INT sequence still lacks a multi-night arc, the cross-identification and MPEC astrometry cross-check are not counted as additional independent validation, and the MPEC exposes five extra PS1 nights not yet recovered by the pipeline; single-sector scan false alarms remain contaminated by artifacts/asteroids; scan z values are empirical maxima rather than calibrated global false-alarm probabilities; ZTF spatial inverse-variance weighting is an interpolated empirical approximation; the 2023 ZTF season remains an unresolved injection-sensitive inconclusive/systematics-limited window.",
+        "limitations": "Summary of benchmark-scale validation. The all-sky scan is an extrapolation rather than an executed survey; Subaru validation is access-blocked; the public IGAPS/INT catalog contains a strong single-night duplicate-source association supported by orbit-consistency controls, and a post-designation JPL cross-identification confirms that source is 2010 WD81; because that database record is post-discovery truth and the INT sequence still lacks a multi-night arc, the cross-identification and MPEC astrometry cross-check are not counted as additional independent validation, and the extended scan recovers all eight official MPEC PS1 nights but remains a narrow posterior-guided benchmark rather than an all-sky archival search; single-sector scan false alarms remain contaminated by artifacts/asteroids; scan z values are empirical maxima rather than calibrated global false-alarm probabilities; ZTF spatial inverse-variance weighting is an interpolated empirical approximation; the 2023 ZTF season remains an unresolved injection-sensitive inconclusive/systematics-limited window.",
     }
     out = ROOT / "paper-level-validation-summary.json"
     out.write_text(json.dumps(json_ready(output), separators=(",", ":"), allow_nan=False) + "\n", encoding="utf-8")

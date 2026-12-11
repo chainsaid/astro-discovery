@@ -417,6 +417,16 @@ class ArchivalValidationHelpers(unittest.TestCase):
         self.assertIsNone(output["min_target_z"])
         self.assertFalse(output["all_above_control"])
 
+    def test_ztf_ablation_filters_selected_seasons_before_combined_scan(self):
+        cube = np.arange(3 * 2 * 2).reshape(3, 2, 2)
+        rows = [{"group": "2020"}, {"group": "2024"}, {"group": "2024"}]
+        filtered, filtered_rows = ztf_ablation_validation.select_season_exposures(cube, rows, ["2024"])
+        self.assertEqual(filtered.shape[0], 2)
+        self.assertEqual([row["group"] for row in filtered_rows], ["2024", "2024"])
+        np.testing.assert_array_equal(filtered, cube[1:])
+        with self.assertRaisesRegex(ValueError, "fewer than two"):
+            ztf_ablation_validation.select_season_exposures(cube, rows, ["2020"])
+
     def test_ztf_ablation_reports_control_margin(self):
         configurations = ztf_ablation_validation.ablation_configurations()
         self.assertEqual(len({row["name"] for row in configurations}), len(configurations))

@@ -52,6 +52,14 @@ def ablation_configurations():
     ]
 
 
+def select_season_exposures(cube, rows, seasons):
+    selected = {str(season) for season in seasons}
+    indices = [index for index, row in enumerate(rows) if str(row.get("group")) in selected]
+    if len(indices) < 2:
+        raise ValueError("selected seasons contain fewer than two exposures")
+    return cube[indices], [rows[index] for index in indices]
+
+
 def scan_configuration(cube, rows, states, light_time, planetary, group, config):
     if group == "combined":
         indices = list(range(len(rows)))
@@ -129,6 +137,7 @@ def main():
     args = parser.parse_args()
     started = time.time()
     cube, rows = load_exposures(args.stacks, args.validation_metrics)
+    cube, rows = select_season_exposures(cube, rows, args.seasons)
     states, light_time, planetary = posterior_states(args.posterior, 0)
     groups = [str(group) for group in args.seasons] + ["combined"]
     configurations = ablation_configurations()

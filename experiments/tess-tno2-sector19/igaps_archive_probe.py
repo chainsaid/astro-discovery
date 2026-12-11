@@ -6,6 +6,7 @@ science images in a crowded Galactic field.  The forced-photometry scan is a
 posterior-position diagnostic only; it is not a calibrated detection statistic.
 """
 import argparse
+import hashlib
 import json
 import sqlite3
 import urllib.request
@@ -21,15 +22,46 @@ from orbit_fit import json_ready
 
 METADATA_URL = "http://www.igapsimages.org/data/sqlite/igaps-images.sqlite"
 PIXEL_SCALE_ARCSEC = 0.333
+# The public IGAPS host does not accept HTTPS connections from this environment.
+# Pin the exact archive artifacts used by the audit so an on-path attacker cannot
+# substitute different metadata/images on a cache miss or cache validation.
+ARCHIVE_SHA256 = {
+    "igaps-images.sqlite": "f2584ce9491e9ceef653fe73cb8a0ea57e7677ffdbc6e610eeda9d212be9e6a6",
+    "r1083939-4.fits.fz": "46b6993f7cff0f3390551720ff65203660c3326b29bd35ee11de69f58c3a9396",
+    "r1083941-4.fits.fz": "ebf48538cb4a3c09c5d4aad6697d8e65d5ddd938b2f0af67f177356994533137",
+    "r1083942-2.fits.fz": "11ef05e3a2f594a06bfdd2a46bd890bdf9bc77a49a9fedc5e2c4b80f2c12b53f",
+    "r1083944-2.fits.fz": "be1eb9bc7190e1a86ce2e084bd3b3a58cd2a5866e352999839878ce9f13f8e27",
+}
 
 
 def decode(value):
     return value.decode("utf-8") if isinstance(value, bytes) else value
 
 
+def sha256_file(path):
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def verify_archive_file(path):
+    expected = ARCHIVE_SHA256.get(Path(path).name)
+    if expected is None:
+        raise RuntimeError(f"no pinned SHA-256 is available for IGAPS archive file: {Path(path).name}")
+    observed = sha256_file(path)
+    if observed != expected:
+        raise RuntimeError(
+            f"IGAPS archive SHA-256 mismatch for {Path(path).name}: observed {observed}, expected {expected}"
+        )
+    return observed
+
+
 def download_file(url, path, timeout=120):
     path.parent.mkdir(parents=True, exist_ok=True)
     if path.exists() and path.stat().st_size > 0:
+        verify_archive_file(path)
         return path, "cache"
     temporary = path.with_suffix(path.suffix + ".tmp")
     with urllib.request.urlopen(url, timeout=timeout) as response, open(temporary, "wb") as handle:
@@ -39,12 +71,14 @@ def download_file(url, path, timeout=120):
                 break
             handle.write(chunk)
     temporary.replace(path)
+    verify_archive_file(path)
     return path, "download"
 
 
 def ensure_metadata(cache_dir, cache_only=False):
     path = Path(cache_dir) / "igaps-images.sqlite"
     if path.exists() and path.stat().st_size > 0:
+        verify_archive_file(path)
         return path, "cache"
     if cache_only:
         raise RuntimeError(f"missing IGAPS metadata cache: {path}")
@@ -102,6 +136,7 @@ def frame_filename(row):
 def ensure_frame(row, cache_dir, cache_only=False):
     path = Path(cache_dir) / frame_filename(row)
     if path.exists() and path.stat().st_size > 0:
+        verify_archive_file(path)
         return path, "cache"
     if cache_only:
         raise RuntimeError(f"missing IGAPS image cache: {path}")

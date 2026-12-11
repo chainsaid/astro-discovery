@@ -468,6 +468,15 @@ class ArchivalValidationHelpers(unittest.TestCase):
         self.assertGreater(result["z"], 10.0)
         self.assertGreater(result["aperture_z"], 10.0)
 
+    def test_igaps_archive_integrity_rejects_modified_metadata(self):
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "igaps-images.sqlite"
+            path.write_bytes(b"modified")
+            with self.assertRaisesRegex(RuntimeError, "SHA-256 mismatch"):
+                igaps_archive_probe.verify_archive_file(path)
+
     def test_igaps_sky_offset_pixels_uses_local_wcs_rotation(self):
         from astropy.wcs import WCS
 

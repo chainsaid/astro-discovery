@@ -36,6 +36,7 @@ def main():
     igaps = load("igaps-archive-audit-metrics.json")
     igaps_catalog = load("igaps-catalog-validation-metrics.json")
     igaps_orbit = load("igaps-orbit-consistency-metrics.json")
+    igaps_posterior_spread = igaps_catalog.get("posterior_predictive_spread_at_first_r_exposure") or {}
 
     def posterior_state(scan, name):
         row = next((item for item in scan.get("state_results", []) if item["state_name"] == name), None)
@@ -247,8 +248,8 @@ def main():
                 },
                 "weighted_ru_mag": igaps_catalog["photometric_consistency"]["weighted_ru_mag"],
                 "expected_v_mag_no_phase": igaps_catalog["photometric_consistency"]["expected_v_mag_no_phase"],
-                "posterior_max_separation_arcsec": igaps_catalog["posterior_predictive_spread_at_first_r_exposure"]["posterior_max_separation_arcsec"],
-                "gaussian_mahalanobis_radius": igaps_catalog["posterior_predictive_spread_at_first_r_exposure"]["gaussian_mahalanobis_radius"],
+                "posterior_max_separation_arcsec": igaps_posterior_spread.get("posterior_max_separation_arcsec"),
+                "gaussian_mahalanobis_radius": igaps_posterior_spread.get("gaussian_mahalanobis_radius"),
                 "association_counted": False,
                 "orbit_consistency": {
                     "initial_chi2_including_candidate": igaps_orbit["initial_orbit_at_candidate"]["chi2_including_candidate"],

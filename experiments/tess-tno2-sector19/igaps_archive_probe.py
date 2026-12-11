@@ -56,13 +56,17 @@ def sha256_file(path):
     return digest.hexdigest()
 
 
+class ArchiveChecksumMismatch(RuntimeError):
+    pass
+
+
 def verify_archive_file(path):
     expected = ARCHIVE_SHA256.get(Path(path).name)
     if expected is None:
         raise RuntimeError(f"no pinned SHA-256 is available for IGAPS archive file: {Path(path).name}")
     observed = sha256_file(path)
     if observed != expected:
-        raise RuntimeError(
+        raise ArchiveChecksumMismatch(
             f"IGAPS archive SHA-256 mismatch for {Path(path).name}: observed {observed}, expected {expected}"
         )
     return observed
@@ -73,7 +77,7 @@ def valid_cache_file(path):
         return False
     try:
         verify_archive_file(path)
-    except RuntimeError:
+    except ArchiveChecksumMismatch:
         path.unlink()
         return False
     return True
@@ -93,7 +97,7 @@ def download_file(url, path, timeout=120):
     temporary.replace(path)
     try:
         verify_archive_file(path)
-    except RuntimeError:
+    except ArchiveChecksumMismatch:
         path.unlink()
         raise
     return path, "download"

@@ -511,6 +511,16 @@ class ArchivalValidationHelpers(unittest.TestCase):
         self.assertTrue(np.isfinite(rows[0]["ra_deg"]))
         self.assertTrue(np.isfinite(rows[0]["dec_deg"]))
 
+    def test_igaps_unpinned_cache_file_is_not_deleted(self):
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "r9999999-1.fits.fz"
+            path.write_bytes(b"intact but unpinned")
+            with self.assertRaisesRegex(RuntimeError, "no pinned SHA-256"):
+                igaps_archive_probe.valid_cache_file(path)
+            self.assertTrue(path.exists())
+
     def test_igaps_invalid_cache_file_is_discarded_for_retry(self):
         import tempfile
 

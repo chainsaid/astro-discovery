@@ -6,6 +6,7 @@ persists in independent halves rather than arising from one night or artifact.
 import argparse
 import json
 import time
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -91,6 +92,67 @@ def scan_subset(cube, rows, states, light_time, planetary, indices, workers=1, l
     return output
 
 
+def leave_one_night_index_sets(rows):
+    nights = sorted({int(np.floor(float(row["jd"]))) for row in rows})
+    return {
+        night: [
+            index for index, row in enumerate(rows)
+            if int(np.floor(float(row["jd"]))) != night
+        ]
+        for night in nights
+    }
+
+
+_LOO_CONTEXT = None
+
+
+def _initialize_leave_one_night(cube, rows, state, light_time, planetary, local_inverse_variance):
+    global _LOO_CONTEXT
+    _LOO_CONTEXT = (cube, rows, state, light_time, planetary, local_inverse_variance)
+
+
+def _scan_leave_one_night(job):
+    night, indices = job
+    cube, rows, state, light_time, planetary, local_inverse_variance = _LOO_CONTEXT
+    result = scan_subset(
+        cube, rows, [state], light_time, planetary, indices,
+        workers=1, local_inverse_variance=local_inverse_variance,
+    )
+    retained = set(indices)
+    result["omitted_indices"] = [index for index in range(len(rows)) if index not in retained]
+    result["omitted_exposure_count"] = int(len(rows) - len(indices))
+    return night, result
+
+
+def leave_one_night_out_scan(cube, rows, state, light_time, planetary, workers=1, local_inverse_variance=False):
+    jobs = sorted(leave_one_night_index_sets(rows).items())
+    if int(workers) > 1 and len(jobs) > 1:
+        with ProcessPoolExecutor(
+            max_workers=int(workers),
+            initializer=_initialize_leave_one_night,
+            initargs=(cube, rows, state, light_time, planetary, local_inverse_variance),
+        ) as executor:
+            results = list(executor.map(_scan_leave_one_night, jobs))
+    else:
+        _initialize_leave_one_night(cube, rows, state, light_time, planetary, local_inverse_variance)
+        results = [_scan_leave_one_night(job) for job in jobs]
+    scans = {str(night): result for night, result in results}
+    margins = [
+        result["target_z"] - result["scan_control_max_z"]
+        for result in scans.values()
+        if result["target_z"] is not None and result["scan_control_max_z"] is not None
+    ]
+    target_zs = [result["target_z"] for result in scans.values() if result["target_z"] is not None]
+    return {
+        "state": state[0],
+        "nights_tested": int(len(scans)),
+        "scans": scans,
+        "min_target_z": float(min(target_zs)) if target_zs else None,
+        "min_control_margin_z": float(min(margins)) if margins else None,
+        "all_above_control": bool(margins) and len(margins) == len(scans) and all(margin > 0.0 for margin in margins),
+    }
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--stacks", type=Path, required=True)
@@ -101,18 +163,12 @@ def main():
     parser.add_argument("--workers", type=int, default=1)
     parser.add_argument("--local-inverse-variance", action="store_true", help="weight pixels by spatially varying local noise maps")
     parser.add_argument("--subsets", nargs="+", default=["first-half", "second-half", "odd-nights", "even-nights"])
+    parser.add_argument("--leave-one-night-out", action="store_true", help="scan the invariant least-squares orbit after omitting each whole observing night")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     started = time.time()
     cube, rows = load_exposures(args.stacks, args.validation_metrics, groups=args.groups)
     states, light_time, planetary = posterior_states(args.posterior, args.samples)
-    subsets = {}
-    for name in args.subsets:
-        indices = subset_indices(len(rows), name, jds=[row["jd"] for row in rows])
-        if len(indices) < 2:
-            continue
-        subsets[name] = scan_subset(cube, rows, states, light_time, planetary, indices, workers=args.workers, local_inverse_variance=args.local_inverse_variance)
-        print(json.dumps(json_ready({name: subsets[name]}), separators=(",", ":"), allow_nan=False), flush=True)
     output = {
         "mode": "night-disjoint subset posterior-orbit ZTF validation; exposure ordering is chronological",
         "stacks": str(args.stacks),
@@ -121,18 +177,44 @@ def main():
         "groups": [str(x) for x in args.groups],
         "exposure_count": int(len(rows)),
         "posterior_sample_count_including_least_squares": int(len(states)),
-        "subsets": subsets,
         "runtime_seconds": float(time.time() - started),
         "weight_model": "spatially varying local inverse variance" if args.local_inverse_variance else "scalar inverse variance per exposure",
-        "limitations": "Subset scans reuse the same posterior orbit and quality-selected exposures as the full scan; they test internal persistence but are not independent discoveries by themselves.",
     }
-    args.out.write_text(json.dumps(json_ready(output), separators=(",", ":"), allow_nan=False) + "\n", encoding="utf-8")
-    print(json.dumps(json_ready({
-        "subsets": {
-            key: {"z": row["target_z"], "control_max_z": row["scan_control_max_z"], "exposures": row["exposure_count"]}
-            for key, row in subsets.items()
+    if args.leave_one_night_out:
+        leave_one = leave_one_night_out_scan(
+            cube, rows, states[0], light_time, planetary,
+            workers=args.workers, local_inverse_variance=args.local_inverse_variance,
+        )
+        output["mode"] = "leave-one-night-out fixed least-squares-orbit ZTF validation"
+        output["leave_one_night_out"] = leave_one
+        output["limitations"] = "Leave-one-night-out scans test fixed-orbit persistence against night-specific artifacts; they reuse the same quality-selected exposures and posterior orbit, and their controls are for the least-squares track rather than the full posterior-scan family."
+        summary = {
+            "leave_one_night_out": {
+                "nights": leave_one["nights_tested"],
+                "min_target_z": leave_one["min_target_z"],
+                "min_control_margin_z": leave_one["min_control_margin_z"],
+                "all_above_control": leave_one["all_above_control"],
+            }
         }
-    }), separators=(",", ":"), allow_nan=False), flush=True)
+    else:
+        subsets = {}
+        for name in args.subsets:
+            indices = subset_indices(len(rows), name, jds=[row["jd"] for row in rows])
+            if len(indices) < 2:
+                continue
+            subsets[name] = scan_subset(cube, rows, states, light_time, planetary, indices, workers=args.workers, local_inverse_variance=args.local_inverse_variance)
+            print(json.dumps(json_ready({name: subsets[name]}), separators=(",", ":"), allow_nan=False), flush=True)
+        output["subsets"] = subsets
+        output["limitations"] = "Subset scans reuse the same posterior orbit and quality-selected exposures as the full scan; they test internal persistence but are not independent discoveries by themselves."
+        summary = {
+            "subsets": {
+                key: {"z": row["target_z"], "control_max_z": row["scan_control_max_z"], "exposures": row["exposure_count"]}
+                for key, row in subsets.items()
+            }
+        }
+    output["runtime_seconds"] = float(time.time() - started)
+    args.out.write_text(json.dumps(json_ready(output), separators=(",", ":"), allow_nan=False) + "\n", encoding="utf-8")
+    print(json.dumps(json_ready(summary), separators=(",", ":"), allow_nan=False), flush=True)
 
 
 if __name__ == "__main__":

@@ -374,6 +374,23 @@ class ArchivalValidationHelpers(unittest.TestCase):
         self.assertEqual(output["least_squares"]["target_z"], 4.0)
         self.assertEqual(output["least_squares"]["control_max_z"], 2.5)
 
+    def test_leave_one_night_out_omits_repeat_exposures_together(self):
+        rows = [{"jd": 100.2}, {"jd": 100.6}, {"jd": 101.2}]
+        index_sets = ztf_subset_validation.leave_one_night_index_sets(rows)
+        self.assertEqual(index_sets[100], [2])
+        self.assertEqual(index_sets[101], [0, 1])
+
+        def fake_scan_subset(cube, rows, states, light_time, planetary, indices, **kwargs):
+            return {"target_z": float(len(indices)), "scan_control_max_z": 0.5}
+
+        with mock.patch.object(ztf_subset_validation, "scan_subset", side_effect=fake_scan_subset):
+            output = ztf_subset_validation.leave_one_night_out_scan(
+                np.zeros((3, 2, 2)), rows, ("least_squares", None, {}), False, True, workers=1
+            )
+        self.assertEqual(output["nights_tested"], 2)
+        self.assertEqual(output["scans"]["100"]["omitted_indices"], [0, 1])
+        self.assertTrue(output["all_above_control"])
+
     def test_subset_indices_keep_repeat_exposures_on_same_night_together(self):
         jds = [100.2, 100.6, 101.2, 101.6, 102.2]
         first = ztf_subset_validation.subset_indices(5, "first-half", jds=jds)

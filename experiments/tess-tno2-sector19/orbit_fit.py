@@ -129,10 +129,26 @@ class SkyObservation:
     observer_position_ecliptic_au: tuple | list | None = None
     observer_velocity_ecliptic_au_day: tuple | list | None = None
     rate_half_step_day: float | None = None
+    rate_minus_offset_day: float | None = None
+    rate_plus_offset_day: float | None = None
     observer_rate_minus_position_ecliptic_au: tuple | list | None = None
     observer_rate_minus_velocity_ecliptic_au_day: tuple | list | None = None
     observer_rate_plus_position_ecliptic_au: tuple | list | None = None
     observer_rate_plus_velocity_ecliptic_au_day: tuple | list | None = None
+    measurement_covariance: tuple | list | None = None
+
+
+def observation_rate_offsets(observation, default_half_step_day):
+    half = float(default_half_step_day)
+    if observation is not None and observation.rate_half_step_day is not None:
+        half = float(observation.rate_half_step_day)
+    minus_offset = -half
+    plus_offset = half
+    if observation is not None and observation.rate_minus_offset_day is not None:
+        minus_offset = float(observation.rate_minus_offset_day)
+    if observation is not None and observation.rate_plus_offset_day is not None:
+        plus_offset = float(observation.rate_plus_offset_day)
+    return minus_offset, plus_offset
 
 
 def observation_observer_state_ecliptic(observation, jd=None):
@@ -145,12 +161,12 @@ def observation_observer_state_ecliptic(observation, jd=None):
     if observation.observer_position_ecliptic_au is not None:
         delta = jd - float(observation.jd)
         if observation.rate_half_step_day is not None:
-            half = float(observation.rate_half_step_day)
+            minus_offset, plus_offset = observation_rate_offsets(observation, observation.rate_half_step_day)
             endpoint_states = [
-                (-half,
+                (minus_offset,
                  observation.observer_rate_minus_position_ecliptic_au,
                  observation.observer_rate_minus_velocity_ecliptic_au_day),
-                (half,
+                (plus_offset,
                  observation.observer_rate_plus_position_ecliptic_au,
                  observation.observer_rate_plus_velocity_ecliptic_au_day),
             ]
@@ -480,22 +496,22 @@ def direction_light_time(dense_state, reference_emission_jd, observer_jd, observ
 
 
 def predict_observation_light_time(dense_state, reference_emission_jd, jd, rate_half_step_day=0.05, observation=None):
-    if observation is not None and observation.rate_half_step_day is not None:
-        rate_half_step_day = float(observation.rate_half_step_day)
+    minus_offset, plus_offset = observation_rate_offsets(observation, rate_half_step_day)
     direction, distance = direction_light_time(
         dense_state, reference_emission_jd, jd, observation=observation
     )
     ra, dec = ra_dec(direction)
     east, north = tangent_basis(ra, dec)
     before, _ = direction_light_time(
-        dense_state, reference_emission_jd, jd - rate_half_step_day, observation=observation
+        dense_state, reference_emission_jd, jd + minus_offset, observation=observation
     )
     after, _ = direction_light_time(
-        dense_state, reference_emission_jd, jd + rate_half_step_day, observation=observation
+        dense_state, reference_emission_jd, jd + plus_offset, observation=observation
     )
     delta = after - before
-    east_rate = float(np.degrees(np.dot(delta, east) / (2.0 * rate_half_step_day)))
-    north_rate = float(np.degrees(np.dot(delta, north) / (2.0 * rate_half_step_day)))
+    rate_span_day = plus_offset - minus_offset
+    east_rate = float(np.degrees(np.dot(delta, east) / rate_span_day))
+    north_rate = float(np.degrees(np.dot(delta, north) / rate_span_day))
     return {
         "ra_deg": ra,
         "dec_deg": dec,
@@ -576,18 +592,16 @@ def evaluate_chain(
     dense_state = None
     if light_time:
         max_light_time = float(max(rho1, rho2)) / C_AU_DAY
-        max_rate_half_step = max(
-            float(observation.rate_half_step_day) if observation.rate_half_step_day is not None else 0.05
+        rate_endpoints = [
+            observation.jd + offset - max_light_time
             for observation in observations
-        )
-        earliest = min(
-            observation.jd - max_rate_half_step - max_light_time
-            for observation in observations
-        )
-        latest = max(
-            observation.jd + max_rate_half_step - max_light_time
-            for observation in observations
-        )
+            for offset in observation_rate_offsets(
+                observation,
+                observation.rate_half_step_day if observation.rate_half_step_day is not None else 0.05,
+            )
+        ]
+        earliest = min(rate_endpoints)
+        latest = max(rate_endpoints)
         dense_state = dense_two_body_span(
             r1,
             v1,
@@ -792,6 +806,8 @@ def json_ready(value):
         return [json_ready(item) for item in value]
     if isinstance(value, (np.integer, np.floating)):
         return json_ready(float(value))
+    if isinstance(value, np.ndarray):
+        return json_ready(value.tolist())
     return value
 
 

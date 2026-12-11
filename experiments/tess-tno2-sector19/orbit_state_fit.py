@@ -17,6 +17,7 @@ from orbit_fit import (
     physical_orbit,
     predict_observation,
     predict_observation_light_time,
+    observation_rate_offsets,
     ra_dec,
     tangent_basis,
     unit_vector,
@@ -35,14 +36,13 @@ def evaluate_state(
 ):
     observations = sorted(observations, key=lambda row: row.jd)
     if light_time:
-        max_rate_half_step = max(
-            float(row.rate_half_step_day) if row.rate_half_step_day is not None else 0.05
-            for row in observations
-        )
         emission_jds = [
-            row.jd + sign * max_rate_half_step - 65.0 / C_AU_DAY
+            row.jd + offset - 65.0 / C_AU_DAY
             for row in observations
-            for sign in (-1.0, 1.0)
+            for offset in observation_rate_offsets(
+                row,
+                row.rate_half_step_day if row.rate_half_step_day is not None else 0.05,
+            )
         ]
         dense = dense_two_body_span(
             r0,
@@ -87,8 +87,16 @@ def evaluate_state(
         north_rate_residual = predicted["north_rate_deg_day"] - observed_north_rate
         observation_position_sigma = observation.position_sigma_arcsec or position_sigma_arcsec
         observation_rate_sigma = observation.rate_sigma_deg_day or rate_sigma_deg_day
-        position_normalized.extend([east_arcsec / observation_position_sigma, north_arcsec / observation_position_sigma])
-        rate_normalized.extend([east_rate_residual / observation_rate_sigma, north_rate_residual / observation_rate_sigma])
+        if observation.measurement_covariance is not None:
+            covariance = np.asarray(observation.measurement_covariance, dtype=float)
+            residual = np.array([east_arcsec, north_arcsec, east_rate_residual, north_rate_residual], dtype=float)
+            chol = np.linalg.cholesky(covariance)
+            whitened = np.linalg.solve(chol, residual)
+            position_normalized.extend(whitened[:2])
+            rate_normalized.extend(whitened[2:])
+        else:
+            position_normalized.extend([east_arcsec / observation_position_sigma, north_arcsec / observation_position_sigma])
+            rate_normalized.extend([east_rate_residual / observation_rate_sigma, north_rate_residual / observation_rate_sigma])
         rows.append({
             "label": observation.label,
             "position_residual_arcsec": [east_arcsec, north_arcsec],

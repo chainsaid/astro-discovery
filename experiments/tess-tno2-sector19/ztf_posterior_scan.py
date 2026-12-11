@@ -11,7 +11,7 @@ from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 import numpy as np
-from scipy.ndimage import gaussian_filter, shift
+from scipy.ndimage import gaussian_filter, median_filter, shift
 
 from orbit_ephemeris import cartesian_posterior_states, dense_from_state, evenly_spaced_rows, sample_state
 from orbit_fit import PALOMAR_COORDINATES, SkyObservation, direction_light_time, json_ready, ra_dec, topocentric_observer_state_ecliptic
@@ -93,7 +93,144 @@ def strong_residual_mask(cube, noise, sigma=4.0):
     bright in one difference image are artifacts rather than useful target flux.
     """
     noise = np.maximum(np.asarray(noise, dtype=float), 1e-12)
-    return np.abs(cube) > float(sigma) * noise[:, None, None]
+    scale = noise if getattr(noise, "ndim", 0) == 3 else noise[:, None, None]
+    return np.abs(cube) > float(sigma) * scale
+
+
+def local_noise_maps(cube, fallback_noise, size=11):
+    """Estimate spatially varying robust noise in ZTF difference images.
+
+    Scalar per-exposure MAD underestimates noise near dense subtraction-artifact
+    regions. A local median-absolute-value map is robust to isolated residuals
+    while still tracking spatially correlated noise amplification.
+    """
+    fallback_noise = np.maximum(np.asarray(fallback_noise, dtype=float), 1e-12)
+    maps = []
+    for image, scalar in zip(cube, fallback_noise):
+        filled = np.nan_to_num(image, nan=0.0)
+        local = median_filter(np.abs(filled), size=int(size), mode="nearest") / 0.6744897501960817
+        invalid = ~np.isfinite(image)
+        local[invalid] = np.nan
+        finite = np.isfinite(local) & (local > 0.0)
+        floor = 0.5 * float(scalar)
+        local = np.where(finite, np.maximum(local, floor), np.nan)
+        maps.append(local)
+    return np.array(maps)
+
+
+def repeated_residual_mask(cube, noise, sigma=3.0, min_count=2):
+    """Mask pixels with repeated significant same-static-pixel residuals.
+
+    A moving TNO is below single-exposure depth and does not repeatedly sit on
+    the same detector pixel, while subtraction artifacts around stars often
+    recur in a subset of exposures even when their time median is weak.
+    """
+    noise = np.maximum(np.asarray(noise, dtype=float), 1e-12)
+    scale = noise if getattr(noise, "ndim", 0) == 3 else noise[:, None, None]
+    significant = np.abs(cube) > float(sigma) * scale
+    return np.count_nonzero(significant, axis=0) >= int(min_count)
+
+
+def prediction_pixel_offsets(rows):
+    """Pixel displacement of each exposure's prediction relative to the median epoch."""
+    reference = rows[len(rows) // 2]
+    offsets = []
+    for row in rows:
+        dx, dy, _, _ = sky_offset_to_pixels(
+            row["ra_pred"], row["dec_pred"], reference["ra_pred"], reference["dec_pred"]
+        )
+        offsets.append((dx, dy))
+    return offsets
+
+
+def sky_aligned_static_mask(cube, noise, rows, repeated_sigma=3.0, min_count=2, min_shift_px=2.0):
+    """Mask recurring static-sky residuals without masking an on-prediction mover.
+
+    Validation cutouts are recentered on the moving prediction. Because the
+    prediction moves by many cutout widths over the season, there is often no
+    single reference frame overlapping all exposures. This routine therefore
+    compares every pair of exposures after shifting the first into the second
+    exposure's prediction-centered frame. Overlapping significant pixels are
+    unioned as one static-sky artifact using the same pairwise integer shift
+    that detected them. Once a component reaches ``min_count`` exposures, its
+    positions are projected into every exposure and masked there,
+    including weaker copies of the same artifact. Pairs separated by less than
+    ``min_shift_px`` are skipped because an exactly predicted moving source is
+    indistinguishable from a static residual on those pairs.
+    """
+    offsets = prediction_pixel_offsets(rows)
+    noise_array = np.asarray(noise, dtype=float)
+    if noise_array.ndim == 3:
+        scale = np.maximum(noise_array, 1e-12)
+    else:
+        scale = np.maximum(noise_array, 1e-12)[:, None, None]
+    significance = np.abs(cube) / scale
+    significance[~np.isfinite(significance)] = 0.0
+
+    parent = {}
+
+    def find(node):
+        parent.setdefault(node, node)
+        root = node
+        while parent[root] != root:
+            root = parent[root]
+        while parent[node] != node:
+            following = parent[node]
+            parent[node] = root
+            node = following
+        return root
+
+    def union(first_node, second_node):
+        first_root = find(first_node)
+        second_root = find(second_node)
+        if first_root != second_root:
+            parent[second_root] = first_root
+
+    height, width = cube.shape[1:]
+    for first in range(len(cube)):
+        for second in range(first + 1, len(cube)):
+            dx = offsets[first][0] - offsets[second][0]
+            dy = offsets[first][1] - offsets[second][1]
+            if np.hypot(dx, dy) < float(min_shift_px):
+                continue
+            aligned_first = integer_shift_image(significance[first], dx, dy)
+            overlap_second = (
+                (aligned_first > float(repeated_sigma))
+                & (significance[second] > float(repeated_sigma))
+            )
+            ys, xs = np.nonzero(overlap_second)
+            shift_x = int(round(dx))
+            shift_y = int(round(dy))
+            for x_second, y_second in zip(xs, ys):
+                x_first = int(x_second - shift_x)
+                y_first = int(y_second - shift_y)
+                if 0 <= x_first < width and 0 <= y_first < height:
+                    union(
+                        (first, x_first, y_first),
+                        (second, int(x_second), int(y_second)),
+                    )
+
+    components = {}
+    for node in parent:
+        components.setdefault(find(node), set()).add(node)
+    artifact_nodes = set()
+    for nodes in components.values():
+        if len({node[0] for node in nodes}) >= int(min_count):
+            artifact_nodes.update(nodes)
+
+    mask = np.zeros(cube.shape, dtype=bool)
+    for first, x_first, y_first in artifact_nodes:
+        mask[first, y_first, x_first] = True
+        for second in range(len(cube)):
+            if second == first:
+                continue
+            dx = offsets[first][0] - offsets[second][0]
+            dy = offsets[first][1] - offsets[second][1]
+            x_second = int(round(x_first + dx))
+            y_second = int(round(y_first + dy))
+            if 0 <= x_second < width and 0 <= y_second < height:
+                mask[second, y_second, x_second] = True
+    return mask
 
 
 def centered_detection_score(stacked, noise_radius=60.0, peak_radius=6.0):
@@ -307,6 +444,10 @@ def main():
     parser.add_argument("--earth-center-observer", action="store_true")
     parser.add_argument("--integer-pixel", action="store_true")
     parser.add_argument("--no-artifact-mask", action="store_true")
+    parser.add_argument("--strong-residual-sigma", type=float, default=4.0)
+    parser.add_argument("--repeated-residual-sigma", type=float, default=3.0)
+    parser.add_argument("--repeated-residual-count", type=int, default=2)
+    parser.add_argument("--local-noise-size", type=int, default=11)
     args = parser.parse_args()
 
     cube, rows = load_exposures(args.stacks, args.validation_metrics, groups=args.groups)
@@ -314,8 +455,18 @@ def main():
     if args.no_artifact_mask:
         artifact_mask = np.zeros(clipped.shape, dtype=bool)
     else:
-        persistent_mask = static_artifact_mask(clipped)
-        artifact_mask = strong_residual_mask(cube, noise) | persistent_mask[None, :, :]
+        noise_for_mask = noise
+        if args.local_noise_size > 1:
+            noise_for_mask = local_noise_maps(cube, noise, size=args.local_noise_size)
+        sky_static_mask = sky_aligned_static_mask(
+            cube, noise_for_mask, rows,
+            repeated_sigma=args.repeated_residual_sigma,
+            min_count=args.repeated_residual_count,
+        )
+        artifact_mask = (
+            strong_residual_mask(cube, noise_for_mask, sigma=args.strong_residual_sigma)
+            | sky_static_mask
+        )
     if np.any(artifact_mask):
         clipped[artifact_mask] = np.nan
     states, light_time, planetary = posterior_states(args.posterior, args.samples)
@@ -329,6 +480,7 @@ def main():
     finite_controls = [row["control_max_z"] for row in results if row["control_max_z"] is not None]
     output = {
         "mode": "ZTF shift-and-stack scan along planetary Cartesian-state posterior orbit samples; linear-interpolated subpixel shifts" if planetary else "ZTF shift-and-stack scan along TESS two-body posterior orbit samples; linear-interpolated subpixel shifts",
+        "posterior": str(args.posterior),
         "observer_model": "topocentric Palomar observer states" if not args.earth_center_observer else "Earth-center observer approximation",
         "exposure_count": int(len(rows)),
         "groups": sorted({row["group"] for row in rows}, key=int),
@@ -340,7 +492,13 @@ def main():
         "scan_control_median_z": float(np.median(finite_controls)) if finite_controls else None,
         "artifact_masked_pixel_count": int(np.count_nonzero(np.any(artifact_mask, axis=0))),
         "artifact_masked_entry_fraction": float(np.count_nonzero(artifact_mask) / artifact_mask.size),
-        "artifact_mask_model": "mask >4 sigma per-frame strong residuals plus >5 sigma time-persistent residual pixels" if not args.no_artifact_mask else "disabled",
+        "artifact_mask_model": (
+            f"mask >{args.strong_residual_sigma} sigma per-frame strong residuals plus static-sky-aligned "
+            f"pixels recurring in at least {args.repeated_residual_count} exposures "
+            f"at >{args.repeated_residual_sigma} sigma, then masked in all overlapping exposures; "
+            f"local noise size {args.local_noise_size}"
+            if not args.no_artifact_mask else "disabled"
+        ),
         "shift_model": "linear-interpolated subpixel shifts" if not args.integer_pixel else "integer-pixel shifts",
         "limitations": [
             "This is an archival validation scan, not yet a joint TESS+ZTF image-likelihood posterior refit.",

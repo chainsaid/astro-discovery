@@ -37,17 +37,11 @@ class OffsetPredictor:
         return self.base.displacement_arcsec(jd0, jd1)
 
 
-def control_offsets(radius_arcsec):
-    diagonal = float(radius_arcsec) / np.sqrt(2.0)
+def control_offsets(radius_arcsec, count=8):
+    angles = 2.0 * np.pi * np.arange(int(count)) / int(count)
     return [
-        (radius_arcsec, 0.0),
-        (-radius_arcsec, 0.0),
-        (0.0, radius_arcsec),
-        (0.0, -radius_arcsec),
-        (diagonal, diagonal),
-        (diagonal, -diagonal),
-        (-diagonal, diagonal),
-        (-diagonal, -diagonal),
+        (float(radius_arcsec) * float(np.cos(angle)), float(radius_arcsec) * float(np.sin(angle)))
+        for angle in angles
     ]
 
 
@@ -55,7 +49,9 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--validation", type=Path, default=Path("ps1-validation-exact-metrics.json"))
     parser.add_argument("--cache-dir", type=Path, default=Path("ps1-cache"))
-    parser.add_argument("--offset-arcsec", type=float, default=180.0)
+    parser.add_argument("--offset-arcsec", type=float, default=180.0, help="legacy single radius used when --offset-radii-arcsec is not set")
+    parser.add_argument("--offset-radii-arcsec", default=None, help="comma-separated control radii")
+    parser.add_argument("--direction-count", type=int, default=8)
     parser.add_argument("--residual-limit-arcsec", type=float, default=60.0)
     parser.add_argument("--cache-only", action="store_true")
     parser.add_argument("--out", type=Path, default=Path("ps1-false-match-metrics.json"))
@@ -80,7 +76,14 @@ def main():
         for night in sorted(queries)
     ]
     base_predictor = OrbitPredictor(state, center_jds, margin_days=2.0, planetary=True)
-    offsets = control_offsets(args.offset_arcsec)
+    radii = [float(args.offset_arcsec)] if args.offset_radii_arcsec is None else [
+        float(x) for x in str(args.offset_radii_arcsec).split(",") if x.strip()
+    ]
+    offsets = [
+        (radius, east, north)
+        for radius in radii
+        for east, north in control_offsets(radius, count=args.direction_count)
+    ]
     trials = []
     accepted = 0
     strong_accepted = 0
@@ -89,7 +92,7 @@ def main():
         center_jd = real["track"]["center_jd"]
         base_ra, base_dec, _ = base_predictor.position(center_jd)
         cos_dec = np.cos(np.radians(base_dec))
-        for east, north in offsets:
+        for radius, east, north in offsets:
             control_ra = float(base_ra + east / (3600.0 * cos_dec))
             control_dec = float(base_dec + north / 3600.0)
             rows, cache_path, source = query_cone(
@@ -117,6 +120,7 @@ def main():
             strong_accepted += int(is_strong)
             trials.append({
                 "night": int(night),
+                "offset_radius_arcsec": float(radius),
                 "offset_east_arcsec": float(east),
                 "offset_north_arcsec": float(north),
                 "query_ra_deg": control_ra,
@@ -138,7 +142,8 @@ def main():
     output = {
         "mode": "nearby-field Pan-STARRS moving-track false-match calibration",
         "validation": str(args.validation),
-        "offset_arcsec": float(args.offset_arcsec),
+        "offset_radii_arcsec": [float(x) for x in radii],
+        "direction_count": int(args.direction_count),
         "strong_validation_nights": sorted(strong_nights),
         "trial_count": trial_count,
         "accepted_count": accepted,

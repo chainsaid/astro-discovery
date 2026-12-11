@@ -10,6 +10,7 @@ from orbit_fit import json_ready
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--scan-metrics", nargs="+", type=Path, required=True)
+    parser.add_argument("--chain-metrics", type=Path, required=True)
     parser.add_argument("--out", type=Path, default=Path("survey-scaling-metrics.json"))
     parser.add_argument("--full-ccd-width", type=int, default=2048)
     parser.add_argument("--margin", type=int, default=8)
@@ -46,6 +47,9 @@ def main():
     full_ccd_seconds = mean_seconds * position_factor
     survey_trials = full_ccd_trials * args.survey_ccds
     survey_gpu_hours = full_ccd_seconds * args.survey_ccds / 3600.0
+    chain = json.loads(args.chain_metrics.read_text(encoding="utf-8")) if args.chain_metrics else {}
+    bootstrap_count = int(chain.get("bootstrap_count", 1000))
+    bootstrap_exceedances = int(chain.get("bootstrap_exceedances_chi2_le_observed", 0))
     output = {
         "mode": "GPU all-sky scan scaling and trials-budget estimate",
         "benchmark_rows": rows,
@@ -73,9 +77,14 @@ def main():
         },
         "false_alarm_context": {
             "raw_scan_trials_are_not_independent": True,
-            "benchmark_chain_bootstrap_count": 1000,
-            "benchmark_chain_bootstrap_exceedances": 0,
-            "benchmark_chain_one_sided_upper_rate": 1.0 / 1001.0,
+            "benchmark_chain_bootstrap_method": chain.get("bootstrap_method", "independent random bootstrap mixtures of per-epoch control trials"),
+            "benchmark_chain_bootstrap_count": bootstrap_count,
+            "benchmark_chain_bootstrap_exceedances": bootstrap_exceedances,
+            "benchmark_chain_control_ensemble_rate": chain.get("bootstrap_empirical_exceedance_rate"),
+            "benchmark_chain_exact_control_ensemble": chain.get("bootstrap_is_exact_control_ensemble", False),
+            "benchmark_chain_synchronized_control_count": chain.get("trial_count"),
+            "benchmark_chain_synchronized_empirical_rate": chain.get("empirical_exceedance_rate"),
+            "benchmark_chain_control_rate_caveat": "Cartesian control-chain combinations reuse a small number of correlated per-sector scramble realizations, so ensemble rates are conditional diagnostics rather than fresh-scramble upper bounds.",
             "paper_scan_control_note": "Han et al. report 4064 forward detections and 3610 control detections before linking, showing that single-scan detections are dominated by artifacts/asteroids; cross-sector orbital consistency is the relevant false-alarm test.",
         },
         "limitations": "This is a hardware/data-volume scaling estimate, not a completed all-sky search. Full-CCD scanning requires spatial tiling because the dense position-velocity cube cannot reside in GPU memory. Static-sky fitting, FFI download/calibration, scattered-light rejection, linking, and archival validation are additional costs not included in the GPU scan timing.",

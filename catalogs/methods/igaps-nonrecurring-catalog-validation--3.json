@@ -1,0 +1,34 @@
+{
+  "capabilities": [
+    "igaps-dr1-catalog",
+    "int-wfc-science-images",
+    "jpl-smallbody-identification"
+  ],
+  "controls": [
+    "detections required in both independent r_U frames and both independent g frames",
+    "no IPHAS i/Ha/r_I counterpart at the same catalog position",
+    "stellar-class zero-error-bit catalog quality cuts",
+    "direct forced photometry at the catalog position in all four science frames",
+    "local overlap surface-density upper bound for other strict non-recurring duplicate sources",
+    "posterior predictive-cloud offset and photometric consistency checks",
+    "post-association planetary-orbit refit comparison with the published elements",
+    "eight same-radius directional control refits, restarted from the actual solution as an optimizer test",
+    "leave-one-PS1-night-out prediction improvements with TESS-only initialization",
+    "post-designation JPL Small-Body Identification position, magnitude, and topocentric-rate cross-check"
+  ],
+  "entrypoint": "experiments/tess-tno2-sector19/igaps_orbit_consistency.py",
+  "id": "igaps-nonrecurring-catalog-validation",
+  "kind": "methods",
+  "limitations": "The public INT sequence is a single approximately eight-minute sequence, so it cannot independently measure the slow TNO rate or provide a multi-night arc. Orbit consistency is strong: the actual association is the best of the tested same-radius directions, the joint refit is close to the published orbit, all four per-exposure catalog positions remain mutually consistent with one orbit under both RA-offset conventions, and adding the point improves held-out PS1 predictions. The current JPL Small-Body Database places 2010 WD81 within 0.2 arcsec of the source with matching magnitude and topocentric rates, confirming the source identity. Because that database is post-discovery truth in this reproduction, the cross-identification is an identity audit and must not be counted as independent blind validation evidence. The uniform-Poisson density check is also not a full slow-moving asteroid/TNO population model, so the archival sequence remains a strong supported association rather than a complete statistical false-alarm proof.",
+  "sources": [
+    "https://www.aanda.org/articles/aa/full_html/2020/06/aa37333-19",
+    "https://vizier.cds.unistra.fr/viz-bin/VizieR?-source=V/165",
+    "https://ssd-api.jpl.nasa.gov/doc/sb_ident.html"
+  ],
+  "title": "IGAPS non-recurring duplicate-source association validation",
+  "version": 3,
+  "speed_px_day": [
+    0.0,
+    10.0
+  ]
+}

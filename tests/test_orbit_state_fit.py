@@ -49,6 +49,14 @@ class OrbitStateFit(unittest.TestCase):
         self.assertLess(result["chi2"], 1e-4)
         self.assertTrue(result["physical"])
 
+
+    def test_position_only_observation_contributes_no_rate_residuals(self):
+        jd1, r1, v1, observations = self.synthetic_case()
+        position_only = replace(observations[0], measure_rate=False)
+        result = evaluate_state([position_only], jd1, r1, v1, light_time=False)
+        self.assertEqual(len(result["normalized_residuals"]), 2)
+        self.assertIsNone(result["epochs"][0]["rate_residual_deg_day"])
+
     def test_state_fit_improves_a_perturbed_synthetic_orbit(self):
         jd1, r1, v1, observations = self.synthetic_case()
         initial = {"jd": jd1, "r_au": r1 + np.array([2e-4, -1e-4, 1e-4]), "v_au_day": v1}

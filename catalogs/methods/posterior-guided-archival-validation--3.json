@@ -1,0 +1,35 @@
+{
+  "capabilities": [
+    "ztf-difference-images",
+    "panstarrs-dr2-detection-catalog"
+  ],
+  "controls": [
+    "displaced parallel-track controls",
+    "leave-one-night-out ZTF validation",
+    "within-night moving-pair requirement",
+    "static-source recurrence rejection",
+    "orbit-direction and rate consistency cuts",
+    "persistent and per-frame subtraction artifact masks",
+    "spatially varying local inverse-variance weighting",
+    "nearby-field Pan-STARRS false-match controls",
+    "leave-one-ground-night-out orbit validation",
+    "night-disjoint chronological and odd-even ZTF subset scans",
+    "candidate-blanked displaced-track moving-source injection sensitivity tests",
+    "fixed-orbit weighting and artifact-mask preprocessing ablations"
+  ],
+  "entrypoint": "experiments/tess-tno2-sector19/ztf_extended_archive.py",
+  "id": "posterior-guided-archival-validation",
+  "kind": "methods",
+  "limitations": "Validation is posterior-guided rather than an independent all-sky archival survey. ZTF exposures are photometrically scaled, resampled into a common tangent frame, and stacked with spatially varying local inverse-variance weights. That weighting is an empirical approximation because shifted inverse-variance maps are interpolated rather than exactly propagated, and scan z values remain empirical maxima over posterior samples, positions, and controls rather than calibrated global false-alarm probabilities. The 2023 ZTF season remains inconclusive/systematics-limited despite injection-tested sensitivity. Seasonal injection sensitivity is nonuniform: 0.25x reference-flux injected tracks exceed controls in 2020, 2022, and 2024, while 2021 requires 1.0x in its five-exposure season and 2023 requires 0.5x. Preprocessing ablations leave the combined archive positive under all tested weighting/masking choices, but show that 2023 is explicitly weighting/systematics dependent. PS1 astrometry is compressed to one linear moving track per night; nearby-field false-match controls are empirical and not a full-sky false-match census. Public IGAPS/INT coverage is shallow single-night science-image coverage with no consistent duplicate-exposure forced-photometry detection and is not counted as validation.",
+  "sources": [
+    "https://arxiv.org/abs/2611.18452v1",
+    "https://catalogs.mast.stsci.edu/panstarrs/",
+    "https://irsa.ipac.caltech.edu/Missions/ztf.html"
+  ],
+  "title": "Posterior-guided moving-source validation in ground-based archives",
+  "version": 3,
+  "speed_px_day": [
+    0.0,
+    10.0
+  ]
+}

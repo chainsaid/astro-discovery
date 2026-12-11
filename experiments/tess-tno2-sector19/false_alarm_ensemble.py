@@ -145,8 +145,12 @@ def evaluate_file(args):
     if target_z is None:
         target_z = float(args.threshold_z)
 
-    shift_count = min(int(args.shift_count), max(1, len(tau) - 1))
-    shifts = np.linspace(1, len(tau) - 1, shift_count, dtype=int)
+    max_shift_count = max(1, len(tau) - 1)
+    if args.all_shifts:
+        shifts = np.arange(1, len(tau), dtype=int)
+    else:
+        shift_count = min(int(args.shift_count), max_shift_count)
+        shifts = np.unique(np.linspace(1, len(tau) - 1, shift_count, dtype=int))
     rows = []
     started = time.time()
     for index, shift in enumerate(shifts):
@@ -259,6 +263,7 @@ def main():
     parser.add_argument("--ephemeris-step-hours", type=float, default=3.0)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--shift-count", type=int, default=48)
+    parser.add_argument("--all-shifts", action="store_true", help="evaluate every nonzero circular time shift")
     parser.add_argument("--sectors", type=int, default=3)
     parser.add_argument("--threshold-z", type=float, default=7.0)
     parser.add_argument("--bin-hours", type=float, default=3.0)

@@ -1,0 +1,44 @@
+{
+  "alternative": "Residual starlight, detector systematics, or main-belt asteroids line up by chance across epochs and archives.",
+  "discovery": {
+    "dec": 38.94,
+    "end": "2023-12-31",
+    "ra": 79.04,
+    "radius": 0.35,
+    "start": "2019-11-29"
+  },
+  "discovery_capabilities": [
+    "tess-ffi-cutout",
+    "gpu-cupy-scan",
+    "image-level-astrometric-measurement"
+  ],
+  "discovery_note": "Blind curved-path detections in TESS Sectors 19, 59, and 73 must pass segment consistency and link into a physically plausible orbit without benchmark truth.",
+  "holdout_note": "Independent evidence uses posterior-guided ZTF image stacks and Pan-STARRS moving-source tracks; all four night-disjoint chronological/odd-even halves of the 71-exposure ZTF archive independently exceed their scan controls, and all 62 combined leave-one-whole-night-out scans remain above control. Robust positive ZTF evidence is counted in 2021 and 2024, with 2022 positive but less uniformly robust and 2020 marginal; the inconclusive/systematics-limited 2023 season, sparse late-2019 groups, shallow/inconclusive public IGAPS coverage, and inaccessible Subaru data are not counted as positive evidence.",
+  "id": "tno2-sector19-guided",
+  "kind": "hypotheses",
+  "last_pilot": "experiments/tess-tno2-sector19/README.md",
+  "prediction": "The same moving source should be recovered blindly in multiple TESS sectors, pass temporal-consistency cuts, link across epochs, and appear in independent ground archives at posterior-predicted positions.",
+  "rejection": "The hypothesis would be weakened if control chains reached the observed cross-epoch chi2, injections showed the pipeline insensitive at the measured flux, independent archival tracks were consistent with displaced controls, or the unresolved 2023 ZTF systematics/inconsistency were shown to arise from an incorrect orbit rather than archive/systematic limitations; failed downloads or inaccessible archives are not evidence against the object.",
+  "sources": [
+    "https://arxiv.org/abs/2611.18452v1",
+    "https://www.anthropic.com/research/new-dwarf-planet-hidden-in-public-data"
+  ],
+  "speed_px_day": [
+    1.0,
+    6.0
+  ],
+  "title": "Blind multi-epoch recovery of the published TESS TNO-2 signal",
+  "validation": {
+    "dec": 38.94,
+    "end": "2025-01-31",
+    "ra": 83.5,
+    "radius": 1.5,
+    "start": "2010-01-01"
+  },
+  "validation_capabilities": [
+    "ground-astrometry",
+    "ztf-public-difference-images",
+    "panstarrs-dr2-detections"
+  ],
+  "version": 3
+}

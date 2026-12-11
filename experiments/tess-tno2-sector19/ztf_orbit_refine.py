@@ -27,12 +27,20 @@ def prepare_cube(cube, clip_sigma=5.0):
 
 def weighted_mean_stack(cube, inverse_variance, min_fraction=0.6):
     finite = np.isfinite(cube)
-    weight_cube = np.where(finite, inverse_variance[:, None, None], 0.0)
+    inverse_variance = np.asarray(inverse_variance, dtype=float)
+    if inverse_variance.ndim == 1:
+        weight_cube = np.where(finite, inverse_variance[:, None, None], 0.0)
+    elif inverse_variance.shape == cube.shape:
+        weight_cube = np.where(finite & np.isfinite(inverse_variance), inverse_variance, 0.0)
+    else:
+        raise ValueError("inverse_variance must be per-exposure or match the cube shape")
     weight_sum = weight_cube.sum(axis=0)
+    contributing = finite & (weight_cube > 0.0)
     stacked = np.sum(
-        np.where(finite, cube * inverse_variance[:, None, None], 0.0), axis=0
+        np.where(finite, cube * weight_cube, 0.0), axis=0
     ) / np.maximum(weight_sum, 1e-12)
-    stacked[finite.sum(axis=0) < max(2, int(min_fraction * len(cube)))] = np.nan
+    insufficient = contributing.sum(axis=0) < max(2, int(min_fraction * len(cube)))
+    stacked[insufficient | (weight_sum <= 0.0)] = np.nan
     return stacked
 
 

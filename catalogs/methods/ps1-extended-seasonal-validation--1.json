@@ -1,0 +1,29 @@
+{
+  "capabilities": [
+    "panstarrs-dr2-detections",
+    "posterior-guided-archival-validation",
+    "planetary-cartesian-orbit-refit"
+  ],
+  "controls": [
+    "frozen pre-scan orbit supplies query centers; MPEC positions are used only after scan completion",
+    "small time-constrained MAST PS1 DR2 TAP cone queries tile each opposition-season moving track",
+    "within-night moving pairs must pass quality, direction, rate, linearity, and posterior-position cuts; strict and relaxed pair tiers are reported separately",
+    "per-night duplicate tracks are prioritized by posterior-orbit residual rather than numerical two-point-fit roundoff",
+    "non-target accepted tracks remain visible as corridor diagnostics instead of being hidden",
+    "orbit refits use residual-selected scan tracks without MPEC positions and are tested by leave-one-extension-night-out refits initialized from the pre-extension orbit"
+  ],
+  "entrypoint": "experiments/tess-tno2-sector19/ps1_extended_validation.py",
+  "id": "ps1-extended-seasonal-validation",
+  "kind": "methods",
+  "limitations": "The scan is posterior-guided along a narrow frozen-orbit corridor, not an all-sky archival search. Relaxed two-detection nights are weaker than multi-point tracks, corridor non-target counts are diagnostics rather than a formal moving-population false-alarm model, and orbit refits use compressed within-night astrometry with approximate local noise rather than the official MPC solution.",
+  "sources": [
+    "https://mast.stsci.edu/vo-tap/api/v0.1/ps1dr2/sync",
+    "https://minorplanetcenter.net/mpec/K26/K26XG2.html"
+  ],
+  "title": "Extended posterior-guided Pan-STARRS seasonal validation",
+  "version": 1,
+  "speed_px_day": [
+    0.0,
+    10.0
+  ]
+}

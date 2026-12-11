@@ -94,13 +94,18 @@ def evaluate_state(
             whitened = np.linalg.solve(chol, residual)
             position_normalized.extend(whitened[:2])
             rate_normalized.extend(whitened[2:])
+            measured_rate_residual = [float(east_rate_residual), float(north_rate_residual)]
         else:
             position_normalized.extend([east_arcsec / observation_position_sigma, north_arcsec / observation_position_sigma])
-            rate_normalized.extend([east_rate_residual / observation_rate_sigma, north_rate_residual / observation_rate_sigma])
+            if observation.measure_rate:
+                rate_normalized.extend([east_rate_residual / observation_rate_sigma, north_rate_residual / observation_rate_sigma])
+                measured_rate_residual = [float(east_rate_residual), float(north_rate_residual)]
+            else:
+                measured_rate_residual = None
         rows.append({
             "label": observation.label,
             "position_residual_arcsec": [east_arcsec, north_arcsec],
-            "rate_residual_deg_day": [float(east_rate_residual), float(north_rate_residual)],
+            "rate_residual_deg_day": measured_rate_residual,
             "predicted": predicted,
         })
 
@@ -122,6 +127,16 @@ def evaluate_state(
             "v_au_day": [float(x) for x in v0],
         },
     }
+
+
+def measurement_residual_count(observations):
+    count = 0
+    for observation in observations:
+        if observation.measurement_covariance is not None or observation.measure_rate:
+            count += 4
+        else:
+            count += 2
+    return count
 
 
 def fit_state_orbit(
@@ -150,7 +165,7 @@ def fit_state_orbit(
                 planetary=planetary,
             )
         except (ValueError, FloatingPointError):
-            return np.full(len(observations) * 4 + 2, 100.0)
+            return np.full(measurement_residual_count(observations) + 2, 100.0)
         penalty = 0.0 if result["physical"] else 10.0
         return np.concatenate([result["normalized_residuals"], [penalty, penalty]])
 

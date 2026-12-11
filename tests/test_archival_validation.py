@@ -503,6 +503,21 @@ class ArchivalValidationHelpers(unittest.TestCase):
                 igaps_catalog_validation.canonical_votable_table_sha256(tampered_path),
             )
 
+
+    def test_igaps_cache_only_checksum_mismatch_preserves_cache(self):
+        import tempfile
+
+        xml = "<VOTABLE><RESOURCE><TABLE><FIELD name='x' datatype='int'/><DATA><TABLEDATA><TR><TD>1</TD></TR></TABLEDATA></DATA></TABLE></RESOURCE></VOTABLE>"
+        with tempfile.TemporaryDirectory() as directory:
+            cache_dir = Path(directory)
+            path = cache_dir / igaps_catalog_validation.query_catalog_cache_name(10.0, 20.0, 0.1)
+            path.write_text(xml, encoding="utf-8")
+            with self.assertRaises(RuntimeError):
+                igaps_catalog_validation.query_catalog(
+                    10.0, 20.0, 0.1, cache_dir, cache_only=True, expected_sha256="0" * 64
+                )
+            self.assertTrue(path.exists())
+
     def test_igaps_weighted_mean_uses_inverse_variance(self):
         value, error = igaps_catalog_validation.weighted_mean([21.0, 22.0], [0.1, 0.5])
         self.assertAlmostEqual(value, 21.038461538461537)

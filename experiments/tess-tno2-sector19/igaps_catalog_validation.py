@@ -99,6 +99,8 @@ def query_catalog(ra, dec, radius_deg, cache_dir, cache_only=False, expected_sha
         try:
             verify_catalog_cache(path, expected_sha256=expected_sha256)
         except RuntimeError:
+            if cache_only:
+                raise
             path.unlink()
         else:
             return path, "cache"

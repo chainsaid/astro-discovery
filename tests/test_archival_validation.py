@@ -480,6 +480,19 @@ class ArchivalValidationHelpers(unittest.TestCase):
         self.assertGreater(offset_seconds, 66.0)
         self.assertLess(offset_seconds, 68.5)
 
+    def test_igaps_ephemeris_uses_int_topocentric_observer(self):
+        state = {"jd": 2456899.7, "r_au": [50.0, 0.0, 0.0], "v_au_day": [0.0, 0.0002, 0.0]}
+        with mock.patch.object(
+            igaps_archive_probe,
+            "topocentric_observer_state_ecliptic",
+            return_value=(np.zeros(3), np.zeros(3)),
+        ) as observer:
+            igaps_archive_probe.int_topocentric_ephemeris(state, [2456899.72])
+        self.assertEqual(observer.call_count, 1)
+        args = observer.call_args.args
+        self.assertAlmostEqual(args[0], 2456899.72)
+        self.assertEqual(tuple(args[1:]), igaps_archive_probe.INT_COORDINATES)
+
     def test_igaps_archive_integrity_rejects_modified_metadata(self):
         import tempfile
 

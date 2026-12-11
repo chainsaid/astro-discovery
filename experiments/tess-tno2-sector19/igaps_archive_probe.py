@@ -18,11 +18,12 @@ from astropy.io import fits
 from astropy.time import Time
 from astropy.wcs import WCS
 
-from orbit_ephemeris import cartesian_posterior_states, ephemeris_from_state
-from orbit_fit import json_ready
+from orbit_ephemeris import cartesian_posterior_states, dense_from_state
+from orbit_fit import SkyObservation, direction_light_time, json_ready, ra_dec, topocentric_observer_state_ecliptic
 
 METADATA_URL = "http://www.igapsimages.org/data/sqlite/igaps-images.sqlite"
 PIXEL_SCALE_ARCSEC = 0.333
+INT_COORDINATES = (-17.877591, 28.761925, 2348.0)
 # The public IGAPS host does not accept HTTPS connections from this environment.
 # Pin the exact archive artifacts used by the audit so an on-path attacker cannot
 # substitute different metadata/images on a cache miss or cache validation.
@@ -108,12 +109,43 @@ WHERE ra_max >= ? AND ra_min <= ? AND dec_max >= ? AND dec_min <= ?
     return rows
 
 
+def int_topocentric_ephemeris(state, jd_values, light_time=True, planetary=True):
+    dense, reference_jd = dense_from_state(state, jd_values, planetary=planetary)
+    rows = []
+    observer_cache = {}
+    for jd in jd_values:
+        key = round(float(jd), 8)
+        if key not in observer_cache:
+            position, velocity = topocentric_observer_state_ecliptic(key, *INT_COORDINATES)
+            observer_cache[key] = SkyObservation(
+                "int-la-palma",
+                key,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                observer_position_ecliptic_au=tuple(float(x) for x in position),
+                observer_velocity_ecliptic_au_day=tuple(float(x) for x in velocity),
+            )
+        direction, distance = direction_light_time(
+            dense, reference_jd, float(jd), observation=observer_cache[key]
+        )
+        ra, dec = ra_dec(direction)
+        rows.append({
+            "jd": float(jd),
+            "ra_deg": float(ra),
+            "dec_deg": float(dec),
+            "geocentric_distance_au": float(distance),
+        })
+    return rows
+
+
 def exact_moving_coverage(rows, posterior_metrics):
     data = json.loads(Path(posterior_metrics).read_text(encoding="utf-8"))
     states = cartesian_posterior_states(data, 0)
     state = states[0]
     light_time = bool(data["planetary_state_least_squares"].get("light_time", True))
-    ephemeris = ephemeris_from_state(state, [row["midpoint_jd"] for row in rows], light_time=light_time, planetary=True)
+    ephemeris = int_topocentric_ephemeris(state, [row["midpoint_jd"] for row in rows], light_time=light_time, planetary=True)
     exact = []
     for row, position in zip(rows, ephemeris):
         if row["ra_min"] <= position["ra_deg"] <= row["ra_max"] and row["dec_min"] <= position["dec_deg"] <= row["dec_max"]:

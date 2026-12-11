@@ -51,7 +51,7 @@ def artifact_mask(cube, raw_cube, noise, strong_sigma, repeated_sigma, repeated_
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--stacks", type=Path, default=Path("ztf-validation-14d-all/ztf-stacks-complete.npz"))
+    parser.add_argument("--stacks", type=Path, default=Path("ztf-validation-14d-all/ztf-stacks.npz"))
     parser.add_argument("--validation-metrics", type=Path, default=Path("ztf-validation-14d-all/ztf-validation-metrics.json"))
     parser.add_argument("--posterior", type=Path, default=Path("orbit-state-posterior-joint-imagelevel.json"))
     parser.add_argument("--groups", nargs="*", default=None)
@@ -97,8 +97,8 @@ def main():
             "injected_total_flux": float(total_flux),
             "recovered": bool(
                 best["target"]["z"] is not None
-                and best["control_max_z"] is not None
-                and best["target"]["z"] > best["control_max_z"]
+                and finite_controls
+                and best["target"]["z"] > float(np.max(finite_controls))
                 and max(abs(best["target"]["x"] or 99.0), abs(best["target"]["y"] or 99.0)) <= 2.0
             ),
             "best_state": best["state_name"],

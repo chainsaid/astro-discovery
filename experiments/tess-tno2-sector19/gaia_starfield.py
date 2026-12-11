@@ -216,4 +216,3 @@ def subtract_gaia_model(source, psf_size=11, factor=2, power=1.4, progress=None)
         "median_abs_residual_minus_static_median": float(residual_median),
     }
     return residuals, models, coefficients, diagnostics
-

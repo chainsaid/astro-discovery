@@ -2,7 +2,7 @@
 
 This scans independent ZTF difference-image cubes along posterior orbit samples.
 It is closer to the archival validation in Han et al. than a single linearly
-corrected track, while still using integer-pixel shifts for speed.
+corrected track, with linear-interpolated subpixel shifts by default.
 """
 import argparse
 import json

@@ -468,6 +468,18 @@ class ArchivalValidationHelpers(unittest.TestCase):
         self.assertGreater(result["z"], 10.0)
         self.assertGreater(result["aperture_z"], 10.0)
 
+    def test_igaps_exposure_midpoint_uses_tdb_orbit_timescale(self):
+        from astropy.time import Time
+        import astropy.units as u
+
+        utstart = "2014-08-30T05:22:11.7"
+        exptime = 30.07
+        expected_utc = Time(utstart, format="isot", scale="utc") + exptime / 2.0 * u.s
+        jd = igaps_archive_probe.exposure_midpoint_tdb_jd(utstart, exptime)
+        offset_seconds = (jd - expected_utc.jd) * 86400.0
+        self.assertGreater(offset_seconds, 66.0)
+        self.assertLess(offset_seconds, 68.5)
+
     def test_igaps_archive_integrity_rejects_modified_metadata(self):
         import tempfile
 

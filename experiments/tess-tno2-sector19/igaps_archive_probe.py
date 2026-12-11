@@ -13,6 +13,7 @@ import urllib.request
 from pathlib import Path
 
 import numpy as np
+import astropy.units as u
 from astropy.io import fits
 from astropy.time import Time
 from astropy.wcs import WCS
@@ -85,6 +86,11 @@ def ensure_metadata(cache_dir, cache_only=False):
     return download_file(METADATA_URL, path, timeout=600)[0], "download"
 
 
+def exposure_midpoint_tdb_jd(utstart, exptime_seconds):
+    midpoint_utc = Time(utstart, format="isot", scale="utc") + float(exptime_seconds) / 2.0 * u.s
+    return float(midpoint_utc.tdb.jd)
+
+
 def broad_rows(sqlite_path, ra_range=(60.0, 82.5), dec_range=(36.8, 41.0)):
     query = """
 SELECT run,ccd,band,utstart,exptime,depth,qcgrade,uni_cal,fieldid,seeing,photzp,
@@ -98,7 +104,7 @@ WHERE ra_max >= ? AND ra_min <= ? AND dec_max >= ? AND dec_min <= ?
     for row in rows:
         for key in ("band", "utstart", "qcgrade", "fieldid", "url"):
             row[key] = decode(row[key])
-        row["midpoint_jd"] = float(Time(row["utstart"], format="isot", scale="utc").jd + float(row["exptime"]) / 86400.0 / 2.0)
+        row["midpoint_jd"] = exposure_midpoint_tdb_jd(row["utstart"], row["exptime"])
     return rows
 
 

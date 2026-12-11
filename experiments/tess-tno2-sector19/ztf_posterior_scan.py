@@ -131,6 +131,53 @@ def repeated_residual_mask(cube, noise, sigma=3.0, min_count=2):
     return np.count_nonzero(significant, axis=0) >= int(min_count)
 
 
+def prediction_pixel_offsets(rows):
+    """Pixel displacement of each exposure's prediction relative to the median epoch."""
+    reference = rows[len(rows) // 2]
+    offsets = []
+    for row in rows:
+        dx, dy, _, _ = sky_offset_to_pixels(
+            row["ra_pred"], row["dec_pred"], reference["ra_pred"], reference["dec_pred"]
+        )
+        offsets.append((dx, dy))
+    return offsets
+
+
+def sky_aligned_static_mask(cube, noise, rows, persistent_sigma=5.0, repeated_sigma=3.0, min_count=2):
+    """Mask recurring static-sky residuals without masking an on-prediction mover.
+
+    Validation cutouts are recentered on the moving prediction, so a source on
+    that prediction repeatedly lands on the same output pixels while static-sky
+    artifacts shift.  This routine first shifts exposures back into a common
+    static-sky frame, detects persistent/repeated residuals there, and then
+    shifts the resulting masks back into each prediction-centered exposure.
+    """
+    offsets = prediction_pixel_offsets(rows)
+    aligned_cube = []
+    aligned_noise = []
+    noise_array = np.asarray(noise, dtype=float)
+    for index, (image, (dx, dy)) in enumerate(zip(cube, offsets)):
+        aligned_cube.append(integer_shift_image(image, dx, dy))
+        if noise_array.ndim == 3:
+            aligned_noise.append(integer_shift_image(noise_array[index], dx, dy))
+    aligned_cube = np.array(aligned_cube)
+    if noise_array.ndim == 3:
+        scale = np.maximum(np.array(aligned_noise), 1e-12)
+    else:
+        scale = np.maximum(noise_array, 1e-12)[:, None, None]
+    significance = np.abs(aligned_cube) / scale
+    significance[~np.isfinite(significance)] = 0.0
+    static_mask = (
+        (np.nanmedian(np.abs(significance), axis=0) > float(persistent_sigma))
+        | (np.count_nonzero(significance > float(repeated_sigma), axis=0) >= int(min_count))
+    )
+    exposure_masks = []
+    for dx, dy in offsets:
+        shifted = integer_shift_image(static_mask.astype(float), -dx, -dy)
+        exposure_masks.append(shifted > 0.5)
+    return np.array(exposure_masks)
+
+
 def centered_detection_score(stacked, noise_radius=60.0, peak_radius=6.0):
     weight = gaussian_filter(np.isfinite(stacked).astype(float), 0.8)
     smoothed = gaussian_filter(np.nan_to_num(stacked, nan=0.0), 0.8)
@@ -353,17 +400,18 @@ def main():
     if args.no_artifact_mask:
         artifact_mask = np.zeros(clipped.shape, dtype=bool)
     else:
-        persistent_mask = static_artifact_mask(clipped)
         noise_for_mask = noise
         if args.local_noise_size > 1:
             noise_for_mask = local_noise_maps(cube, noise, size=args.local_noise_size)
-        repeated_mask = repeated_residual_mask(
-            cube, noise_for_mask, sigma=args.repeated_residual_sigma, min_count=args.repeated_residual_count
+        sky_static_mask = sky_aligned_static_mask(
+            cube, noise_for_mask, rows,
+            persistent_sigma=5.0,
+            repeated_sigma=args.repeated_residual_sigma,
+            min_count=args.repeated_residual_count,
         )
         artifact_mask = (
             strong_residual_mask(cube, noise_for_mask, sigma=args.strong_residual_sigma)
-            | persistent_mask[None, :, :]
-            | repeated_mask[None, :, :]
+            | sky_static_mask
         )
     if np.any(artifact_mask):
         clipped[artifact_mask] = np.nan
@@ -391,8 +439,9 @@ def main():
         "artifact_masked_pixel_count": int(np.count_nonzero(np.any(artifact_mask, axis=0))),
         "artifact_masked_entry_fraction": float(np.count_nonzero(artifact_mask) / artifact_mask.size),
         "artifact_mask_model": (
-            f"mask >{args.strong_residual_sigma} sigma per-frame strong residuals, >5 sigma time-persistent pixels, "
-            f"and pixels significant in at least {args.repeated_residual_count} exposures at >{args.repeated_residual_sigma} sigma; local noise size {args.local_noise_size}"
+            f"mask >{args.strong_residual_sigma} sigma per-frame strong residuals plus static-sky-aligned "
+            f"pixels persistent at >5 sigma or significant in at least {args.repeated_residual_count} exposures "
+            f"at >{args.repeated_residual_sigma} sigma; local noise size {args.local_noise_size}"
             if not args.no_artifact_mask else "disabled"
         ),
         "shift_model": "linear-interpolated subpixel shifts" if not args.integer_pixel else "integer-pixel shifts",

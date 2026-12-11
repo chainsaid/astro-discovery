@@ -18,9 +18,8 @@ from ztf_posterior_scan import (
     load_exposures,
     orbit_pixel_track,
     posterior_states,
-    repeated_residual_mask,
     scan_posterior,
-    static_artifact_mask,
+    sky_aligned_static_mask,
     strong_residual_mask,
 )
 
@@ -38,14 +37,18 @@ def inject_gaussian_track(cube, dx, dy, total_flux, sigma=1.0):
     return injected
 
 
-def artifact_mask(cube, raw_cube, noise, strong_sigma, repeated_sigma, repeated_count, local_noise_size):
+def artifact_mask(cube, raw_cube, noise, rows, strong_sigma, repeated_sigma, repeated_count, local_noise_size):
     noise_for_mask = noise
     if local_noise_size > 1:
         noise_for_mask = local_noise_maps(raw_cube, noise, size=local_noise_size)
     return (
         strong_residual_mask(raw_cube, noise_for_mask, sigma=strong_sigma)
-        | static_artifact_mask(cube)[None, :, :]
-        | repeated_residual_mask(raw_cube, noise_for_mask, sigma=repeated_sigma, min_count=repeated_count)[None, :, :]
+        | sky_aligned_static_mask(
+            raw_cube, noise_for_mask, rows,
+            persistent_sigma=5.0,
+            repeated_sigma=repeated_sigma,
+            min_count=repeated_count,
+        )
     )
 
 
@@ -78,7 +81,7 @@ def main():
         injected_raw = inject_gaussian_track(raw_cube, dx, dy, total_flux, sigma=args.psf_sigma_pixel)
         clipped, inverse_variance, noise = prepare_cube(injected_raw)
         mask = artifact_mask(
-            clipped, injected_raw, noise,
+            clipped, injected_raw, noise, rows,
             args.strong_residual_sigma, args.repeated_residual_sigma,
             args.repeated_residual_count, args.local_noise_size,
         )

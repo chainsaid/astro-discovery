@@ -68,6 +68,34 @@ class ArchivalValidationHelpers(unittest.TestCase):
         self.assertLess(float(np.nanmedian(local[:, 5:15])), 1.8)
         self.assertGreater(float(np.nanmedian(local[:, 24:])), 1.8)
 
+    def test_sky_aligned_static_mask_does_not_mask_on_prediction_mover(self):
+        ref_ra, ref_dec = 80.0, 39.0
+
+        def prediction_for_offset(dx, dy=0.0):
+            world = ztf_posterior_scan.ZTF_CD_DEG_PIXEL @ np.array([dx, dy])
+            return {"ra_pred": ref_ra + float(world[0]), "dec_pred": ref_dec + float(world[1])}
+
+        rows = [prediction_for_offset(dx) for dx in (-4.0, 0.0, 4.0)]
+        cube = np.zeros((3, 21, 21))
+        # A source following the moving prediction remains centered.
+        cube[:, 10, 10] = 4.0
+        # A static-sky residual moves opposite the prediction in these
+        # prediction-centered coordinates.
+        for image, x in zip(cube, (14, 10, 6)):
+            image[10, x] += 5.0
+        noise = np.ones(3)
+        mask = ztf_posterior_scan.sky_aligned_static_mask(
+            cube, noise, rows, persistent_sigma=4.5, repeated_sigma=3.0, min_count=2
+        )
+        self.assertTrue(mask[0, 10, 14])
+        self.assertTrue(mask[1, 10, 10])
+        self.assertTrue(mask[2, 10, 6])
+        self.assertFalse(mask[0, 9, 10])
+        self.assertFalse(mask[2, 9, 10])
+        # Center is masked in the middle exposure only because it coincides
+        # with the static artifact there, not merely because the mover repeats.
+        self.assertFalse(mask[0, 10, 10] and mask[2, 10, 10])
+
     def test_ztf_sky_offset_sign_matches_detector_orientation(self):
         # x positive is west, y positive is south for the benchmark ZTF cutouts.
         dx, dy, east, north = ztf_posterior_scan.sky_offset_to_pixels(80.001, 39.0, 80.0, 39.0)

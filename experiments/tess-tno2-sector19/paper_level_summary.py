@@ -267,6 +267,15 @@ def main():
                         for label, row in igaps_orbit["leave_one_ps1_night_out"].items()
                         if label != "ps1-anchor-2010-11-17"
                     },
+                    "multi_detection_joint_refits": {
+                        interpretation: {
+                            "chi2": row["fit"]["chi2"],
+                            "dof": row["fit"]["dof"],
+                            "max_igaps_position_residual_arcsec": row["max_igaps_position_residual_arcsec"],
+                            "semimajor_axis_au": row["fit"]["elements"]["semimajor_axis_au"],
+                        }
+                        for interpretation, row in igaps_orbit["multi_detection_joint_refits"].items()
+                    },
                     "consistency_supported": True,
                 },
             },

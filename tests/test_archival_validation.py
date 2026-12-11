@@ -524,6 +524,34 @@ class ArchivalValidationHelpers(unittest.TestCase):
         self.assertAlmostEqual(error, 0.09805806760209324)
 
 
+
+    def test_igaps_multi_detection_positions_use_catalog_offsets(self):
+        association = {
+            "ra_deg": 10.0,
+            "dec_deg": 60.0,
+            "ru_offset_ra_arcsec": 0.0,
+            "ru_offset_dec_arcsec": 0.0,
+            "g_offset_ra_arcsec": 0.5,
+            "g_offset_dec_arcsec": 0.25,
+            "ru2_offset_ra_arcsec": 0.0,
+            "ru2_offset_dec_arcsec": 0.0,
+            "g2_offset_ra_arcsec": 0.0,
+            "g2_offset_dec_arcsec": 0.0,
+        }
+        rows = [
+            {"run": 1083939, "midpoint_jd": 2459000.0},
+            {"run": 1083941, "midpoint_jd": 2459000.1},
+            {"run": 1083942, "midpoint_jd": 2459000.2},
+            {"run": 1083944, "midpoint_jd": 2459000.3},
+        ]
+        observations = igaps_orbit_consistency.association_detection_observations(
+            {"association": association}, rows, projected_ra=True
+        )
+        g_observation = observations[1]
+        self.assertAlmostEqual((g_observation.ra_deg - 10.0) * 3600.0, 1.0, places=5)
+        self.assertAlmostEqual((g_observation.dec_deg - 60.0) * 3600.0, 0.25, places=7)
+        self.assertFalse(g_observation.measure_rate)
+
     def test_igaps_orbit_offset_radec_uses_tangent_scaling(self):
         ra, dec = igaps_orbit_consistency.offset_radec(10.0, 60.0, 0.5, 0.25)
         self.assertAlmostEqual((ra - 10.0) * 3600.0, 1.0, places=5)

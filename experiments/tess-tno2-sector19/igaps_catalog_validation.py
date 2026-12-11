@@ -220,6 +220,14 @@ def catalog_row_summary(row):
         "ru2_mag_err": number_value(row, "e_rUmag2"),
         "g_mag_err": number_value(row, "e_gmag"),
         "g2_mag_err": number_value(row, "e_gmag2"),
+        "ru_offset_ra_arcsec": number_value(row, "offRArU"),
+        "ru_offset_dec_arcsec": number_value(row, "offDErU"),
+        "ru2_offset_ra_arcsec": number_value(row, "offRArU2"),
+        "ru2_offset_dec_arcsec": number_value(row, "offDErU2"),
+        "g_offset_ra_arcsec": number_value(row, "offRAg"),
+        "g_offset_dec_arcsec": number_value(row, "offDEg"),
+        "g2_offset_ra_arcsec": number_value(row, "offRAg2"),
+        "g2_offset_dec_arcsec": number_value(row, "offDEg2"),
     }
 
 

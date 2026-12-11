@@ -102,7 +102,7 @@ def fit_case(case):
         "fit": compact_fit(fit),
         "runtime_seconds": float(time.time() - started),
     }
-    for key in ("direction_deg", "control_offset_east_arcsec", "control_offset_north_arcsec", "heldout_label"):
+    for key in ("direction_deg", "control_offset_east_arcsec", "control_offset_north_arcsec", "heldout_label", "interpretation"):
         if key in case:
             output[key] = case[key]
     if case.get("heldout_observation") is not None:
@@ -117,6 +117,37 @@ def fit_case(case):
         )
         output["heldout_prediction"] = residual_from_fit(heldout_eval, heldout.label)
     return output
+
+
+
+def association_detection_observations(catalog_metrics, posterior_metrics_rows, projected_ra=True):
+    """Reconstruct the four per-exposure positions from IGAPS detection offsets.
+
+    IGAPS uses the first r_U detection as the designated coordinate for this source.
+    The offRA/offDE columns are tabulated in arcsec as detection offsets from that
+    coordinate.  The RA column is interpreted as a tangent-projected east offset by
+    default; the caller also tests the unprojected RA-angle interpretation because
+    the catalogue documentation does not state the convention explicitly.
+    """
+    association = catalog_metrics["association"]
+    reference_ra = float(association["ra_deg"])
+    reference_dec = float(association["dec_deg"])
+    rows_by_run = {int(row["run"]): row for row in posterior_metrics_rows}
+    specifications = (
+        ("rU", "ru", 1083939),
+        ("g", "g", 1083941),
+        ("rU2", "ru2", 1083942),
+        ("g2", "g2", 1083944),
+    )
+    observations = []
+    for label, prefix, run in specifications:
+        east_arcsec = float(association[f"{prefix}_offset_ra_arcsec"])
+        north_arcsec = float(association[f"{prefix}_offset_dec_arcsec"])
+        dec = reference_dec + north_arcsec / 3600.0
+        ra_scale = np.cos(np.radians(dec)) if projected_ra else 1.0
+        ra = reference_ra + east_arcsec / (3600.0 * ra_scale)
+        observations.append(int_observation(rows_by_run[int(run)], ra, dec, label=f"igaps-{label}-{run}"))
+    return observations
 
 
 def build_cases(posterior_path, catalog_metrics, posterior_metrics_rows, leave_one_initial_state=None):
@@ -153,6 +184,16 @@ def build_cases(posterior_path, catalog_metrics, posterior_metrics_rows, leave_o
             "control_offset_east_arcsec": float(radius * np.cos(theta)),
             "control_offset_north_arcsec": float(radius * np.sin(theta)),
             "observations": observations + [control],
+            "initial_state": initial_state,
+        })
+
+    for projected_ra, interpretation in ((True, "tangent_projected_ra"), (False, "unprojected_ra_angle")):
+        multi = association_detection_observations(catalog_metrics, posterior_metrics_rows, projected_ra=projected_ra)
+        cases.append({
+            "name": f"multi_detection_joint_refit_{interpretation}",
+            "kind": "multi-detection",
+            "interpretation": interpretation,
+            "observations": observations + multi,
             "initial_state": initial_state,
         })
 
@@ -253,6 +294,21 @@ def validate(args):
             "actual_start_chi2": restarted["fit"]["chi2"],
             "difference": float(restarted["fit"]["chi2"] - original["fit"]["chi2"]),
         })
+    multi_detection = {}
+    for row in results:
+        if row["kind"] != "multi-detection":
+            continue
+        igaps_epochs = {
+            key: value for key, value in row["fit"]["epochs"].items() if key.startswith("igaps-")
+        }
+        multi_detection[row["interpretation"]] = {
+            "position_count": len(igaps_epochs),
+            "fit": row["fit"],
+            "max_igaps_position_residual_arcsec": float(max(
+                value["position_separation_arcsec"] for value in igaps_epochs.values()
+            )),
+        }
+
     loo_rows = {}
     for row in results:
         if not row["kind"].startswith("leave-one-out"):
@@ -320,11 +376,13 @@ def validate(args):
                 for row in controls
             ],
         },
+        "multi_detection_joint_refits": multi_detection,
         "leave_one_ps1_night_out": loo_rows,
         "conclusion": "Adding the IGAPS candidate to the orbit fit yields a planetary orbit very close to the published TNO-2 elements with small residuals at the candidate. This is strong evidence that a single physically consistent orbit can describe the candidate and the existing TESS/PS1 evidence, but because the candidate participates in that refit it is not independent validation by itself. Same-radius directional controls and held-out PS1-night predictions provide the non-circular consistency diagnostics reported here.",
         "leave_one_out_initialization": "TESS-only posterior least-squares state, so omitted PS1 nights cannot leak through the optimizer initialization",
         "limitations": [
-            "The IGAPS position uses the catalog coordinate as the first r_U exposure detection; residual catalog astrometric systematics are conservatively approximated by a 0.2 arcsec uncertainty.",
+            "The primary IGAPS position uses the catalog coordinate as the first r_U exposure detection; residual catalog astrometric systematics are conservatively approximated by a 0.2 arcsec uncertainty.",
+            "The multi-detection diagnostic interprets catalog offRA/offDE values as positive detection-minus-reference offsets; both tangent-projected and unprojected RA-angle conventions are refit because the documentation does not state that convention explicitly.",
             "The same-radius controls test local orbit-manifold absorption, not the full population of distant asteroids.",
             "The least-squares optimizer sometimes terminates by step tolerance with a large numerical optimality estimate, so small chi2 differences should not be overinterpreted.",
             "This diagnostic does not replace a ZTF image-likelihood-constrained posterior or a multi-night INT/Subaru arc.",

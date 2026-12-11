@@ -18,6 +18,10 @@ experiments/tess-tno2-sector19/ztf-metadata*.csv
 experiments/tess-tno2-sector19/ztf-metadata*.query.json
 experiments/tess-tno2-sector19/ztf-validation*/
 experiments/tess-tno2-sector19/ztf-extended-validation/
+experiments/tess-tno2-sector19/ztf-2025-cache/
+experiments/tess-tno2-sector19/ztf-2025-validation/
+experiments/tess-tno2-sector19/ztf-2025g-cache/
+experiments/tess-tno2-sector19/ztf-2025g-validation/
 experiments/tess-tno2-sector19/false-alarm-chain-s*/
 experiments/tess-tno2-sector19/tess-ephemeris-cache/
 experiments/tess-tno2-sector19/igaps-validation/

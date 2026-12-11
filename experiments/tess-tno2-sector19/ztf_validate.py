@@ -105,6 +105,15 @@ def load_quadratic_ephemeris(link_metrics_path, fits_metrics_epochs):
     }
 
 
+TAP_SYNC = "https://irsa.ipac.caltech.edu/TAP/sync"
+ZTF_TAP_COLUMNS = (
+    "infobits,field,ccdid,qid,rcid,fid,filtercode,pid,nid,expid,itid,imgtype,imgtypecode,"
+    "obsdate,obsjd,exptime,filefracday,seeing,airmass,moonillf,moonesb,maglimit,"
+    "crpix1,crpix2,crval1,crval2,cd11,cd12,cd21,cd22,ra,dec,"
+    "ra1,dec1,ra2,dec2,ra3,dec3,ra4,dec4,ipac_pub_date,ipac_gid"
+)
+
+
 def predict_position(ephemeris, jd):
     btjd = jd - 2457000.0
     dt = btjd - ephemeris["reference_epoch_btjd"]
@@ -170,6 +179,10 @@ def query_ztf_metadata(ra, dec, size_deg, jd_min, jd_max, cache_path):
         cache_path.parent.mkdir(parents=True, exist_ok=True)
         cache_path.write_text(text, encoding="utf-8")
         query_path.write_text(json.dumps(query, sort_keys=True), encoding="utf-8")
+    return parse_ztf_metadata_rows(text)
+
+
+def parse_ztf_metadata_rows(text):
     rows = list(csv.DictReader(io.StringIO(text)))
     for row in rows:
         for key in ["obsjd", "seeing", "maglimit", "exptime", "ra", "dec"]:
@@ -177,6 +190,51 @@ def query_ztf_metadata(ra, dec, size_deg, jd_min, jd_max, cache_path):
         for key in ["infobits", "field", "ccdid", "qid"]:
             row[key] = int(row[key])
     return rows
+
+
+def query_ztf_metadata_tap(ra, dec, size_deg, jd_min, jd_max, cache_path, fields=(703, 704, 1701, 1702), timeout=240):
+    """Query current ZTF image metadata through IRSA TAP using fixed target fields.
+
+    The TAP cone/center search is slow for month-scale moving-object windows, so
+    this experiment queries the small set of ZTF fields covering the TNO-2
+    opposition track and filters exact quadrant footprints locally.
+    """
+    fields = tuple(int(field) for field in fields)
+    query = {
+        "service": "tap",
+        "ra": round(float(ra), 6),
+        "dec": round(float(dec), 6),
+        "size_deg": round(float(size_deg), 4),
+        "jd_min": round(float(jd_min), 5),
+        "jd_max": round(float(jd_max), 5),
+        "fields": list(fields),
+    }
+    query_path = cache_path.with_name(cache_path.name + ".query.json")
+    cache_matches = False
+    if cache_path.exists() and query_path.exists():
+        try:
+            cache_matches = json.loads(query_path.read_text(encoding="utf-8")) == query
+        except json.JSONDecodeError:
+            cache_matches = False
+    if cache_matches:
+        text = cache_path.read_text(encoding="utf-8")
+        if not text.startswith("infobits,field,"):
+            cache_matches = False
+    if not cache_matches:
+        field_list = ",".join(str(field) for field in fields)
+        sql = (
+            f"select {ZTF_TAP_COLUMNS} from ztf.ztf_current_meta_sci "
+            f"where obsjd between {float(jd_min):.5f} and {float(jd_max):.5f} "
+            f"and field in ({field_list}) order by obsjd,field,rcid"
+        )
+        url = TAP_SYNC + "?" + urllib.parse.urlencode({"query": sql, "format": "csv"})
+        text = urllib.request.urlopen(url, timeout=int(timeout)).read().decode()
+        if not text.startswith("infobits,field,"):
+            raise RuntimeError(f"ZTF TAP metadata query did not return CSV: {' '.join(text[:240].split())}")
+        cache_path.parent.mkdir(parents=True, exist_ok=True)
+        cache_path.write_text(text, encoding="utf-8")
+        query_path.write_text(json.dumps(query, sort_keys=True), encoding="utf-8")
+    return parse_ztf_metadata_rows(text)
 
 
 def footprint_contains(row, ra, dec):

@@ -37,6 +37,12 @@ def inject_gaussian_track(cube, dx, dy, total_flux, sigma=1.0):
     return injected
 
 
+def peak_within_pixels(target, radius=2.0):
+    x = target.get("x")
+    y = target.get("y")
+    return bool(x is not None and y is not None and max(abs(float(x)), abs(float(y))) <= float(radius))
+
+
 def mask_track_region(cube, dx, dy, radius=6.0):
     masked = np.array(cube, dtype=float, copy=True)
     yy, xx = np.indices(cube.shape[1:])
@@ -131,14 +137,22 @@ def main():
                 best["target"]["z"] is not None
                 and finite_controls
                 and best["target"]["z"] > float(np.max(finite_controls))
-                and max(abs(best["target"]["x"] or 99.0), abs(best["target"]["y"] or 99.0)) <= 2.0
+                and peak_within_pixels(best["target"], radius=2.0)
             ),
             "best_state": best["state_name"],
             "best_target_z": best["target"]["z"],
             "best_target_peak_xy": [best["target"]["x"], best["target"]["y"]],
             "best_control_max_z": best["control_max_z"],
             "scan_control_max_z": float(np.max(finite_controls)) if finite_controls else None,
+            "injected_state_recovered": bool(
+                exact is not None
+                and exact["target"]["z"] is not None
+                and finite_controls
+                and exact["target"]["z"] > float(np.max(finite_controls))
+                and peak_within_pixels(exact["target"], radius=2.0)
+            ),
             "injected_state_target_z": exact["target"]["z"] if exact is not None else None,
+            "injected_state_target_peak_xy": [exact["target"]["x"], exact["target"]["y"]] if exact is not None else None,
             "injected_state_control_max_z": exact["control_max_z"] if exact is not None else None,
             "artifact_masked_entry_fraction": float(np.count_nonzero(mask) / mask.size),
             "scan_runtime_seconds": float(runtime),

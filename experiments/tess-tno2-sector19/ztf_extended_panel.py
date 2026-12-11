@@ -47,6 +47,7 @@ def main():
     parser.add_argument("--groups", nargs="*", default=["2020", "2021", "2022", "2023", "2024"])
     parser.add_argument("--half-width", type=int, default=18)
     parser.add_argument("--out", type=Path, default=Path("ztf-extended-least-squares-panel.png"))
+    parser.add_argument("--title", default=None)
     args = parser.parse_args()
 
     data = np.load(args.stacks)
@@ -100,7 +101,8 @@ def main():
         for row in range(2):
             axes[row, column].set_xticks([])
             axes[row, column].set_yticks([])
-    figure.suptitle(f"ZTF {args.state} moving-frame stacks (central {2 * args.half_width + 1} px)")
+    title = args.title or f"ZTF {args.state} moving-frame stacks (central {2 * args.half_width + 1} px)"
+    figure.suptitle(title, fontsize=10 if len(groups) == 1 else 12)
     figure.tight_layout()
     figure.savefig(args.out, dpi=160)
     print(json.dumps({"out": str(args.out), "state": args.state, "groups": groups}, separators=(",", ":")), flush=True)

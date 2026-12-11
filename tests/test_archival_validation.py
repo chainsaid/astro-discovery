@@ -482,17 +482,25 @@ class ArchivalValidationHelpers(unittest.TestCase):
     def test_igaps_catalog_digest_ignores_votable_timestamps(self):
         import tempfile
 
-        table = "<TABLEDATA><TR><TD>1</TD><TD>source</TD></TR></TABLEDATA>"
+        fields = "<FIELD name='x' datatype='int'/><FIELD name='source' datatype='char' arraysize='*'/>"
+        table = fields + "<DATA><TABLEDATA><TR><TD>1</TD><TD>source</TD></TR></TABLEDATA></DATA>"
         first = f"<VOTABLE><INFO name='request_date' value='one'/><RESOURCE><TABLE>{table}</TABLE></RESOURCE></VOTABLE>"
         second = f"<VOTABLE><INFO name='request_date' value='two'/><RESOURCE><TABLE>{table}</TABLE></RESOURCE></VOTABLE>"
+        tampered = f"<VOTABLE><RESOURCE><TABLE>{table.replace('int', 'double', 1)}</TABLE></RESOURCE></VOTABLE>"
         with tempfile.TemporaryDirectory() as directory:
             one = Path(directory) / "one.xml"
             two = Path(directory) / "two.xml"
             one.write_text(first, encoding="utf-8")
             two.write_text(second, encoding="utf-8")
+            tampered_path = Path(directory) / "tampered.xml"
+            tampered_path.write_text(tampered, encoding="utf-8")
             self.assertEqual(
                 igaps_catalog_validation.canonical_votable_table_sha256(one),
                 igaps_catalog_validation.canonical_votable_table_sha256(two),
+            )
+            self.assertNotEqual(
+                igaps_catalog_validation.canonical_votable_table_sha256(one),
+                igaps_catalog_validation.canonical_votable_table_sha256(tampered_path),
             )
 
     def test_igaps_weighted_mean_uses_inverse_variance(self):

@@ -35,10 +35,12 @@ CONESEARCH_ENDPOINTS = [
     "http://vizier.u-strasbg.fr/viz-bin/conesearch/V/165/igapsdr1",
 ]
 QUERY_RADIUS_DEG = 0.06
-# Canonical TABLEDATA digest for the static IGAPS DR1 cone query used below.  The
+CANONICAL_QUERY_RA_DEG = 75.25273419035113
+CANONICAL_QUERY_DEC_DEG = 38.6616149633967
+# Canonical schema+TABLEDATA digest for the static IGAPS DR1 cone query used below.  The
 # mirror is HTTP-only from this environment, so the digest prevents an on-path
 # substitution of catalog rows while ignoring volatile VOTable timestamps.
-CATALOG_TABLE_SHA256 = "795284eaa3433f4e0d0279914015738f241bb4aaee33884a63036a05dcc0d0af"
+CATALOG_TABLE_SHA256 = "3d0b3b4d661939a5a0dce7da1c16759f0b715fb8b4067fb36a302339573c445b"
 STATIC_DETECTION_COLUMNS = ("DetIDi", "DetIDHa", "DetIDrI", "DetIDi2", "DetIDHa2", "DetIDrI2")
 RU_COLUMNS = ("DetIDrU", "DetIDrU2")
 G_COLUMNS = ("DetIDg", "DetIDg2")
@@ -50,6 +52,19 @@ def canonical_votable_table_sha256(path):
     tables = [node for node in root.iter() if node.tag.endswith("TABLEDATA")]
     if len(tables) != 1:
         raise RuntimeError(f"expected exactly one VOTable TABLEDATA section in {path}")
+    fields = [node for node in root.iter() if node.tag.endswith("FIELD")]
+    if not fields:
+        raise RuntimeError(f"expected VOTable FIELD definitions in {path}")
+    def digest_schema_node(node):
+        digest.update(node.tag.encode("utf-8"))
+        digest.update(json.dumps(sorted(node.attrib.items()), separators=(",", ":")).encode("utf-8"))
+        digest.update((node.text or "").strip().encode("utf-8"))
+        for child in node:
+            digest_schema_node(child)
+        digest.update(b"\x1d")
+
+    for field in fields:
+        digest_schema_node(field)
     for row in tables[0]:
         if not row.tag.endswith("TR"):
             continue
@@ -295,13 +310,25 @@ def validate(args):
         raise RuntimeError("the IGAPS catalog validation requires duplicate uniformly calibrated r and g frames")
     query_ra = float(np.median([row["predicted_ra_deg"] for row in exact]))
     query_dec = float(np.median([row["predicted_dec_deg"] for row in exact]))
+    canonical_query = (
+        round(query_ra, 7) == round(CANONICAL_QUERY_RA_DEG, 7)
+        and round(query_dec, 7) == round(CANONICAL_QUERY_DEC_DEG, 7)
+        and float(args.radius_deg) == QUERY_RADIUS_DEG
+    )
+    expected_sha256 = args.catalog_table_sha256
+    if expected_sha256 is None:
+        if not canonical_query:
+            raise RuntimeError(
+                "non-canonical IGAPS cone queries require --catalog-table-sha256 so the HTTP-only catalog response remains integrity-pinned"
+            )
+        expected_sha256 = CATALOG_TABLE_SHA256
     catalog_path, catalog_source = query_catalog(
         query_ra,
         query_dec,
         args.radius_deg,
         args.cache_dir,
         cache_only=args.cache_only,
-        expected_sha256=CATALOG_TABLE_SHA256,
+        expected_sha256=expected_sha256,
     )
     table = parse_single_table(str(catalog_path)).to_table()
 
@@ -376,7 +403,7 @@ def validate(args):
             "path": str(catalog_path),
             "source": catalog_source,
             "row_count": int(len(table)),
-            "canonical_table_sha256": verify_catalog_cache(catalog_path, expected_sha256=CATALOG_TABLE_SHA256),
+            "canonical_table_sha256": verify_catalog_cache(catalog_path, expected_sha256=expected_sha256),
         },
         "selection": {
             "required_r_detection_prefixes": r_prefixes,
@@ -438,6 +465,7 @@ def main():
     parser.add_argument("--cache-dir", type=Path, default=Path("igaps-validation"))
     parser.add_argument("--out", type=Path, default=Path("igaps-catalog-validation-metrics.json"))
     parser.add_argument("--radius-deg", type=float, default=QUERY_RADIUS_DEG)
+    parser.add_argument("--catalog-table-sha256", default=None)
     parser.add_argument("--posterior-samples", type=int, default=32)
     parser.add_argument("--cache-only", action="store_true")
     args = parser.parse_args()

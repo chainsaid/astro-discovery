@@ -138,6 +138,17 @@ class ArchivalValidationHelpers(unittest.TestCase):
         self.assertEqual(rows[0]["rank"], 1)
         self.assertAlmostEqual(rows[0]["z"], 7.5)
 
+    def test_production_consistency_summary_counts_lower_ranked_passing_candidates(self):
+        summary = false_alarm_ensemble.production_consistency_control_summary([
+            [],
+            [{"z": 6.9}, {"z": 8.2}],
+            [{"z": 7.1}],
+        ], 8.0)
+        self.assertEqual(summary["consistency_pass_count"], 2)
+        self.assertEqual(summary["consistency_exceedances_ge_threshold"], 1)
+        self.assertEqual(summary["consistency_passing_candidate_count"], 3)
+        self.assertEqual(summary["consistency_exceeding_candidate_count"], 1)
+
     def test_ztf_metadata_query_rejects_votable_error_without_caching(self):
         error_text = """<?xml version=\"1.0\"?><VOTABLE><INFO name=\"QUERY_STATUS\" value=\"ERROR\">UsageFault: backend unavailable</INFO></VOTABLE>"""
         self.assertEqual(

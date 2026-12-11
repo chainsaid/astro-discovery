@@ -131,12 +131,17 @@ def evaluate_file(args):
     if scan_metrics is not None:
         target_matches = scan_metrics.get("post_selection_candidate_matches", [])
         normalized_matches = scan_metrics.get("post_selection_two_stage_matches") or []
-        if normalized_matches:
+        if not args.cpu and normalized_matches:
             best = min(normalized_matches, key=lambda row: row["position_error_px"])
             target_z = float(best["z"])
-        elif target_matches:
+        elif args.cpu and target_matches:
             best = min(target_matches, key=lambda row: row["position_error_px"])
             target_z = float(best["z"])
+        elif scan_metrics.get("scan_backend"):
+            raise ValueError(
+                "scan metrics do not contain the target statistic matching this control backend; "
+                "GPU ensembles require post_selection_two_stage_matches and CPU ensembles require post_selection_candidate_matches"
+            )
     if target_z is None:
         target_z = float(args.threshold_z)
 
@@ -202,6 +207,10 @@ def evaluate_file(args):
         "threshold_source": "post-selection benchmark target two-stage normalized scan z when available" if scan_metrics is not None else "manual threshold",
         "empirical_exceedances": int(exceed),
         "empirical_one_sided_rate_plus_one": float(empirical),
+        "consistency_pass_count": int(sum(row["passes_consistency"] for row in rows)),
+        "consistency_exceedances_ge_threshold": int(sum(
+            row["passes_consistency"] and row["max_z"] >= target_z for row in rows
+        )),
         "max_control_z": float(np.max(maxima)),
         "median_control_z": float(np.median(maxima)),
         "min_control_z": float(np.min(maxima)),

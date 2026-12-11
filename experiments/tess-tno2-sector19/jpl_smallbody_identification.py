@@ -16,7 +16,7 @@ from astropy import units as u
 from astropy.coordinates import Angle
 from astropy.time import Time
 
-from igaps_archive_probe import broad_rows, exact_moving_coverage, int_topocentric_ephemeris
+from igaps_archive_probe import broad_rows, ensure_metadata, exact_moving_coverage, int_topocentric_ephemeris
 from orbit_fit import json_ready
 
 API = "https://ssd-api.jpl.nasa.gov/sb_ident.api"
@@ -97,7 +97,8 @@ def model_rates_arcsec_hour(posterior_path, jd):
 def validate(args):
     catalog_metrics = json.loads(Path(args.catalog_metrics).read_text(encoding="utf-8"))
     association = catalog_metrics["association"]
-    rows = broad_rows(args.cache_dir / "igaps-images.sqlite", ra_range=(74.9, 75.6), dec_range=(38.4, 38.9))
+    sqlite_path, metadata_source = ensure_metadata(args.cache_dir, cache_only=args.cache_only)
+    rows = broad_rows(sqlite_path, ra_range=(74.9, 75.6), dec_range=(38.4, 38.9))
     exact, _ = exact_moving_coverage(rows, args.posterior)
     first_r = next(row for row in exact if int(row["run"]) == 1083939)
     jd_tdb = float(first_r["midpoint_jd"])
@@ -145,6 +146,7 @@ def validate(args):
         "mode": "post-designation JPL small-body cross-identification audit",
         "posterior": str(args.posterior),
         "catalog_metrics": str(args.catalog_metrics),
+        "metadata": {"path": str(sqlite_path), "source": metadata_source},
         "query": {
             **params,
             "midpoint_jd_tdb": jd_tdb,

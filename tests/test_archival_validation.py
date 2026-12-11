@@ -88,6 +88,16 @@ class ArchivalValidationHelpers(unittest.TestCase):
         )
         self.assertAlmostEqual(reweighted[2, 2], 2.6, places=8)
 
+    def test_weighted_mean_stack_requires_positive_weight_coverage(self):
+        cube = np.ones((2, 3, 3))
+        inverse_variance = np.ones_like(cube)
+        inverse_variance[:, 1, 1] = 0.0
+        inverse_variance[0, 1, 2] = 0.0
+        stacked = ztf_orbit_refine.weighted_mean_stack(cube, inverse_variance)
+        self.assertFalse(np.isfinite(stacked[1, 1]))
+        self.assertFalse(np.isfinite(stacked[1, 2]))
+        self.assertTrue(np.isfinite(stacked[0, 0]))
+
     def test_scan_posterior_constant_offset_recenters_injected_track(self):
         offset = np.array([5.0, -3.0])
         cube = np.zeros((2, 31, 31))

@@ -35,10 +35,12 @@ def weighted_mean_stack(cube, inverse_variance, min_fraction=0.6):
     else:
         raise ValueError("inverse_variance must be per-exposure or match the cube shape")
     weight_sum = weight_cube.sum(axis=0)
+    contributing = finite & (weight_cube > 0.0)
     stacked = np.sum(
         np.where(finite, cube * weight_cube, 0.0), axis=0
     ) / np.maximum(weight_sum, 1e-12)
-    stacked[finite.sum(axis=0) < max(2, int(min_fraction * len(cube)))] = np.nan
+    insufficient = contributing.sum(axis=0) < max(2, int(min_fraction * len(cube)))
+    stacked[insufficient | (weight_sum <= 0.0)] = np.nan
     return stacked
 
 

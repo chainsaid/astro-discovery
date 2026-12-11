@@ -67,7 +67,7 @@ def scan_subset(cube, rows, states, light_time, planetary, indices, workers=1, l
         topocentric=True, subpixel=True,
     )
     best = results[0]
-    fixed_posterior_5 = next((row for row in results if row["state_name"] == "posterior_5"), None)
+    fixed_least_squares = next((row for row in results if row["state_name"] == "least_squares"), None)
     finite_controls = [row["control_max_z"] for row in results if row["control_max_z"] is not None]
     output = {
         "exposure_count": int(len(indices)),
@@ -81,12 +81,12 @@ def scan_subset(cube, rows, states, light_time, planetary, indices, workers=1, l
         "artifact_masked_entry_fraction": float(np.count_nonzero(mask) / mask.size),
         "runtime_seconds": float(runtime),
     }
-    if fixed_posterior_5 is not None:
-        output["posterior_5"] = {
-            "target_z": fixed_posterior_5["target"]["z"],
-            "target_peak_xy": [fixed_posterior_5["target"]["x"], fixed_posterior_5["target"]["y"]],
-            "target_center_z": fixed_posterior_5["target"]["center_z"],
-            "control_max_z": fixed_posterior_5["control_max_z"],
+    if fixed_least_squares is not None:
+        output["least_squares"] = {
+            "target_z": fixed_least_squares["target"]["z"],
+            "target_peak_xy": [fixed_least_squares["target"]["x"], fixed_least_squares["target"]["y"]],
+            "target_center_z": fixed_least_squares["target"]["center_z"],
+            "control_max_z": fixed_least_squares["control_max_z"],
         }
     return output
 
@@ -97,7 +97,7 @@ def main():
     parser.add_argument("--validation-metrics", type=Path, required=True)
     parser.add_argument("--posterior", type=Path, default=Path("orbit-state-posterior-joint-imagelevel.json"))
     parser.add_argument("--groups", nargs="+", required=True)
-    parser.add_argument("--samples", type=int, default=8)
+    parser.add_argument("--samples", type=int, default=40)
     parser.add_argument("--workers", type=int, default=1)
     parser.add_argument("--local-inverse-variance", action="store_true", help="weight pixels by spatially varying local noise maps")
     parser.add_argument("--subsets", nargs="+", default=["first-half", "second-half", "odd-nights", "even-nights"])

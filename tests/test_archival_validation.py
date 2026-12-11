@@ -13,6 +13,7 @@ try:
     import ztf_extended_archive
     import ztf_orbit_refine
     import ztf_posterior_scan
+    import ztf_subset_validation
     import ztf_validate
 except ImportError as exc:
     np = None
@@ -346,6 +347,32 @@ class ArchivalValidationHelpers(unittest.TestCase):
             })
         chosen = ztf_extended_archive.temporally_balanced_rows(rows, 3)
         self.assertEqual([row["obsjd"] for row in chosen], [100.2, 101.2, 102.2])
+
+    def test_scan_subset_reports_invariant_least_squares_orbit(self):
+        cube = np.ones((2, 7, 7))
+        noise = np.ones_like(cube)
+        rows = [{"jd": 100.0}, {"jd": 101.0}]
+        scan_results = [
+            {
+                "state_name": "posterior_0",
+                "target": {"z": 3.0, "x": 1.0, "y": 0.0, "center_z": 2.0},
+                "control_max_z": 2.0,
+            },
+            {
+                "state_name": "least_squares",
+                "target": {"z": 4.0, "x": 0.0, "y": 0.0, "center_z": 3.0},
+                "control_max_z": 2.5,
+            },
+        ]
+        with mock.patch.object(ztf_subset_validation, "prepare_cube", return_value=(cube.copy(), np.ones(2), noise)), \
+                mock.patch.object(ztf_subset_validation, "local_noise_maps", return_value=noise), \
+                mock.patch.object(ztf_subset_validation, "strong_residual_mask", return_value=np.zeros_like(cube, dtype=bool)), \
+                mock.patch.object(ztf_subset_validation, "sky_aligned_static_mask", return_value=np.zeros_like(cube, dtype=bool)), \
+                mock.patch.object(ztf_subset_validation, "scan_posterior", return_value=(scan_results, 0.1)):
+            output = ztf_subset_validation.scan_subset(cube, rows, [], False, True, [0, 1], workers=1)
+        self.assertNotIn("posterior_5", output)
+        self.assertEqual(output["least_squares"]["target_z"], 4.0)
+        self.assertEqual(output["least_squares"]["control_max_z"], 2.5)
 
     def test_subset_indices_keep_repeat_exposures_on_same_night_together(self):
         jds = [100.2, 100.6, 101.2, 101.6, 102.2]

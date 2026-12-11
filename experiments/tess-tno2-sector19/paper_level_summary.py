@@ -47,7 +47,7 @@ def main():
                 "target_z": row["target_z"],
                 "center_z": row["target_center_z"],
                 "control_max_z": row["scan_control_max_z"],
-                "posterior_5": row.get("posterior_5"),
+                "least_squares": row.get("least_squares"),
             }
             for subset, row in metrics["subsets"].items()
         }
@@ -121,8 +121,8 @@ def main():
                 "control_max_z": ztf_extended_all["scan_control_max_z"],
                 "peak_xy": [ztf_extended_all["best"]["target"]["x"], ztf_extended_all["best"]["target"]["y"]],
             },
-            "fixed_posterior_5_by_season": {
-                year: posterior_state(scan_metrics, "posterior_5")
+            "fixed_least_squares_by_season": {
+                year: posterior_state(scan_metrics, "least_squares")
                 for year, scan_metrics in sorted(ztf_extended.items())
             },
             "subset_scan": {

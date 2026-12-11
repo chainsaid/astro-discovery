@@ -43,10 +43,10 @@ def main():
     parser.add_argument("--stacks", type=Path, default=Path("ztf-extended-validation/ztf-extended-stacks.npz"))
     parser.add_argument("--validation-metrics", type=Path, default=Path("ztf-extended-validation/ztf-extended-validation-metrics.json"))
     parser.add_argument("--posterior", type=Path, default=Path("orbit-state-posterior-joint-imagelevel.json"))
-    parser.add_argument("--state", default="posterior_5")
+    parser.add_argument("--state", default="least_squares")
     parser.add_argument("--groups", nargs="*", default=["2020", "2021", "2022", "2023", "2024"])
     parser.add_argument("--half-width", type=int, default=18)
-    parser.add_argument("--out", type=Path, default=Path("ztf-extended-posterior5-panel.png"))
+    parser.add_argument("--out", type=Path, default=Path("ztf-extended-least-squares-panel.png"))
     args = parser.parse_args()
 
     data = np.load(args.stacks)

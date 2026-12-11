@@ -44,7 +44,8 @@ def quadratic_design(step_xy=0.5, step_v=0.04):
 
 def fit_score_quadratic(offsets, scores):
     offsets = np.asarray(offsets, dtype=float)
-    q = np.asarray(scores, dtype=float) ** 2
+    # For a normalized Gaussian score z, negative log likelihood is z^2 / 2.
+    q = 0.5 * np.asarray(scores, dtype=float) ** 2
     columns = [np.ones(len(offsets))]
     columns.extend(offsets[:, i] for i in range(4))
     columns.extend(-0.5 * offsets[:, i] ** 2 for i in range(4))

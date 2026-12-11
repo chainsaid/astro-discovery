@@ -29,8 +29,8 @@ class ImageLikelihoodMeasurement(unittest.TestCase):
         covariance = np.linalg.inv(hessian)
         true_peak = np.array([0.1, -0.08, 0.01, -0.005])
         gradient = hessian @ true_peak
-        q = 50.0 + offsets @ gradient - 0.5 * np.sum((offsets @ hessian) * offsets, axis=1)
-        scores = np.sqrt(q)
+        negative_loglike = 50.0 + offsets @ gradient - 0.5 * np.sum((offsets @ hessian) * offsets, axis=1)
+        scores = np.sqrt(2.0 * negative_loglike)
         fit = fit_score_quadratic(offsets, scores)
         self.assertTrue(fit["positive_definite_before_floor"])
         self.assertLess(np.max(np.abs(fit["covariance"] - covariance)), 1e-8)

@@ -22,17 +22,27 @@ from ztf_posterior_scan import (
 )
 
 
-def subset_indices(count, name):
+def subset_indices(count, name, jds=None):
     indices = list(range(int(count)))
+    if jds is None:
+        units = indices
+        unit_for_index = {index: index for index in indices}
+    else:
+        if len(jds) != len(indices):
+            raise ValueError("jds must match the exposure count")
+        unit_for_index = {index: int(np.floor(float(jds[index]))) for index in indices}
+        units = sorted(set(unit_for_index.values()))
     if name == "first-half":
-        return indices[: len(indices) // 2]
-    if name == "second-half":
-        return indices[len(indices) // 2 :]
-    if name == "odd-nights":
-        return indices[::2]
-    if name == "even-nights":
-        return indices[1::2]
-    raise ValueError(f"unknown subset {name}")
+        selected = set(units[: len(units) // 2])
+    elif name == "second-half":
+        selected = set(units[len(units) // 2 :])
+    elif name == "odd-nights":
+        selected = set(units[::2])
+    elif name == "even-nights":
+        selected = set(units[1::2])
+    else:
+        raise ValueError(f"unknown subset {name}")
+    return [index for index in indices if unit_for_index[index] in selected]
 
 
 def scan_subset(cube, rows, states, light_time, planetary, indices, workers=1, local_inverse_variance=False):
@@ -98,13 +108,13 @@ def main():
     states, light_time, planetary = posterior_states(args.posterior, args.samples)
     subsets = {}
     for name in args.subsets:
-        indices = subset_indices(len(rows), name)
+        indices = subset_indices(len(rows), name, jds=[row["jd"] for row in rows])
         if len(indices) < 2:
             continue
         subsets[name] = scan_subset(cube, rows, states, light_time, planetary, indices, workers=args.workers, local_inverse_variance=args.local_inverse_variance)
         print(json.dumps(json_ready({name: subsets[name]}), separators=(",", ":"), allow_nan=False), flush=True)
     output = {
-        "mode": "disjoint-subset posterior-orbit ZTF validation; exposure ordering is chronological",
+        "mode": "night-disjoint subset posterior-orbit ZTF validation; exposure ordering is chronological",
         "stacks": str(args.stacks),
         "validation_metrics": str(args.validation_metrics),
         "posterior": str(args.posterior),

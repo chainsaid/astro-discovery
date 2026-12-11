@@ -347,6 +347,17 @@ class ArchivalValidationHelpers(unittest.TestCase):
         chosen = ztf_extended_archive.temporally_balanced_rows(rows, 3)
         self.assertEqual([row["obsjd"] for row in chosen], [100.2, 101.2, 102.2])
 
+    def test_subset_indices_keep_repeat_exposures_on_same_night_together(self):
+        jds = [100.2, 100.6, 101.2, 101.6, 102.2]
+        first = ztf_subset_validation.subset_indices(5, "first-half", jds=jds)
+        second = ztf_subset_validation.subset_indices(5, "second-half", jds=jds)
+        odd = ztf_subset_validation.subset_indices(5, "odd-nights", jds=jds)
+        even = ztf_subset_validation.subset_indices(5, "even-nights", jds=jds)
+        night = lambda indices: {int(np.floor(jds[index])) for index in indices}
+        self.assertFalse(night(first) & night(second))
+        self.assertFalse(night(odd) & night(even))
+        self.assertEqual(sorted(odd + even), [0, 1, 2, 3, 4])
+
     def test_read_aligned_cutout_resamples_rotated_wcs_to_common_frame(self):
         import tempfile
         from astropy.io import fits

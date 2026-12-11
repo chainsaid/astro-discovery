@@ -336,6 +336,7 @@ def main():
             "orbit_refit": {
                 "extension_observation_count": ps1_extended_refit["extension_observation_count"],
                 "extension_dates": ps1_extended_refit["extension_dates"],
+                "extension_strong_accepted_count": ps1_extended_refit["extension_strong_accepted_count"],
                 "chi2": ps1_extended_refit["fit"]["chi2"],
                 "dof": ps1_extended_refit["fit"]["dof"],
                 "semimajor_axis_au": ps1_extended_refit["fit"]["elements"]["semimajor_axis_au"],

@@ -309,6 +309,21 @@ def posterior_offset_scan(rows, cache_dir, cache_only=False):
     return measurements, pair_summary
 
 
+def audit_conclusion(photometry_performed):
+    coverage = "IGAPS coverage of the moving prediction exists but is only one shallow 2014-08-30 sequence in usable r/g/u frames."
+    if not photometry_performed:
+        return (
+            coverage
+            + " Forced photometry was skipped, so this audit evaluates coverage only and makes no detection or non-detection claim."
+        )
+    return (
+        coverage
+        + " Posterior-offset forced photometry does not give a consistent detection across the duplicate r or g exposures,"
+        + " and the frames do not provide a multi-night INT arc. The INT/IGAPS leg is therefore not counted as independent"
+        + " validation in this reproduction."
+    )
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--posterior", type=Path, default=Path("orbit-state-posterior-joint-imagelevel.json"))
@@ -374,7 +389,7 @@ def main():
             "years": sorted({int(str(row["utstart"])[:4]) for row in static_uniform}),
         },
         **({"forced_photometry_diagnostic": {"measurements": measurements, "pair_consistency": pair_summary, "grid_east_arcsec": [-1.5, 1.5], "grid_north_arcsec": [-0.75, 0.75]}} if measurements is not None else {}),
-        "conclusion": "IGAPS coverage of the moving prediction exists but is only one shallow 2014-08-30 sequence in usable r/g/u frames. Posterior-offset forced photometry does not give a consistent detection across the duplicate r or g exposures, and the frames do not provide a multi-night INT arc. The INT/IGAPS leg is therefore not counted as independent validation in this reproduction.",
+        "conclusion": audit_conclusion(measurements is not None),
         "limitations": [
             "Forced photometry uses local annulus noise and approximate Gaussian PSF photometry; it is a coverage/sensitivity diagnostic, not a calibrated moving-object detection statistic.",
             "The offset grid covers the dominant posterior east-west uncertainty but is not a full posterior-image likelihood scan.",

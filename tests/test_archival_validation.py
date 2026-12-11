@@ -480,6 +480,13 @@ class ArchivalValidationHelpers(unittest.TestCase):
         self.assertGreater(offset_seconds, 66.0)
         self.assertLess(offset_seconds, 68.5)
 
+    def test_igaps_skipped_photometry_makes_no_detection_claim(self):
+        skipped = igaps_archive_probe.audit_conclusion(False)
+        measured = igaps_archive_probe.audit_conclusion(True)
+        self.assertIn("makes no detection or non-detection claim", skipped)
+        self.assertNotIn("does not give a consistent detection", skipped)
+        self.assertIn("does not give a consistent detection", measured)
+
     def test_igaps_ephemeris_uses_int_topocentric_observer(self):
         state = {"jd": 2456899.7, "r_au": [50.0, 0.0, 0.0], "v_au_day": [0.0, 0.0002, 0.0]}
         with mock.patch.object(

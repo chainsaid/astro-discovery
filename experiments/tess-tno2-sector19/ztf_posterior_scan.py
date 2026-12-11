@@ -150,13 +150,16 @@ def sky_aligned_static_mask(cube, noise, rows, repeated_sigma=3.0, min_count=2, 
     prediction moves by many cutout widths over the season, there is often no
     single reference frame overlapping all exposures. This routine therefore
     compares every pair of exposures after shifting the first into the second
-    exposure's prediction-centered frame. A pixel is masked when its significant
-    residual recurs at the same static-sky position in at least ``min_count``
-    exposures. Pairs separated by less than ``min_shift_px`` are skipped because
-    an exactly predicted moving source is indistinguishable from a static
-    residual on those pairs.
+    exposure's prediction-centered frame. Pixel coordinates are integer-rounded
+    into a common translation-only static-sky coordinate system. Once a sky
+    position is significant in at least ``min_count`` exposures, that position
+    is masked in every overlapping exposure, including weaker copies of the
+    same artifact. Pairs separated by less than ``min_shift_px`` are skipped
+    because an exactly predicted moving source is indistinguishable from a
+    static residual on those pairs.
     """
     offsets = prediction_pixel_offsets(rows)
+    integer_offsets = [(int(round(dx)), int(round(dy))) for dx, dy in offsets]
     noise_array = np.asarray(noise, dtype=float)
     if noise_array.ndim == 3:
         scale = np.maximum(noise_array, 1e-12)
@@ -164,7 +167,7 @@ def sky_aligned_static_mask(cube, noise, rows, repeated_sigma=3.0, min_count=2, 
         scale = np.maximum(noise_array, 1e-12)[:, None, None]
     significance = np.abs(cube) / scale
     significance[~np.isfinite(significance)] = 0.0
-    votes = np.zeros(cube.shape, dtype=np.int16)
+    evidence = {}
     for first in range(len(cube)):
         for second in range(first + 1, len(cube)):
             dx = offsets[first][0] - offsets[second][0]
@@ -176,13 +179,32 @@ def sky_aligned_static_mask(cube, noise, rows, repeated_sigma=3.0, min_count=2, 
                 (aligned_first > float(repeated_sigma))
                 & (significance[second] > float(repeated_sigma))
             )
-            if not np.any(overlap_second):
+            ys, xs = np.nonzero(overlap_second)
+            if len(xs) == 0:
                 continue
-            votes[second] += overlap_second.astype(np.int16)
-            overlap_first = integer_shift_image(overlap_second.astype(float), -dx, -dy) > 0.5
-            votes[first] += overlap_first.astype(np.int16)
-    required_votes = max(1, int(min_count) - 1)
-    return votes >= required_votes
+            second_x, second_y = integer_offsets[second]
+            for x, y in zip(xs, ys):
+                key = (int(x + second_x), int(y + second_y))
+                evidence.setdefault(key, set()).update((first, second))
+    artifact_keys = [
+        key for key, exposure_indices in evidence.items()
+        if len(exposure_indices) >= int(min_count)
+    ]
+    mask = np.zeros(cube.shape, dtype=bool)
+    if not artifact_keys:
+        return mask
+    global_x = np.array([key[0] for key in artifact_keys], dtype=int)
+    global_y = np.array([key[1] for key in artifact_keys], dtype=int)
+    height, width = cube.shape[1:]
+    for index, (offset_x, offset_y) in enumerate(integer_offsets):
+        local_x = global_x - offset_x
+        local_y = global_y - offset_y
+        valid = (
+            (local_x >= 0) & (local_x < width)
+            & (local_y >= 0) & (local_y < height)
+        )
+        mask[index, local_y[valid], local_x[valid]] = True
+    return mask
 
 
 def centered_detection_score(stacked, noise_radius=60.0, peak_radius=6.0):
@@ -447,7 +469,8 @@ def main():
         "artifact_mask_model": (
             f"mask >{args.strong_residual_sigma} sigma per-frame strong residuals plus static-sky-aligned "
             f"pixels recurring in at least {args.repeated_residual_count} exposures "
-            f"at >{args.repeated_residual_sigma} sigma; local noise size {args.local_noise_size}"
+            f"at >{args.repeated_residual_sigma} sigma, then masked in all overlapping exposures; "
+            f"local noise size {args.local_noise_size}"
             if not args.no_artifact_mask else "disabled"
         ),
         "shift_model": "linear-interpolated subpixel shifts" if not args.integer_pixel else "integer-pixel shifts",

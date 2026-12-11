@@ -10,7 +10,7 @@ from astropy.time import Time
 
 from igaps_archive_probe import INT_COORDINATES
 from mpec_crosscheck import fetch_mpec, parse_observation_line, parse_observations, plain_text
-from orbit_fit import AU_KM, EQUATORIAL_TO_ECLIPTIC, MU_SUN, SkyObservation, earth_state_ecliptic, json_ready, topocentric_observer_state_ecliptic
+from orbit_fit import AU_KM, EQUATORIAL_TO_ECLIPTIC, MU_SUN, SkyObservation, dense_two_body_span, earth_state_ecliptic, json_ready, orbit_elements, topocentric_observer_state_ecliptic
 from orbit_state_fit import evaluate_state, fit_state_orbit
 from ps1_extended_orbit_refit import sky_observation_from_json
 from ps1_validate import haleakala_observer_fields
@@ -140,7 +140,7 @@ def mpec_ground_observations(cache_dir, position_sigma_arcsec):
 
 def fit_payload(payload):
     name, observations, initial_state, max_nfev = payload
-    fit, _ = fit_state_orbit(observations, initial_state, light_time=True, planetary=True, max_nfev=max_nfev)
+    fit, vector = fit_state_orbit(observations, initial_state, light_time=True, planetary=True, max_nfev=max_nfev)
     c57_squared = []
     ground_squared = []
     for epoch in fit["epochs"]:
@@ -150,6 +150,17 @@ def fit_payload(payload):
             c57_squared.append(squared)
         elif epoch["label"].startswith("mpec-"):
             ground_squared.append(squared)
+    state_jd = float(initial_state["jd"])
+    common_jd = 2461200.5
+    dense = dense_two_body_span(
+        vector[:3],
+        vector[3:],
+        common_jd - state_jd - 1.0,
+        common_jd - state_jd + 1.0,
+        planetary=True,
+        reference_jd=state_jd,
+    )
+    common_state = dense(common_jd - state_jd)
     return {
         "name": name,
         "observation_count": len(observations),
@@ -157,6 +168,14 @@ def fit_payload(payload):
         "dof": fit["dof"],
         "optimizer_success": bool(fit["optimizer"]["success"]),
         "elements": fit["elements"],
+        "elements_at_mpec_epoch": orbit_elements(common_state[:3], common_state[3:]),
+        "common_epoch_jd": common_jd,
+        "common_state_vector": {
+            "r_au": [float(x) for x in common_state[:3]],
+            "v_au_day": [float(x) for x in common_state[3:]],
+        },
+        "state_jd": state_jd,
+        "state_vector": {"r_au": [float(x) for x in vector[:3]], "v_au_day": [float(x) for x in vector[3:]]},
         "c57_rms_position_residual_arcsec": float(np.sqrt(np.mean(c57_squared))) if c57_squared else None,
         "ground_rms_position_residual_arcsec": float(np.sqrt(np.mean(ground_squared))) if ground_squared else None,
     }
@@ -183,7 +202,6 @@ def run(args):
             **spacecraft_observer_fields(jd, row["spacecraft_offset_equatorial_km"]),
         ))
     ps1_ground = [row for row in ground if row.label.startswith("mpec-F51")]
-    int_ground = [row for row in ground if row.label.startswith("mpec-950")]
     initial = {
         "jd": ps1_metrics["final_planetary_state_fit"]["initial_state_ecliptic"]["jd"],
         "r_au": refit_metrics["fit"]["state_vector"]["r_au"],
@@ -194,7 +212,6 @@ def run(args):
         ("mpec_ps1_ground_only", ps1_ground),
         ("tess_plus_mpec_ground", sorted([*tess, *ground], key=lambda row: row.jd)),
         ("tess_plus_mpec_ps1_ground", sorted([*tess, *ps1_ground], key=lambda row: row.jd)),
-        ("tess_plus_mpec_int_ground", sorted([*tess, *int_ground], key=lambda row: row.jd)),
     ]
     for c57_sigma in args.c57_sigmas:
         weighted_spacecraft = [dataclasses.replace(row, position_sigma_arcsec=float(c57_sigma)) for row in spacecraft]
@@ -213,6 +230,20 @@ def run(args):
         light_time=True,
         planetary=True,
     )
+    reproduction_epoch_jd = float(initial["jd"])
+    backward_dt = reproduction_epoch_jd - 2461200.5
+    official_backward_dense = dense_two_body_span(
+        official_r,
+        official_v,
+        backward_dt - 1.0,
+        backward_dt + 1.0,
+        planetary=True,
+        reference_jd=2461200.5,
+    )
+    official_reproduction_epoch_state = official_backward_dense(backward_dt)
+    official_reproduction_epoch_elements = orbit_elements(
+        official_reproduction_epoch_state[:3], official_reproduction_epoch_state[3:]
+    )
     official_initial = {"jd": 2461200.5, "r_au": official_r, "v_au_day": official_v}
     official_weighted_all = all_mpec
     payloads = [(name, rows, initial, args.max_nfev) for name, rows in variants]
@@ -220,9 +251,27 @@ def run(args):
     with multiprocessing.Pool(processes=min(len(payloads), args.workers)) as pool:
         rows_out = pool.map(fit_payload, payloads)
     for row in rows_out:
-        a = row["elements"]["semimajor_axis_au"]
-        row["official_semimajor_axis_difference_au"] = float(a - MPEC_AU)
-        row["paper_semimajor_axis_difference_au"] = float(a - PAPER_AU)
+        a = row["elements_at_mpec_epoch"]["semimajor_axis_au"]
+        row["official_semimajor_axis_difference_at_mpec_epoch_au"] = float(a - MPEC_AU)
+    official_start = next((row for row in rows_out if row["name"] == "mpec_all_including_c57_official_start"), None)
+    if official_start is not None:
+        reference_r = np.array(official_start["common_state_vector"]["r_au"], dtype=float)
+        reference_v = np.array(official_start["common_state_vector"]["v_au_day"], dtype=float)
+        for row in rows_out:
+            row["position_difference_from_official_start_at_mpec_epoch_km"] = float(
+                np.linalg.norm(np.array(row["common_state_vector"]["r_au"], dtype=float) - reference_r) * AU_KM
+            )
+            row["velocity_difference_from_official_start_at_mpec_epoch_au_day"] = float(
+                np.linalg.norm(np.array(row["common_state_vector"]["v_au_day"], dtype=float) - reference_v)
+            )
+    exact_official_r, exact_official_v = official_mpec_state()
+    for row in rows_out:
+        row["position_difference_from_official_elements_at_mpec_epoch_km"] = float(
+            np.linalg.norm(np.array(row["common_state_vector"]["r_au"], dtype=float) - exact_official_r) * AU_KM
+        )
+        row["velocity_difference_from_official_elements_at_mpec_epoch_au_day"] = float(
+            np.linalg.norm(np.array(row["common_state_vector"]["v_au_day"], dtype=float) - exact_official_v)
+        )
     output = {
         "mode": "post-designation MPEC orbit-systematics diagnostic; not independent validation evidence",
         "position_sigma_arcsec_equal_weight": float(args.position_sigma_arcsec),
@@ -233,6 +282,11 @@ def run(args):
             "station_residuals": station_residual_summary(official_eval),
             "chi2_equal_diagnostic_weights": official_eval["chi2"],
         },
+        "official_state_propagated_to_reproduction_epoch": {
+            "epoch_jd": reproduction_epoch_jd,
+            "elements": official_reproduction_epoch_elements,
+        },
+        "epoch_comparison_note": "Elements labeled elements_at_mpec_epoch are osculating solar-only elements propagated to the MPEC epoch before comparison; comparing fits at their different native state epochs can create a spurious orbit-scale difference.",
         "limitations": [
             "MPEC astrometry is post-discovery truth and cannot lower the blind false-alarm probability.",
             "Individual MPEC rows have no published uncertainties here, so equal weights are a diagnostic rather than the official MPC weighting scheme.",
@@ -241,13 +295,13 @@ def run(args):
     }
     args.out.write_text(json.dumps(json_ready(output), separators=(",", ":"), allow_nan=False) + "\n", encoding="utf-8")
     print(json.dumps(json_ready({row["name"]: {
-        "a_au": row["elements"]["semimajor_axis_au"],
-        "official_a_difference_au": row["official_semimajor_axis_difference_au"],
-        "paper_a_difference_au": row["paper_semimajor_axis_difference_au"],
+        "a_au": row["elements_at_mpec_epoch"]["semimajor_axis_au"],
+        "official_a_difference_au": row["official_semimajor_axis_difference_at_mpec_epoch_au"],
         "chi2": row["chi2"],
         "dof": row["dof"],
         "c57_rms_position_residual_arcsec": row["c57_rms_position_residual_arcsec"],
         "ground_rms_position_residual_arcsec": row["ground_rms_position_residual_arcsec"],
+        "position_difference_from_official_start_km": row.get("position_difference_from_official_start_at_mpec_epoch_km"),
     } for row in rows_out}), separators=(",", ":"), allow_nan=False), flush=True)
 
 
@@ -257,7 +311,7 @@ def main():
     parser.add_argument("--refit-metrics", type=Path, default=Path("ps1-extended-orbit-refit-metrics.json"))
     parser.add_argument("--mpec-cache-dir", type=Path, default=Path("igaps-validation"))
     parser.add_argument("--position-sigma-arcsec", type=float, default=0.2)
-    parser.add_argument("--c57-sigmas", type=float, nargs="+", default=[4.0, 0.2])
+    parser.add_argument("--c57-sigmas", type=float, nargs="+", default=[4.0])
     parser.add_argument("--max-nfev", type=int, default=240)
     parser.add_argument("--workers", type=int, default=5)
     parser.add_argument("--out", type=Path, default=Path("mpec-orbit-diagnostic-metrics.json"))

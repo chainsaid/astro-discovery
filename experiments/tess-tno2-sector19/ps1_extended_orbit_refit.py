@@ -8,7 +8,7 @@ import numpy as np
 import multiprocessing
 from astropy.time import Time
 
-from orbit_fit import SkyObservation, json_ready
+from orbit_fit import SkyObservation, dense_two_body_span, json_ready, orbit_elements
 from orbit_state_fit import evaluate_state, fit_state_orbit
 from ps1_validate import track_observation
 
@@ -109,6 +109,25 @@ def refit(args):
         "semimajor_axis_difference_au": float(elements["semimajor_axis_au"] - official["semimajor_axis_au"]),
         "eccentricity_difference": float(elements["eccentricity"] - official["eccentricity"]),
         "inclination_difference_deg": float(elements["inclination_deg"] - official["inclination_deg"]),
+        "comparison_epoch": "native_fit_state_epoch_not_directly_comparable_to_mpec",
+    }
+    state_jd = float(ps1_metrics["final_planetary_state_fit"]["initial_state_ecliptic"]["jd"])
+    mpec_epoch_jd = 2461200.5
+    dense = dense_two_body_span(
+        vector[:3],
+        vector[3:],
+        mpec_epoch_jd - state_jd - 1.0,
+        mpec_epoch_jd - state_jd + 1.0,
+        planetary=True,
+        reference_jd=state_jd,
+    )
+    common_state = dense(mpec_epoch_jd - state_jd)
+    common_elements = orbit_elements(common_state[:3], common_state[3:])
+    comparison_at_mpec_epoch = {
+        "epoch_jd_tt": mpec_epoch_jd,
+        "semimajor_axis_difference_au": float(common_elements["semimajor_axis_au"] - official["semimajor_axis_au"]),
+        "eccentricity_difference": float(common_elements["eccentricity"] - official["eccentricity"]),
+        "inclination_difference_deg": float(common_elements["inclination_deg"] - official["inclination_deg"]),
     }
     epoch_rows = compact_epoch_rows(fit)
     extension_labels = {row[2].label for row in extension}
@@ -136,6 +155,11 @@ def refit(args):
             "physical": fit["physical"],
             "optimizer": fit["optimizer"],
             "elements": elements,
+            "elements_at_mpec_epoch": common_elements,
+            "common_state_vector": {
+                "r_au": [float(x) for x in common_state[:3]],
+                "v_au_day": [float(x) for x in common_state[3:]],
+            },
             "state_vector": fit["state_vector"],
             "epoch_residuals": epoch_rows,
             "extension_max_position_residual_arcsec": max(
@@ -150,6 +174,7 @@ def refit(args):
             "rows": leave_one_out,
         },
         "official_mpec_comparison": comparison,
+        "official_mpec_comparison_at_mpec_epoch": comparison_at_mpec_epoch,
         "original_fit_elements": ps1_metrics["final_planetary_state_fit"]["elements"],
         "limitations": [
             "The extension tracks are compressed linear within-night observations, not raw image-level measurements.",
@@ -165,7 +190,7 @@ def refit(args):
         "a_au": elements["semimajor_axis_au"],
         "e": elements["eccentricity"],
         "i_deg": elements["inclination_deg"],
-        "official_a_difference_au": comparison["semimajor_axis_difference_au"],
+        "official_a_difference_au": comparison_at_mpec_epoch["semimajor_axis_difference_au"],
         "extension_max_position_residual_arcsec": output["fit"]["extension_max_position_residual_arcsec"],
         "leave_one_out_max_position_residual_arcsec": output["leave_one_extension_out"]["max_position_residual_arcsec"],
     }), separators=(",", ":"), allow_nan=False), flush=True)

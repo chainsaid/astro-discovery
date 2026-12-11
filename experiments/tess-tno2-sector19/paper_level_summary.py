@@ -345,15 +345,15 @@ def main():
                 "semimajor_axis_au": ps1_extended_refit["fit"]["elements"]["semimajor_axis_au"],
                 "eccentricity": ps1_extended_refit["fit"]["elements"]["eccentricity"],
                 "inclination_deg": ps1_extended_refit["fit"]["elements"]["inclination_deg"],
-                "official_semimajor_axis_difference_au": ps1_extended_refit["official_mpec_comparison"]["semimajor_axis_difference_au"],
+                "official_semimajor_axis_difference_at_mpec_epoch_au": ps1_extended_refit["official_mpec_comparison_at_mpec_epoch"]["semimajor_axis_difference_au"],
                 "extension_max_position_residual_arcsec": ps1_extended_refit["fit"]["extension_max_position_residual_arcsec"],
                 "leave_one_extension_out_success_count": ps1_extended_refit["leave_one_extension_out"]["success_count"],
                 "leave_one_extension_out_count": ps1_extended_refit["leave_one_extension_out"]["count"],
                 "leave_one_extension_out_max_position_residual_arcsec": ps1_extended_refit["leave_one_extension_out"]["max_position_residual_arcsec"],
                 "weighting_sensitivity": {
                     row["name"]: {
-                        "semimajor_axis_au": row["elements"]["semimajor_axis_au"],
-                        "official_semimajor_axis_difference_au": row["official_semimajor_axis_difference_au"],
+                        "semimajor_axis_at_mpec_epoch_au": row["elements_at_mpec_epoch"]["semimajor_axis_au"],
+                        "official_semimajor_axis_difference_at_mpec_epoch_au": row["official_semimajor_axis_difference_at_mpec_epoch_au"],
                         "chi2": row["chi2"],
                         "dof": row["dof"],
                     }
@@ -373,21 +373,22 @@ def main():
                 },
                 "post_designation_mpec_orbit_diagnostic": {
                     row["name"]: {
-                        "semimajor_axis_au": row["elements"]["semimajor_axis_au"],
-                        "official_semimajor_axis_difference_au": row["official_semimajor_axis_difference_au"],
-                        "paper_semimajor_axis_difference_au": row["paper_semimajor_axis_difference_au"],
+                        "semimajor_axis_at_mpec_epoch_au": row["elements_at_mpec_epoch"]["semimajor_axis_au"],
+                        "official_semimajor_axis_difference_at_mpec_epoch_au": row["official_semimajor_axis_difference_at_mpec_epoch_au"],
                         "chi2": row["chi2"],
                         "dof": row["dof"],
                     }
                     for row in mpec_orbit_diagnostic["variants"]
                 },
                 "post_designation_official_orbit_direct_evaluation": mpec_orbit_diagnostic["official_state_direct_evaluation"]["station_residuals"],
-                "post_designation_orbit_degeneracy": {
-                    "reproduction_start_semimajor_axis_au": next(row for row in mpec_orbit_diagnostic["variants"] if row["name"] == "mpec_all_including_c57_sigma_4")["elements"]["semimajor_axis_au"],
-                    "official_start_semimajor_axis_au": next(row for row in mpec_orbit_diagnostic["variants"] if row["name"] == "mpec_all_including_c57_official_start")["elements"]["semimajor_axis_au"],
+                "post_designation_official_orbit_at_reproduction_epoch": mpec_orbit_diagnostic["official_state_propagated_to_reproduction_epoch"]["elements"],
+                "post_designation_common_epoch_orbit_comparison": {
+                    "reproduction_start_semimajor_axis_at_mpec_epoch_au": next(row for row in mpec_orbit_diagnostic["variants"] if row["name"] == "mpec_all_including_c57_sigma_4")["elements_at_mpec_epoch"]["semimajor_axis_au"],
+                    "official_start_semimajor_axis_at_mpec_epoch_au": next(row for row in mpec_orbit_diagnostic["variants"] if row["name"] == "mpec_all_including_c57_official_start")["elements_at_mpec_epoch"]["semimajor_axis_au"],
                     "reproduction_start_chi2": next(row for row in mpec_orbit_diagnostic["variants"] if row["name"] == "mpec_all_including_c57_sigma_4")["chi2"],
                     "official_start_chi2": next(row for row in mpec_orbit_diagnostic["variants"] if row["name"] == "mpec_all_including_c57_official_start")["chi2"],
                     "absolute_chi2_difference": abs(next(row for row in mpec_orbit_diagnostic["variants"] if row["name"] == "mpec_all_including_c57_sigma_4")["chi2"] - next(row for row in mpec_orbit_diagnostic["variants"] if row["name"] == "mpec_all_including_c57_official_start")["chi2"]),
+                    "position_difference_at_mpec_epoch_km": next(row for row in mpec_orbit_diagnostic["variants"] if row["name"] == "mpec_all_including_c57_sigma_4")["position_difference_from_official_start_at_mpec_epoch_km"],
                 },
             },
         },

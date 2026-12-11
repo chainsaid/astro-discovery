@@ -8,7 +8,7 @@ from pathlib import Path
 
 import numpy as np
 
-from orbit_fit import json_ready
+from orbit_fit import dense_two_body_span, json_ready, orbit_elements
 from orbit_state_fit import fit_state_orbit
 from ps1_extended_orbit_refit import select_extension_tracks, sky_observation_from_json
 from ps1_validate import track_observation
@@ -25,13 +25,24 @@ def position_only(observation):
 
 def fit_payload(payload):
     name, observations, initial_state, max_nfev = payload
-    fit, _ = fit_state_orbit(
+    fit, vector = fit_state_orbit(
         observations,
         initial_state,
         light_time=True,
         planetary=True,
         max_nfev=max_nfev,
     )
+    state_jd = float(initial_state["jd"])
+    common_jd = 2461200.5
+    dense = dense_two_body_span(
+        vector[:3],
+        vector[3:],
+        common_jd - state_jd - 1.0,
+        common_jd - state_jd + 1.0,
+        planetary=True,
+        reference_jd=state_jd,
+    )
+    common_state = dense(common_jd - state_jd)
     return {
         "name": name,
         "chi2": fit["chi2"],
@@ -39,6 +50,7 @@ def fit_payload(payload):
         "physical": fit["physical"],
         "optimizer_success": bool(fit["optimizer"]["success"]),
         "elements": fit["elements"],
+        "elements_at_mpec_epoch": orbit_elements(common_state[:3], common_state[3:]),
     }
 
 
@@ -72,7 +84,7 @@ def run(args):
         rows = pool.map(fit_payload, payloads)
     official_a = 63.2191819
     for row in rows:
-        row["official_semimajor_axis_difference_au"] = float(row["elements"]["semimajor_axis_au"] - official_a)
+        row["official_semimajor_axis_difference_at_mpec_epoch_au"] = float(row["elements_at_mpec_epoch"]["semimajor_axis_au"] - official_a)
         row["observation_count"] = len(next(item[1] for item in payloads if item[0] == row["name"]))
     output = {
         "mode": "orbit-weighting sensitivity diagnostics for extended TESS+PS1 fit",
@@ -82,12 +94,13 @@ def run(args):
             "PS1 observations are compressed within-night linear tracks rather than individual detections.",
             "Position-only TESS constraints use diagonal position covariances and discard measured-rate information.",
             "These variants diagnose weighting sensitivity but are not independent orbit solutions or posterior samples.",
+            "Official element comparisons use osculating solar-only elements propagated to the MPEC epoch; native fit-state-epoch elements are retained only for reproducibility.",
         ],
     }
     args.out.write_text(json.dumps(json_ready(output), separators=(",", ":"), allow_nan=False) + "\n", encoding="utf-8")
     print(json.dumps(json_ready({row["name"]: {
-        "a_au": row["elements"]["semimajor_axis_au"],
-        "official_a_difference_au": row["official_semimajor_axis_difference_au"],
+        "a_au": row["elements_at_mpec_epoch"]["semimajor_axis_au"],
+        "official_a_difference_au": row["official_semimajor_axis_difference_at_mpec_epoch_au"],
         "chi2": row["chi2"],
         "dof": row["dof"],
     } for row in rows}), separators=(",", ":"), allow_nan=False), flush=True)

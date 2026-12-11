@@ -1,0 +1,29 @@
+{
+  "capabilities": [
+    "mpec-official-astrometry",
+    "planetary-cartesian-orbit-refit",
+    "orbit-systematics-diagnostic"
+  ],
+  "controls": [
+    "individual F51 and 950 MPEC rows are fitted as position-only astrometry rather than compressed nightly tracks",
+    "C57 spacecraft rows use the documented MPC type-1 geocenter-to-spacecraft vectors in equatorial J2000 coordinates",
+    "direct evaluation of the official circular orbit validates the spacecraft-offset implementation against the printed C57 residual magnitudes",
+    "all fitted Cartesian states are propagated under the same planetary-perturbed model to the MPEC epoch before comparing osculating solar-only elements",
+    "the official circular state is also propagated backward to the reproduction fit epoch as a reverse-direction osculating-element cross-check",
+    "variants isolate ground-only, PS1-ground-only, TESS-plus-ground, conservative-C57-weight, and official-initialization fits",
+    "explicitly treated as post-designation systematics diagnostics rather than independent validation evidence"
+  ],
+  "entrypoint": "experiments/tess-tno2-sector19/mpec_orbit_diagnostic.py",
+  "id": "mpec-orbit-systematics-diagnostic",
+  "kind": "methods",
+  "limitations": "MPEC astrometry is post-discovery truth. Rows have no published uncertainties in this diagnostic, so ground 0.2 arcsec and conservative C57 4 arcsec weights are approximate rather than the official MPC weighting scheme. Osculating solar-only elements are epoch-dependent under planetary perturbations; comparisons must use a common epoch. With that correction, reproduction-initialized and official-initialized long-arc fits agree closely rather than implying an unexplained semimajor-axis systematic.",
+  "sources": [
+    "https://minorplanetcenter.net/mpec/K26/K26XG2.html"
+  ],
+  "title": "MPEC orbit-systematics diagnostic",
+  "version": 3,
+  "speed_px_day": [
+    0.0,
+    10.0
+  ]
+}

@@ -1,0 +1,25 @@
+{
+  "capabilities": [
+    "igaps-dr1-catalog",
+    "int-wfc-science-images"
+  ],
+  "coverage": {
+    "dec": 38.6616,
+    "end": "2014-08-30",
+    "ra": 75.2527,
+    "radius": 0.06,
+    "start": "2014-08-30"
+  },
+  "id": "igaps-dr1-catalog-tno2-field",
+  "instrument": "INT WFC / IGAPS",
+  "kind": "data",
+  "limitations": "IGAPS DR1 is a merged static-source-oriented catalog. Local cone downloads, image metadata, and FITS frames are cache data and are not committed; the exact catalog rows used by the reproduction are integrity-pinned by a canonical TABLEDATA SHA-256 in igaps_catalog_validation.py. Spatial coverage and calibration must be checked per frame.",
+  "product": "IGAPS DR1 merged point-source catalog and uniformly calibrated WFC science frames",
+  "sources": [
+    "http://vizieridia.saao.ac.za/viz-bin/conesearch/V/165/igapsdr1",
+    "http://www.igapsimages.org/"
+  ],
+  "title": "IGAPS/INT detections around the 2014 TNO-2 archival track",
+  "usage": "Use and cite the upstream archive; VOTable/SQLite/FITS downloads are not committed.",
+  "version": 1
+}

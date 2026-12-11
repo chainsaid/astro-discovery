@@ -165,11 +165,13 @@ def int_topocentric_ephemeris(state, jd_values, light_time=True, planetary=True)
             distance = float(np.linalg.norm(topocentric))
             direction = topocentric / distance
         ra, dec = ra_dec(direction)
+        heliocentric_distance = float(np.linalg.norm(dense(float(jd) - float(reference_jd))[:3]))
         rows.append({
             "jd": float(jd),
             "ra_deg": float(ra),
             "dec_deg": float(dec),
             "geocentric_distance_au": float(distance),
+            "heliocentric_distance_au": heliocentric_distance,
         })
     return rows
 
@@ -183,7 +185,14 @@ def exact_moving_coverage(rows, posterior_metrics):
     exact = []
     for row, position in zip(rows, ephemeris):
         if row["ra_min"] <= position["ra_deg"] <= row["ra_max"] and row["dec_min"] <= position["dec_deg"] <= row["dec_max"]:
-            exact.append(dict(row, predicted_ra_deg=position["ra_deg"], predicted_dec_deg=position["dec_deg"], midpoint_jd=position["jd"]))
+            exact.append(dict(
+                row,
+                predicted_ra_deg=position["ra_deg"],
+                predicted_dec_deg=position["dec_deg"],
+                midpoint_jd=position["jd"],
+                observer_distance_au=position["geocentric_distance_au"],
+                heliocentric_distance_au=position["heliocentric_distance_au"],
+            ))
     return exact, ephemeris
 
 

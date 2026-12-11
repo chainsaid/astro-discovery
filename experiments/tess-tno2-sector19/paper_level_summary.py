@@ -34,6 +34,8 @@ def main():
     subaru = load("subaru-archive-access-metrics.json")
     ps1_false_match = load("ps1-false-match-expanded-metrics.json")
     igaps = load("igaps-archive-audit-metrics.json")
+    igaps_catalog = load("igaps-catalog-validation-metrics.json")
+    igaps_orbit = load("igaps-orbit-consistency-metrics.json")
 
     def posterior_state(scan, name):
         row = next((item for item in scan.get("state_results", []) if item["state_name"] == name), None)
@@ -234,13 +236,46 @@ def main():
             "r_pair_max_consistent_z": igaps.get("forced_photometry_diagnostic", {}).get("pair_consistency", {}).get("r", {}).get("maximum_consistent_minimum_z"),
             "g_pair_max_consistent_z": igaps.get("forced_photometry_diagnostic", {}).get("pair_consistency", {}).get("g", {}).get("maximum_consistent_minimum_z"),
             "validation_counted": False,
+            "catalog_association": {
+                "name": igaps_catalog["association"]["name"],
+                "separation_arcsec": igaps_catalog["association"]["separation_arcsec"],
+                "strict_background_count": igaps_catalog["selection"]["background_strict_source_count"],
+                "uniform_poisson_upper_at_observed_separation": igaps_catalog["local_false_match_density"]["uniform_poisson_upper_at_observed_separation"],
+                "forced_photometry_z": {
+                    key: row["z"]
+                    for key, row in igaps_catalog["forced_photometry_at_catalog_position"].items()
+                },
+                "weighted_ru_mag": igaps_catalog["photometric_consistency"]["weighted_ru_mag"],
+                "expected_v_mag_no_phase": igaps_catalog["photometric_consistency"]["expected_v_mag_no_phase"],
+                "posterior_max_separation_arcsec": igaps_catalog["posterior_predictive_spread_at_first_r_exposure"]["posterior_max_separation_arcsec"],
+                "gaussian_mahalanobis_radius": igaps_catalog["posterior_predictive_spread_at_first_r_exposure"]["gaussian_mahalanobis_radius"],
+                "association_counted": False,
+                "orbit_consistency": {
+                    "initial_chi2_including_candidate": igaps_orbit["initial_orbit_at_candidate"]["chi2_including_candidate"],
+                    "joint_refit_chi2": igaps_orbit["actual_candidate_joint_refit"]["fit"]["chi2"],
+                    "joint_refit_candidate_residual_arcsec": igaps_orbit["actual_candidate_joint_refit"]["fit"]["epochs"]["igaps-rU-1083939"]["position_separation_arcsec"],
+                    "joint_refit_semimajor_axis_au": igaps_orbit["actual_candidate_joint_refit"]["fit"]["elements"]["semimajor_axis_au"],
+                    "paper_semimajor_axis_difference_au": igaps_orbit["paper_element_comparison"]["semimajor_axis_au"]["difference"],
+                    "same_radius_control_count": igaps_orbit["same_radius_direction_controls"]["control_count"],
+                    "actual_chi2_rank_lowest_first": igaps_orbit["same_radius_direction_controls"]["actual_chi2_rank_lowest_first"],
+                    "best_control_minus_actual_chi2": -igaps_orbit["same_radius_direction_controls"]["actual_minus_best_control_chi2"],
+                    "median_control_minus_actual_chi2": -igaps_orbit["same_radius_direction_controls"]["actual_minus_median_control_chi2"],
+                    "actual_start_refit_max_abs_chi2_difference": igaps_orbit["same_radius_direction_controls"]["actual_start_refit_max_abs_chi2_difference"],
+                    "independent_ps1_heldout_improvements_arcsec": {
+                        label: row["position_improvement_arcsec"]
+                        for label, row in igaps_orbit["leave_one_ps1_night_out"].items()
+                        if label != "ps1-anchor-2010-11-17"
+                    },
+                    "consistency_supported": True,
+                },
+            },
         },
         "subaru_access": {
             "cadc_matches": subaru["cadc_hsc_coordinate_match_count"],
             "smoka_reachable": subaru["smoka_https_probe"]["reachable"],
             "hsc_das_status": subaru["hsc_pdr3_das_probe"].get("status"),
         },
-        "limitations": "Summary of benchmark-scale validation. The all-sky scan is an extrapolation rather than an executed survey; Subaru validation is access-blocked; public IGAPS/INT coverage is shallow single-night coverage and is not counted as validation; single-sector scan false alarms remain contaminated by artifacts/asteroids; scan z values are empirical maxima rather than calibrated global false-alarm probabilities; ZTF spatial inverse-variance weighting is an interpolated empirical approximation; the 2023 ZTF season remains an unresolved injection-sensitive inconclusive/systematics-limited window.",
+        "limitations": "Summary of benchmark-scale validation. The all-sky scan is an extrapolation rather than an executed survey; Subaru validation is access-blocked; the public IGAPS/INT catalog contains a strong single-night duplicate-source association supported by orbit-consistency controls, but it still lacks a multi-night arc and is not counted as secure validation; single-sector scan false alarms remain contaminated by artifacts/asteroids; scan z values are empirical maxima rather than calibrated global false-alarm probabilities; ZTF spatial inverse-variance weighting is an interpolated empirical approximation; the 2023 ZTF season remains an unresolved injection-sensitive inconclusive/systematics-limited window.",
     }
     out = ROOT / "paper-level-validation-summary.json"
     out.write_text(json.dumps(json_ready(output), separators=(",", ":"), allow_nan=False) + "\n", encoding="utf-8")

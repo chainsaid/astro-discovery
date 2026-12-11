@@ -11,6 +11,8 @@ try:
 
     import chain_false_alarm
     import igaps_archive_probe
+    import igaps_catalog_validation
+    import igaps_orbit_consistency
     import ztf_extended_archive
     import ztf_orbit_refine
     import ztf_posterior_scan
@@ -467,6 +469,42 @@ class ArchivalValidationHelpers(unittest.TestCase):
         self.assertGreater(result["amplitude_counts"], 100.0)
         self.assertGreater(result["z"], 10.0)
         self.assertGreater(result["aperture_z"], 10.0)
+
+
+    def test_igaps_tangent_offsets_scale_ra_by_cos_dec(self):
+        east, north, separation = igaps_catalog_validation.tangent_offsets_arcsec(
+            10.0 + 1.0 / 3600.0, 60.0, 10.0, 60.0
+        )
+        self.assertAlmostEqual(east, 0.5, places=6)
+        self.assertAlmostEqual(north, 0.0, places=6)
+        self.assertAlmostEqual(separation, 0.5, places=6)
+
+    def test_igaps_catalog_digest_ignores_votable_timestamps(self):
+        import tempfile
+
+        table = "<TABLEDATA><TR><TD>1</TD><TD>source</TD></TR></TABLEDATA>"
+        first = f"<VOTABLE><INFO name='request_date' value='one'/><RESOURCE><TABLE>{table}</TABLE></RESOURCE></VOTABLE>"
+        second = f"<VOTABLE><INFO name='request_date' value='two'/><RESOURCE><TABLE>{table}</TABLE></RESOURCE></VOTABLE>"
+        with tempfile.TemporaryDirectory() as directory:
+            one = Path(directory) / "one.xml"
+            two = Path(directory) / "two.xml"
+            one.write_text(first, encoding="utf-8")
+            two.write_text(second, encoding="utf-8")
+            self.assertEqual(
+                igaps_catalog_validation.canonical_votable_table_sha256(one),
+                igaps_catalog_validation.canonical_votable_table_sha256(two),
+            )
+
+    def test_igaps_weighted_mean_uses_inverse_variance(self):
+        value, error = igaps_catalog_validation.weighted_mean([21.0, 22.0], [0.1, 0.5])
+        self.assertAlmostEqual(value, 21.038461538461537)
+        self.assertAlmostEqual(error, 0.09805806760209324)
+
+
+    def test_igaps_orbit_offset_radec_uses_tangent_scaling(self):
+        ra, dec = igaps_orbit_consistency.offset_radec(10.0, 60.0, 0.5, 0.25)
+        self.assertAlmostEqual((ra - 10.0) * 3600.0, 1.0, places=5)
+        self.assertAlmostEqual((dec - 60.0) * 3600.0, 0.25, places=7)
 
     def test_igaps_exposure_midpoint_uses_tdb_orbit_timescale(self):
         from astropy.time import Time

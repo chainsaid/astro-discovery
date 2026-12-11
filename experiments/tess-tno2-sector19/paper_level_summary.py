@@ -58,6 +58,8 @@ def main():
     ps1_extended = load("ps1-extended-validation-metrics.json")
     ps1_extended_refit = load("ps1-extended-orbit-refit-metrics.json")
     ps1_orbit_sensitivity = load("ps1-orbit-sensitivity-metrics.json")
+    ps1_control_summary = load("ps1-extended-control-summary-metrics.json")
+    mpec_orbit_diagnostic = load("mpec-orbit-diagnostic-metrics.json")
     igaps_posterior_spread = igaps_catalog.get("posterior_predictive_spread_at_first_r_exposure") or {}
 
     def posterior_state(scan, name):
@@ -356,6 +358,28 @@ def main():
                         "dof": row["dof"],
                     }
                     for row in ps1_orbit_sensitivity["variants"]
+                },
+                "displaced_corridor_controls": {
+                    "control_count": ps1_control_summary["control_totals"]["control_count"],
+                    "target_residual_lt_10_arcsec_count": ps1_control_summary["target"]["residual_lt_10_arcsec_count"],
+                    "target_residual_lt_20_arcsec_count": ps1_control_summary["target"]["residual_lt_20_arcsec_count"],
+                    "newly_matched_residual_lt_10_arcsec_count": ps1_control_summary["target"]["newly_matched_residual_lt_10_arcsec_count"],
+                    "newly_matched_max_residual_arcsec": ps1_control_summary["target"]["newly_matched_max_residual_arcsec"],
+                    "control_accepted_track_count": ps1_control_summary["control_totals"]["accepted_track_count"],
+                    "control_strong_accepted_count": ps1_control_summary["control_totals"]["strong_accepted_count"],
+                    "control_residual_lt_10_arcsec_count": ps1_control_summary["control_totals"]["residual_lt_10_arcsec_count"],
+                    "control_residual_lt_20_arcsec_count": ps1_control_summary["control_totals"]["residual_lt_20_arcsec_count"],
+                    "control_matched_mpec_date_count": ps1_control_summary["control_totals"]["matched_mpec_date_count"],
+                },
+                "post_designation_mpec_orbit_diagnostic": {
+                    row["name"]: {
+                        "semimajor_axis_au": row["elements"]["semimajor_axis_au"],
+                        "official_semimajor_axis_difference_au": row["official_semimajor_axis_difference_au"],
+                        "paper_semimajor_axis_difference_au": row["paper_semimajor_axis_difference_au"],
+                        "chi2": row["chi2"],
+                        "dof": row["dof"],
+                    }
+                    for row in mpec_orbit_diagnostic["variants"]
                 },
             },
         },

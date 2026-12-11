@@ -1,0 +1,26 @@
+{
+  "capabilities": [
+    "mpec-official-astrometry",
+    "planetary-cartesian-orbit-refit",
+    "orbit-systematics-diagnostic"
+  ],
+  "controls": [
+    "individual F51 and 950 MPEC rows are fitted as position-only astrometry rather than compressed nightly tracks",
+    "C57 spacecraft rows are excluded because satellite positional offsets require separate handling",
+    "variants isolate ground-only, PS1-ground-only, and TESS-plus-ground fits",
+    "explicitly treated as post-designation systematics diagnostics rather than independent validation evidence"
+  ],
+  "entrypoint": "experiments/tess-tno2-sector19/mpec_orbit_diagnostic.py",
+  "id": "mpec-orbit-systematics-diagnostic",
+  "kind": "methods",
+  "limitations": "MPEC astrometry is post-discovery truth. Rows have no published uncertainties in this diagnostic, so equal weights are not the official MPC weighting scheme. The result can diagnose compression/weighting effects but cannot by itself adjudicate the official orbit or lower blind false-alarm probability.",
+  "sources": [
+    "https://minorplanetcenter.net/mpec/K26/K26XG2.html"
+  ],
+  "title": "MPEC orbit-systematics diagnostic",
+  "version": 1,
+  "speed_px_day": [
+    0.0,
+    10.0
+  ]
+}

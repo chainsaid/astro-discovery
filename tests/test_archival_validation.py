@@ -24,6 +24,8 @@ try:
     import ps1_extended_validation
     import ps1_extended_orbit_refit
     import ps1_orbit_sensitivity
+    import ps1_extended_control_summary
+    import mpec_orbit_diagnostic
 except ImportError as exc:
     np = None
     IMPORT_ERROR = exc
@@ -833,6 +835,43 @@ class ArchivalValidationHelpers(unittest.TestCase):
         self.assertIsNone(converted.measurement_covariance)
         self.assertFalse(converted.measure_rate)
         self.assertAlmostEqual(converted.position_sigma_arcsec, (0.025 ** 0.5))
+
+    def test_ps1_offset_predictor_shifts_position_but_not_motion(self):
+        class Base:
+            def position(self, jd):
+                return 71.0, 38.0, 60.0
+
+            def displacement_arcsec(self, jd0, jd1):
+                return 1.0, 2.0
+
+        shifted = ps1_extended_validation.OffsetPredictor(Base(), 36.0, 36.0)
+        ra, dec, distance = shifted.position(0.0)
+        self.assertAlmostEqual(dec, 38.01)
+        self.assertGreater(ra, 71.0)
+        self.assertEqual(shifted.displacement_arcsec(0.0, 1.0), (1.0, 2.0))
+
+    def test_ps1_extended_control_summary_counts_low_residuals(self):
+        payload = {
+            "control_offset_arcsec": {"east": 0.0, "north": 0.0},
+            "query": {"scanned_night_count": 2},
+            "accepted_track_count_before_dedupe": 3,
+            "accepted_tracks": [
+                {"residual_arcsec": 5.0, "strong_accepted": True, "well_sampled_track": False},
+                {"residual_arcsec": 15.0, "strong_accepted": False, "well_sampled_track": True},
+                {"residual_arcsec": 50.0, "strong_accepted": True, "well_sampled_track": False},
+            ],
+            "post_scan_mpec_recovery": {"matched_date_count": 1, "non_target_accepted_track_count": 2},
+        }
+        path = write_temp_json(payload)
+        summary = ps1_extended_control_summary.summarize(path)
+        self.assertEqual(summary["residual_lt_10_arcsec_count"], 1)
+        self.assertEqual(summary["residual_lt_20_arcsec_count"], 2)
+        self.assertEqual(summary["strong_accepted_count"], 2)
+
+    def test_mpec_int_observer_fields_are_ecliptic_vectors(self):
+        fields = mpec_orbit_diagnostic.int_observer_fields(2459000.5)
+        self.assertEqual(len(fields["observer_position_ecliptic_au"]), 3)
+        self.assertEqual(len(fields["observer_velocity_ecliptic_au_day"]), 3)
 
 
 def write_temp_json(payload):

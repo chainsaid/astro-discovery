@@ -5,9 +5,7 @@ the predicted moving track through each opposition season, and searches the rows
 without using MPEC positions.  MPEC is used only afterward to score recovery.
 """
 import argparse
-import csv
 import hashlib
-import io
 import json
 import re
 import urllib.parse
@@ -62,6 +60,28 @@ def parse_tap_detections(text):
     return parse_detections(normalize_tap_text(text))
 
 
+class OffsetPredictor:
+    def __init__(self, base, east_offset_arcsec=0.0, north_offset_arcsec=0.0):
+        self.base = base
+        self.east_offset_arcsec = float(east_offset_arcsec)
+        self.north_offset_arcsec = float(north_offset_arcsec)
+
+    def position(self, jd):
+        ra, dec, distance = self.base.position(jd)
+        ra = ra + self.east_offset_arcsec / 3600.0 / np.cos(np.radians(dec))
+        dec = dec + self.north_offset_arcsec / 3600.0
+        return float(ra), float(dec), distance
+
+    def displacement_arcsec(self, jd0, jd1):
+        return self.base.displacement_arcsec(jd0, jd1)
+
+
+def offset_predictor(predictor, args):
+    if args.control_east_arcsec == 0.0 and args.control_north_arcsec == 0.0:
+        return predictor
+    return OffsetPredictor(predictor, args.control_east_arcsec, args.control_north_arcsec)
+
+
 def seasonal_opposition(state, season):
     start = jd_from_mjd_tai(Time(f"{season}-06-01T00:00:00", scale="utc").mjd)
     end = jd_from_mjd_tai(Time(f"{season + 1}-05-01T00:00:00", scale="utc").mjd)
@@ -72,7 +92,7 @@ def track_query_specifications(state, season, args):
     opposition_jd, alignment_dot = seasonal_opposition(state, season)
     offsets = np.arange(args.season_start_offset, args.season_end_offset + 1e-9, args.center_step_days)
     centers = []
-    predictor = OrbitPredictor(state, [opposition_jd + float(x) for x in offsets], margin_days=args.center_step_days / 2.0 + 1.0)
+    predictor = offset_predictor(OrbitPredictor(state, [opposition_jd + float(x) for x in offsets], margin_days=args.center_step_days / 2.0 + 1.0), args)
     for offset in offsets:
         center_jd = opposition_jd + float(offset)
         center_ra, center_dec, distance = predictor.position(center_jd)
@@ -156,9 +176,9 @@ def match_track_to_mpec(result, truth_by_date):
     center_date = Time(track["center_mjd"], format="mjd").iso[:10]
     candidates = []
     for date in (center_date, Time(track["center_mjd"] - 0.5, format="mjd").iso[:10], Time(track["center_mjd"] + 0.5, format="mjd").iso[:10]):
-        candidates.extend(truth_by_date.get(date, []))
+        candidates.extend((date, row) for row in truth_by_date.get(date, []))
     best = None
-    for truth in candidates:
+    for truth_date, truth in candidates:
         for detection in track["detections"]:
             dt_seconds = abs((truth["jd_utc"] - detection["mjd"] - 2400000.5) * 86400.0)
             if dt_seconds > 900.0:
@@ -169,7 +189,7 @@ def match_track_to_mpec(result, truth_by_date):
             separation = float(np.hypot(east, north))
             if best is None or separation < best["separation_arcsec"]:
                 best = {
-                    "date_utc": next((key for key, rows in truth_by_date.items() if truth in rows), center_date),
+                    "date_utc": truth_date,
                     "separation_arcsec": separation,
                     "truth_ra_deg": truth["ra_deg"],
                     "truth_dec_deg": truth["dec_deg"],
@@ -238,7 +258,7 @@ def validate(args):
         if not season_rows:
             season_outputs[str(season)] = {"row_count": 0, "night_count": 0, "accepted_count": 0}
             continue
-        predictor = OrbitPredictor(state, [row["jd"] for row in season_rows], margin_days=2.0)
+        predictor = offset_predictor(OrbitPredictor(state, [row["jd"] for row in season_rows], margin_days=2.0), args)
         candidates = scan_moving_pairs(season_rows, predictor, reference_rows=season_rows)
         candidate_count += len(candidates)
         seeds_by_night = defaultdict(list)
@@ -248,7 +268,6 @@ def validate(args):
             if len(seeds_by_night[seed["night"]]) < args.max_seeds_per_night:
                 seeds_by_night[seed["night"]].append(seed)
         accepted = []
-        assessments = []
         rows_by_night = defaultdict(list)
         for row in season_rows:
             rows_by_night[row["night"]].append(row)
@@ -257,7 +276,6 @@ def validate(args):
                 assessed_count += 1
                 result = assess_seed_track(seed, rows_by_night[night], predictor, args.residual_limit_arcsec)
                 result["season"] = int(season)
-                assessments.append(result)
                 result["strong_accepted"] = bool(result["accepted"])
                 result["relaxed_pair_accepted"] = bool(result["accepted"] or relaxed_pair_accepted(result, args.residual_limit_arcsec))
                 if result["relaxed_pair_accepted"]:
@@ -285,6 +303,10 @@ def validate(args):
     output = {
         "mode": "extended posterior-guided Pan-STARRS seasonal moving-source validation; MPEC used only for post-scan scoring",
         "frozen_orbit_source": str(args.ps1_metrics),
+        "control_offset_arcsec": {
+            "east": float(args.control_east_arcsec),
+            "north": float(args.control_north_arcsec),
+        },
         "query": {
             "seasons": [args.first_season, args.last_season],
             "season_offset_days": [args.season_start_offset, args.season_end_offset],
@@ -353,6 +375,8 @@ def main():
     parser.add_argument("--center-step-days", type=float, default=5.0)
     parser.add_argument("--orbital-margin-arcsec", type=float, default=45.0)
     parser.add_argument("--residual-limit-arcsec", type=float, default=60.0)
+    parser.add_argument("--control-east-arcsec", type=float, default=0.0)
+    parser.add_argument("--control-north-arcsec", type=float, default=0.0)
     parser.add_argument("--max-seeds-per-night", type=int, default=10)
     parser.add_argument("--cache-only", action="store_true")
     args = parser.parse_args()

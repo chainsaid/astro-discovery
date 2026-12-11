@@ -1,0 +1,153 @@
+"""Cross-epoch validation of production consistency-filtered matched-filter candidates."""
+import argparse
+import json
+from pathlib import Path
+
+import numpy as np
+
+import chain_false_alarm as cf
+import link_epochs as le
+from blind_search import json_ready
+
+
+def production_consistency_candidates(metrics):
+    rows = []
+    for row in metrics.get("post_selection_candidate_matched_calibrations", []):
+        if not row.get("paper_consistency", {}).get("passed"):
+            continue
+        fixed = row.get("fixed_trial") or {}
+        rows.append({
+            "rank": int(row["rank"]),
+            "x": int(row["x"]),
+            "y": int(row["y"]),
+            "vx": float(row["vx"]),
+            "vy": float(row["vy"]),
+            "z": float(fixed["calibrated_matched_filter_snr"]),
+        })
+    return rows
+
+
+def prepare_production_epoch(label, fits_path, metrics_path):
+    metrics = json.loads(Path(metrics_path).read_text(encoding="utf-8"))
+    candidates = production_consistency_candidates(metrics)
+    converted, crval = cf.convert_candidates(fits_path, candidates, slope_offset=0.0)
+    return {
+        "label": label,
+        "metrics": metrics,
+        "reference_epoch_btjd": float(metrics["reference_epoch_btjd"]),
+        "time_offset_range_days": metrics.get("time_offset_range_days", [-12.5, 12.5]),
+        "crval": crval,
+        "candidates": converted,
+        "candidate_count": len(converted),
+    }
+
+
+def link_production_epochs(prepared, use_tess=True, ephemeris_cache="tess-ephemeris-cache", ephemeris_step_hours=3.0, ephemeris_cache_only=False, position_sigma_deg=0.003, velocity_sigma_deg_day=0.0002):
+    ra_ref = float(np.mean([item["crval"][0] for item in prepared]))
+    dec_ref = float(np.mean([item["crval"][1] for item in prepared]))
+    templates = [{
+        "label": item["label"],
+        "reference_epoch_btjd": item["reference_epoch_btjd"],
+        "time_offset_range_days": item["time_offset_range_days"],
+        "candidates": [],
+    } for item in prepared]
+    east, north = le.tangent_basis(ra_ref, dec_ref)
+    le.attach_observer_projection(
+        templates, east, north,
+        use_tess=use_tess,
+        cache_dir=ephemeris_cache,
+        step_hours=ephemeris_step_hours,
+        cache_only=ephemeris_cache_only,
+    )
+    epochs = [
+        {**template, "candidates": item["candidates"]}
+        for item, template in zip(prepared, templates)
+    ]
+    le.add_tangent_coordinates(epochs, ra_ref, dec_ref)
+    linked = le.link_candidates(
+        epochs,
+        position_sigma_deg=position_sigma_deg,
+        velocity_sigma_deg_day=velocity_sigma_deg_day,
+    )
+    return linked, {"ra_deg": ra_ref, "dec_deg": dec_ref}
+
+
+def annotate_benchmark(linked, prepared):
+    truth = {
+        item["label"]: item["metrics"].get("post_selection_benchmark_quadratic_truth")
+        for item in prepared
+    }
+    for row in linked:
+        errors = {}
+        for label, benchmark in truth.items():
+            if benchmark is None:
+                errors[label] = None
+                continue
+            position = row["epoch_positions"][label]
+            errors[label] = float(np.hypot(position["x"] - benchmark["x"], position["y"] - benchmark["y"]))
+        row["post_selection_position_errors_px"] = errors
+    return linked
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--epoch", nargs=3, action="append", required=True, metavar=("LABEL", "FITS", "MATCHED_METRICS"))
+    parser.add_argument("--out", type=Path, default=Path("production-chain-validation-metrics.json"))
+    parser.add_argument("--position-sigma-deg", type=float, default=0.003)
+    parser.add_argument("--velocity-sigma-deg-day", type=float, default=0.0002)
+    parser.add_argument("--ephemeris-cache", type=Path, default=Path("tess-ephemeris-cache"))
+    parser.add_argument("--ephemeris-step-hours", type=float, default=3.0)
+    parser.add_argument("--ephemeris-cache-only", action="store_true")
+    parser.add_argument("--earth-center-observer", action="store_true")
+    args = parser.parse_args()
+    if len(args.epoch) < 2:
+        parser.error("production chain validation requires at least two epochs")
+
+    prepared = [
+        prepare_production_epoch(label, fits_path, metrics_path)
+        for label, fits_path, metrics_path in args.epoch
+    ]
+    linked, tangent_reference = link_production_epochs(
+        prepared,
+        use_tess=not args.earth_center_observer,
+        ephemeris_cache=args.ephemeris_cache,
+        ephemeris_step_hours=args.ephemeris_step_hours,
+        ephemeris_cache_only=args.ephemeris_cache_only,
+        position_sigma_deg=args.position_sigma_deg,
+        velocity_sigma_deg_day=args.velocity_sigma_deg_day,
+    )
+    annotate_benchmark(linked, prepared)
+    physical = [row for row in linked if row["physical_distance"]]
+    top = physical[0] if physical else None
+    result = json_ready({
+        "mode": "production consistency-filtered matched-filter cross-epoch chain validation; benchmark truth compared only after chain ranking",
+        "candidate_selection": "raw-scan clustered candidates passing Han-style calibrated-S/N and segment-consistency cuts",
+        "candidate_counts": {item["label"]: item["candidate_count"] for item in prepared},
+        "chain_count": int(len(linked)),
+        "physical_chain_count": int(len(physical)),
+        "tangent_reference": tangent_reference,
+        "sigmas": {
+            "position_deg": float(args.position_sigma_deg),
+            "velocity_deg_day": float(args.velocity_sigma_deg_day),
+        },
+        "top_physical_chain": top,
+        "next_physical_chi2": physical[1]["chi2"] if len(physical) > 1 else None,
+        "physical_chi2_separation": (physical[1]["chi2"] - physical[0]["chi2"]) if len(physical) > 1 else None,
+        "top_physical_chains": physical[:10],
+        "caveats": [
+            "The chain is built only from candidates passing the production single-sector consistency filter.",
+            "Benchmark position errors are post-selection diagnostics and were not used to rank or select the chain.",
+        ],
+    })
+    args.out.write_text(json.dumps(result, separators=(",", ":"), allow_nan=False) + "\n", encoding="utf-8")
+    print(json.dumps(json_ready({
+        "candidate_counts": result["candidate_counts"],
+        "physical_chain_count": result["physical_chain_count"],
+        "top_chi2": None if top is None else top["chi2"],
+        "next_physical_chi2": result["next_physical_chi2"],
+        "top_epoch_ranks": None if top is None else top["epoch_ranks"],
+    }), separators=(",", ":"), allow_nan=False), flush=True)
+
+
+if __name__ == "__main__":
+    main()

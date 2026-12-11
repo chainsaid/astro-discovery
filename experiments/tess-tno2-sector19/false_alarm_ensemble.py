@@ -65,6 +65,73 @@ def gumbel_tail_summary(maxima, threshold):
     }
 
 
+def block_permutation_order(length, block_bins, rng):
+    """Return a reproducible permutation of contiguous time-bin blocks."""
+    block_bins = max(1, int(block_bins))
+    blocks = [np.arange(start, min(start + block_bins, int(length)), dtype=int) for start in range(0, int(length), block_bins)]
+    order = np.concatenate([blocks[index] for index in rng.permutation(len(blocks))])
+    return order
+
+
+def permutation_control(numerator, inverse_variance, weights, order, flip_x=True):
+    """Randomly permute time bins as a complementary fresh-noise-control diagnostic."""
+    permuted_num = numerator[np.asarray(order, dtype=int)]
+    permuted_ivar = inverse_variance[np.asarray(order, dtype=int)]
+    permuted_weights = weights[np.asarray(order, dtype=int)]
+    if flip_x:
+        permuted_num = permuted_num[:, :, ::-1]
+        permuted_ivar = permuted_ivar[:, :, ::-1]
+    return (
+        np.ascontiguousarray(permuted_num),
+        np.ascontiguousarray(permuted_ivar),
+        np.ascontiguousarray(permuted_weights),
+    )
+
+
+def production_scan_control(numerator, inverse_variance, weights, tau, vxs, vys, dx_offsets, dy_offsets, noise_scale_factor, use_gpu=True):
+    """Raw-scan control matching the production consistency-filtered candidate selection."""
+    if use_gpu:
+        scan = scan_exact_matched_velocities_gpu(
+            numerator, inverse_variance, weights, tau, vxs, vys, dx_offsets, dy_offsets, 8
+        )
+    else:
+        scan = scan_exact_matched_velocities(
+            numerator, inverse_variance, weights, tau, vxs, vys, dx_offsets, dy_offsets, 8
+        )
+    return summarize_matched_scan(
+        scan, vxs, vys, np.ones(len(vxs), dtype=bool), noise_scale_factor=noise_scale_factor
+    )
+
+
+def consistency_filtered_candidates(summary, numerator, inverse_variance, weights, tau, vxs, vys, dx_offsets, dy_offsets, noise_scale_factor, use_gpu=True, candidate_count=10):
+    """Return clustered control candidates passing the production Han-style consistency cuts."""
+    passing = []
+    for candidate in summary.get("clustered_candidates", [])[:int(candidate_count)]:
+        if float(candidate.get("z", 0.0)) + 1e-6 < 7.0:
+            continue
+        calibration = matched_random_path_calibration(
+            candidate, numerator, inverse_variance, weights, tau, vxs, vys,
+            dx_offsets, dy_offsets, noise_scale_factor=noise_scale_factor, use_gpu=use_gpu,
+        )
+        verdict = paper_consistency_verdict(calibration)
+        if not verdict["passed"]:
+            continue
+        fixed = calibration.get("fixed_trial") or {}
+        segments = fixed.get("segments") or {}
+        passing.append({
+            "rank": int(candidate["rank"]),
+            "x": int(candidate["x"]),
+            "y": int(candidate["y"]),
+            "vx": float(candidate["vx"]),
+            "vy": float(candidate["vy"]),
+            "z": float(fixed.get("calibrated_matched_filter_snr")),
+            "coverage_fraction": fixed.get("coverage_fraction"),
+            "flux_chi2_per_dof": segments.get("flux_chi2_per_dof"),
+            "without_strongest_fraction_of_full": segments.get("without_strongest_fraction_of_full"),
+        })
+    return passing
+
+
 def scan_control(numerator, inverse_variance, weights, tau, vxs, vys, dx_offsets, dy_offsets, noise_scale_factor, use_gpu=True):
     if use_gpu:
         cube = scan_exact_matched_cube_gpu(
@@ -131,7 +198,10 @@ def evaluate_file(args):
     if scan_metrics is not None:
         target_matches = scan_metrics.get("post_selection_candidate_matches", [])
         normalized_matches = scan_metrics.get("post_selection_two_stage_matches") or []
-        if not args.cpu and normalized_matches:
+        if args.production_candidates_only and target_matches:
+            best = min(target_matches, key=lambda row: row["position_error_px"])
+            target_z = float(best["z"])
+        elif not args.cpu and normalized_matches:
             best = min(normalized_matches, key=lambda row: row["position_error_px"])
             target_z = float(best["z"])
         elif args.cpu and target_matches:
@@ -146,16 +216,31 @@ def evaluate_file(args):
         target_z = float(args.threshold_z)
 
     max_shift_count = max(1, len(tau) - 1)
-    if args.all_shifts:
+    permutation_mode = int(args.permutation_count) > 0
+    if permutation_mode:
+        shifts = np.arange(int(args.permutation_count), dtype=int)
+        permutation_rng = np.random.default_rng(int(args.random_seed))
+    elif args.all_shifts:
         shifts = np.arange(1, len(tau), dtype=int)
     else:
         shift_count = min(int(args.shift_count), max_shift_count)
         shifts = np.unique(np.linspace(1, len(tau) - 1, shift_count, dtype=int))
     rows = []
+    control_candidates = []
+    production_maxima = []
     started = time.time()
     for index, shift in enumerate(shifts):
-        shifted_num, shifted_ivar, shifted_weights = circular_shift_control(numerator, inverse_variance, weights, shift)
-        summary = scan_control(
+        if permutation_mode:
+            shifted_num, shifted_ivar, shifted_weights = permutation_control(
+                numerator, inverse_variance, weights,
+                block_permutation_order(len(tau), args.permutation_block_bins, permutation_rng),
+            )
+        else:
+            shifted_num, shifted_ivar, shifted_weights = circular_shift_control(
+                numerator, inverse_variance, weights, shift
+            )
+        scan_function = production_scan_control if args.production_candidates_only else scan_control
+        summary = scan_function(
             shifted_num, shifted_ivar, shifted_weights, tau, vxs, vys, dx_offsets, dy_offsets,
             noise_scale_factor, use_gpu=not args.cpu,
         )
@@ -166,11 +251,13 @@ def evaluate_file(args):
         )
         if calibration.get("fixed_trial") is not None:
             calibration["fixed_trial"]["calibrated_matched_filter_snr"] = float(top["z"])
-            consistency = paper_consistency_verdict(calibration, min_calibrated_snr=float(target_z or 7.0))
+            consistency_threshold = 7.0 if args.production_candidates_only else float(target_z or 7.0)
+            consistency = paper_consistency_verdict(calibration, min_calibrated_snr=consistency_threshold)
         else:
             consistency = {"passed": False, "checks": {"fixed_trial_coverage": False}}
-        rows.append({
-            "shift": int(shift),
+        row = {
+            "control_index": int(index),
+            "shift": None if permutation_mode else int(shift),
             "max_z": float(top["z"]),
             "max_raw_snr": float(top.get("raw_matched_filter_snr", top["z"])),
             "x": int(top["x"]),
@@ -181,7 +268,23 @@ def evaluate_file(args):
             "without_strongest_fraction": (calibration.get("fixed_trial") or {}).get("segments", {}).get("without_strongest_fraction_of_full"),
             "passes_consistency": bool(consistency["passed"]),
             "consistency_checks": consistency["checks"],
-        })
+        }
+        if args.export_control_candidates or args.production_candidates_only:
+            production_summary = summary if args.production_candidates_only else production_scan_control(
+                shifted_num, shifted_ivar, shifted_weights, tau, vxs, vys,
+                dx_offsets, dy_offsets, noise_scale_factor, use_gpu=not args.cpu,
+            )
+            passing = consistency_filtered_candidates(
+                production_summary, shifted_num, shifted_ivar, shifted_weights, tau,
+                vxs, vys, dx_offsets, dy_offsets, noise_scale_factor,
+                use_gpu=not args.cpu, candidate_count=args.candidate_consistency_count,
+            )
+            production_top = production_summary["top"][0]
+            control_candidates.append(passing)
+            production_maxima.append(float(production_top["z"]))
+            row["production_max_z"] = float(production_top["z"])
+            row["production_consistency_candidate_count"] = int(len(passing))
+        rows.append(row)
         print(f"control {index + 1}/{len(shifts)} shift={shift} max_z={top['z']:.3f}", flush=True)
     elapsed = time.time() - started
     maxima = np.array([row["max_z"] for row in rows], dtype=float)
@@ -202,13 +305,17 @@ def evaluate_file(args):
     if fit is not None:
         gumbel_all_sky = float(1.0 - (1.0 - min(fit["tail_probability_at_threshold"], 1.0))**extrapolated_cutouts)
     output = blind_search.json_ready({
-        "mode": "GPU circular-shift matched-filter false-alarm ensemble",
-        "control_model": "x-mirrored circular time shifts preserve most temporal/spatial noise covariance but move real westward sources outside the search cone",
+        "mode": (("GPU random-block-permutation production-candidate false-alarm ensemble" if permutation_mode else "GPU circular-shift production-candidate false-alarm ensemble") if args.production_candidates_only else "GPU circular-shift matched-filter false-alarm ensemble"),
+        "production_candidates_only": bool(args.production_candidates_only),
+        "control_model": ("x-mirrored random time permutations destroy true moving-source alignment; contiguous blocks preserve short-range temporal noise covariance" if permutation_mode else "x-mirrored circular time shifts preserve most temporal/spatial noise covariance but move real westward sources outside the search cone"),
+        "control_generation": (("random_time_permutation" if int(args.permutation_block_bins) == 1 else "random_block_time_permutation") if permutation_mode else "circular_time_shift"),
+        "permutation_block_bins": int(args.permutation_block_bins) if permutation_mode else None,
+        "random_seed": int(args.random_seed) if permutation_mode else None,
         "control_count": int(len(rows)),
         "elapsed_seconds": float(elapsed),
         "scan_backend": "cpu-numba" if args.cpu else "gpu-cupy-float32",
         "threshold_z": float(target_z),
-        "threshold_source": "post-selection benchmark target two-stage normalized scan z when available" if scan_metrics is not None else "manual threshold",
+        "threshold_source": (("post-selection benchmark target production raw-scan z when available" if args.production_candidates_only else "post-selection benchmark target two-stage normalized scan z when available") if scan_metrics is not None else "manual threshold"),
         "empirical_exceedances": int(exceed),
         "empirical_one_sided_rate_plus_one": float(empirical),
         "consistency_pass_count": int(sum(row["passes_consistency"] for row in rows)),
@@ -233,6 +340,16 @@ def evaluate_file(args):
             "gumbel_extrapolated_all_sky_probability": gumbel_all_sky,
             "note": "The scan maximum already marginalizes over position-velocity trials within a cutout; extrapolation across independent cutouts is approximate and does not include cross-epoch linking trials.",
         },
+        "production_candidate_export": {
+            "enabled": bool(args.export_control_candidates or args.production_candidates_only),
+            "candidate_consistency_count": int(args.candidate_consistency_count),
+            "passing_candidate_counts": [len(candidates) for candidates in control_candidates],
+            "max_raw_scan_z": None if not production_maxima else float(np.max(production_maxima)),
+            "median_raw_scan_z": None if not production_maxima else float(np.median(production_maxima)),
+            "selection_model": "production raw-scan clustered candidates passing Han-style calibrated-S/N and segment-consistency cuts",
+        },
+        "control_candidates": control_candidates if (args.export_control_candidates or args.production_candidates_only) else None,
+        "time_offset_range_days": [float(np.min(tau)), float(np.max(tau))],
         "noise_scale_factor": noise_scale_factor,
         "input_bins": int(len(source.time)),
         "retained_bins": int(len(tm)),
@@ -264,6 +381,9 @@ def main():
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--shift-count", type=int, default=48)
     parser.add_argument("--all-shifts", action="store_true", help="evaluate every nonzero circular time shift")
+    parser.add_argument("--permutation-count", type=int, default=0, help="evaluate this many reproducible random time permutations instead of circular shifts")
+    parser.add_argument("--random-seed", type=int, default=20261211, help="random permutation seed")
+    parser.add_argument("--permutation-block-bins", type=int, default=8, help="contiguous time-bin block size for permutation controls")
     parser.add_argument("--sectors", type=int, default=3)
     parser.add_argument("--threshold-z", type=float, default=7.0)
     parser.add_argument("--bin-hours", type=float, default=3.0)
@@ -274,6 +394,9 @@ def main():
     parser.add_argument("--max-speed", type=float, default=6.0)
     parser.add_argument("--parallactic-cone-deg", type=float, default=30.0)
     parser.add_argument("--noise-grid-count", type=int, default=5)
+    parser.add_argument("--export-control-candidates", action="store_true", help="save production consistency-filtered clustered candidates for chain-level controls")
+    parser.add_argument("--production-candidates-only", action="store_true", help="scan controls once in production raw-scan mode and export consistency-filtered candidates")
+    parser.add_argument("--candidate-consistency-count", type=int, default=10)
     parser.add_argument("--cpu", action="store_true")
     args = parser.parse_args()
     evaluate_file(args)

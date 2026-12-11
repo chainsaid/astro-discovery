@@ -10,6 +10,8 @@ try:
     import numpy as np
 
     import chain_false_alarm
+    import false_alarm_ensemble
+    import production_chain_validation
     import igaps_archive_probe
     import igaps_catalog_validation
     import igaps_orbit_consistency
@@ -52,6 +54,79 @@ class ArchivalValidationHelpers(unittest.TestCase):
         self.assertTrue(science.split("?")[0].endswith("_sciimg.fits"))
         self.assertTrue(difference.split("?")[0].endswith("_scimrefdiffimg.fits.fz"))
         self.assertIn("size=100arcsec", difference)
+
+    def test_chain_summary_row_handles_empty_consistency_filtered_candidates(self):
+        with mock.patch.object(chain_false_alarm, "link_trial_indices", return_value=[]):
+            row = chain_false_alarm.chain_summary_row([], [], [0, 0], 80.0, 39.0, 0.003, 0.0002)
+        self.assertIsNone(row["chi2"])
+        self.assertFalse(row["physical_distance"])
+        self.assertEqual(row["chain_count"], 0)
+        self.assertEqual(chain_false_alarm.chi2_summary([row]), {"median": None, "min": None, "max": None})
+
+    def test_production_chain_candidates_require_paper_consistency_pass(self):
+        rows = production_chain_validation.production_consistency_candidates({
+            "post_selection_candidate_matched_calibrations": [
+                {
+                    "rank": 1, "x": 4, "y": 5, "vx": -2.0, "vy": 0.1,
+                    "paper_consistency": {"passed": True},
+                    "fixed_trial": {"calibrated_matched_filter_snr": 8.1},
+                },
+                {
+                    "rank": 2, "x": 6, "y": 7, "vx": -2.1, "vy": 0.2,
+                    "paper_consistency": {"passed": False},
+                    "fixed_trial": {"calibrated_matched_filter_snr": 8.2},
+                },
+            ]
+        })
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["rank"], 1)
+        self.assertAlmostEqual(rows[0]["z"], 8.1)
+
+    def test_permutation_control_reorders_time_without_changing_weights(self):
+        numerator = np.arange(4 * 2 * 3, dtype=float).reshape(4, 2, 3)
+        inverse_variance = numerator + 100.0
+        weights = np.arange(4 * 2, dtype=float).reshape(4, 2)[:, :, None] + np.zeros((4, 2, 3))
+        order = [2, 0, 3, 1]
+        out_num, out_ivar, out_weights = false_alarm_ensemble.permutation_control(
+            numerator, inverse_variance, weights, order, flip_x=False
+        )
+        np.testing.assert_array_equal(out_num, numerator[order])
+        np.testing.assert_array_equal(out_ivar, inverse_variance[order])
+        np.testing.assert_array_equal(out_weights, weights[order])
+
+    def test_block_permutation_order_keeps_contiguous_blocks(self):
+        rng = np.random.default_rng(3)
+        order = false_alarm_ensemble.block_permutation_order(10, 4, rng)
+        self.assertEqual(sorted(order), list(range(10)))
+        order_list = list(order)
+        for expected in ([0, 1, 2, 3], [4, 5, 6, 7], [8, 9]):
+            start = order_list.index(expected[0])
+            self.assertEqual(order_list[start:start + len(expected)], expected)
+
+    def test_consistency_filtered_candidates_keep_only_han_style_passing_rows(self):
+        summary = {"clustered_candidates": [
+            {"rank": 1, "x": 10, "y": 11, "vx": -2.0, "vy": 0.1, "z": 7.6},
+            {"rank": 2, "x": 20, "y": 21, "vx": -2.1, "vy": 0.2, "z": 6.6},
+        ]}
+        def fake_calibration(candidate, *args, **kwargs):
+            z = 7.5 if candidate["rank"] == 1 else 6.5
+            return {"fixed_trial": {
+                "calibrated_matched_filter_snr": z,
+                "coverage_fraction": 1.0,
+                "segments": {
+                    "measured_count": 4,
+                    "flux_chi2_per_dof": 1.0,
+                    "without_strongest_fraction_of_full": 0.8,
+                },
+            }}
+        with mock.patch.object(false_alarm_ensemble, "matched_random_path_calibration", side_effect=fake_calibration):
+            rows = false_alarm_ensemble.consistency_filtered_candidates(
+                summary, None, None, None, None, None, None, None, None, 1.0,
+                use_gpu=False, candidate_count=2,
+            )
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["rank"], 1)
+        self.assertAlmostEqual(rows[0]["z"], 7.5)
 
     def test_ztf_metadata_query_rejects_votable_error_without_caching(self):
         error_text = """<?xml version=\"1.0\"?><VOTABLE><INFO name=\"QUERY_STATUS\" value=\"ERROR\">UsageFault: backend unavailable</INFO></VOTABLE>"""

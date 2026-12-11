@@ -1,4 +1,5 @@
 # Machine-generated experiment metrics are compacted evidence artifacts, not hand-written source.
 experiments/tess-tno2-sector19/*-metrics.json linguist-generated
+experiments/tess-tno2-sector19/**/*-metrics.json linguist-generated
 experiments/tess-tno2-sector19/false-alarm-ensemble-exhaustive-*.json linguist-generated
 experiments/tess-tno2-sector19/paper-level-validation-summary.json linguist-generated

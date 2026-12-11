@@ -17,8 +17,12 @@
   "limitations": "The public INT sequence is a single approximately eight-minute sequence, so it cannot independently measure the slow TNO rate or provide a multi-night arc. The strict candidate is a strong but unconfirmed association: it lies outside the sampled formal TESS+PS1 posterior cloud, the uniform-Poisson density check is not a full slow-moving asteroid/TNO population model, and a distant asteroid or variable source is not excluded.",
   "sources": [
     "https://www.aanda.org/articles/aa/full_html/2020/06/aa37333-19",
-    "http://www.igapsimages.org/"
+    "https://vizier.cds.unistra.fr/viz-bin/VizieR?-source=V/165"
   ],
   "title": "IGAPS non-recurring duplicate-source association validation",
-  "version": 1
+  "version": 1,
+  "speed_px_day": [
+    0.0,
+    10.0
+  ]
 }

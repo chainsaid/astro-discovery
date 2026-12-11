@@ -1,0 +1,241 @@
+"""Raw-frame curve-aware injection–recovery through the matched-filter scan.
+
+Injections are added to the raw binned TESS flux before subtracting the static
+Gaia/ePSF model, temporal cleaning, exact spacecraft-parallax path scanning,
+and candidate matching.  The static model coefficients are frozen at their
+null-image values; faint moving injections are not expected to be fit as static
+sky, and this approximation is recorded explicitly.
+"""
+import argparse
+import json
+import time
+from pathlib import Path
+
+import numpy as np
+from scipy.special import erf
+from tglc.effective_psf import get_psf
+
+import blind_search
+from gaia_pilot import load_residuals, quality_bins
+from matched_filter_scan import (
+    estimate_random_path_noise_scale,
+    prepare_matched_filter_frames,
+    run_exact_scan,
+    summarize_matched_scan,
+)
+from tess_ephemeris import TessEphemeris
+
+
+def pixel_integrated_gaussian(shape, centers_x, centers_y, total_flux, sigma_pix=0.8):
+    yy, xx = np.indices(shape)
+    image = np.zeros((len(centers_x), *shape), dtype=np.float64)
+    scale = np.sqrt(2.0) * float(sigma_pix)
+    for i, (cx, cy) in enumerate(zip(centers_x, centers_y)):
+        px = 0.5 * (erf((xx + 0.5 - cx) / scale) - erf((xx - 0.5 - cx) / scale))
+        py = 0.5 * (erf((yy + 0.5 - cy) / scale) - erf((yy - 0.5 - cy) / scale))
+        image[i] = float(total_flux) * px * py
+    return image
+
+
+def reconstruct_static_models(source, coefficients):
+    a, _, _, _, _ = get_psf(source, psf_size=11, factor=2)
+    pixel_rows = source.size**2
+    pixel_a = a[:pixel_rows]
+    return (pixel_a @ coefficients.T).T.reshape((-1, *source.flux.shape[1:]))
+
+
+def exact_context(wcs, shape, tm, weights, ephemeris_cache, cache_only=True, velocity_step=0.04, reference_epoch=None):
+    reference_epoch = float(np.median(tm)) if reference_epoch is None else float(reference_epoch)
+    tau = tm - reference_epoch
+    reference_jd = reference_epoch + 2457000.0
+    half_span = float(np.max(np.abs(tau)) + 1.0)
+    ephemeris = TessEphemeris.load(
+        reference_jd - half_span, reference_jd + half_span,
+        cache_dir=ephemeris_cache, cache_only=cache_only,
+    )
+    geometry = blind_search.parallax_geometry(
+        wcs, reference_epoch, shape, observer_position_at=ephemeris.position_equatorial,
+        fit_offsets=tau, fit_weights=weights,
+    )
+    pixel_scale = blind_search.pixel_scale_deg(wcs, shape)
+    vxs_all, vys_all = blind_search.velocity_grid(-6.0, 0.0, velocity_step, -3.2, 3.2, velocity_step)
+    domain_all = blind_search.cone_domain(
+        vxs_all, vys_all, geometry["parallax_direction_px_day"], min_speed=1.0, max_speed=6.0,
+        max_angle_deg=30.0,
+    )
+    indices = np.flatnonzero(domain_all)
+    vxs = np.ascontiguousarray(vxs_all[indices])
+    vys = np.ascontiguousarray(vys_all[indices])
+    speeds = np.hypot(vxs, vys)
+    distances = np.array([blind_search.circular_distance_from_speed(speed, pixel_scale) for speed in speeds])
+    observer_path = blind_search.SectorObserverPath(
+        wcs, reference_epoch, shape, tau, weights, observer_position_at=ephemeris.position_equatorial,
+    )
+    dx_offsets, dy_offsets = observer_path.trial_offsets(tau, distances)
+    return {
+        "reference_epoch": reference_epoch,
+        "tau": tau,
+        "vxs": vxs,
+        "vys": vys,
+        "dx_offsets": dx_offsets,
+        "dy_offsets": dy_offsets,
+        "domain": np.ones(len(vxs), dtype=bool),
+        "geometry": geometry,
+        "observer_path": observer_path,
+    }
+
+
+class ScanArgs:
+    cpu = False
+    margin = 8
+    gpu_chunk_size = 128
+
+
+def scan_residuals(residuals, tm, context, noise_scale_factor=1.0):
+    numerator, inverse_variance, weights, _, filter_meta = prepare_matched_filter_frames(residuals, tm)
+    scan = run_exact_scan(
+        numerator, inverse_variance, weights, context["tau"], context["vxs"], context["vys"],
+        context["dx_offsets"], context["dy_offsets"], ScanArgs,
+    )
+    summary = summarize_matched_scan(
+        scan, context["vxs"], context["vys"], context["domain"], noise_scale_factor=noise_scale_factor
+    )
+    return summary, numerator, inverse_variance, weights, filter_meta
+
+
+def best_injection_match(candidates, truth, position_tolerance=2.0, velocity_tolerance=0.1):
+    matches = []
+    for candidate in candidates:
+        position_error = float(np.hypot(candidate["x"] - truth["x"], candidate["y"] - truth["y"]))
+        velocity_error = float(np.hypot(candidate["vx"] - truth["vx"], candidate["vy"] - truth["vy"]))
+        matches.append({**candidate, "position_error_px": position_error, "velocity_error_px_per_day": velocity_error})
+    valid = [
+        row for row in matches
+        if row["position_error_px"] <= position_tolerance and row["velocity_error_px_per_day"] <= velocity_tolerance
+    ]
+    if not valid:
+        return None, matches
+    return min(valid, key=lambda row: row["rank"]), matches
+
+
+def inject_curve_source(raw_flux, context, x0, y0, vx, vy, total_flux):
+    velocity_index = int(np.argmin((context["vxs"] - vx)**2 + (context["vys"] - vy)**2))
+    tau = context["tau"]
+    centers_x = float(x0) + float(vx) * tau + context["dx_offsets"][:, velocity_index]
+    centers_y = float(y0) + float(vy) * tau + context["dy_offsets"][:, velocity_index]
+    injection = pixel_integrated_gaussian(raw_flux.shape[1:], centers_x, centers_y, total_flux)
+    return raw_flux + injection, {
+        "velocity_grid_index": velocity_index,
+        "grid_vx": float(context["vxs"][velocity_index]),
+        "grid_vy": float(context["vys"][velocity_index]),
+        "x_range": [float(np.min(centers_x)), float(np.max(centers_x))],
+        "y_range": [float(np.min(centers_y)), float(np.max(centers_y))],
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("fits", type=Path)
+    parser.add_argument("--gaia-cache", type=Path, required=True)
+    parser.add_argument("--residual-cache", type=Path, required=True)
+    parser.add_argument("--ephemeris-cache", type=Path, default=Path("tess-ephemeris-cache"))
+    parser.add_argument("--ephemeris-cache-only", action="store_true")
+    parser.add_argument("--out", type=Path, default=Path("curve-injection-metrics.json"))
+    parser.add_argument("--margin", type=int, default=8)
+    args = parser.parse_args()
+    ScanArgs.margin = int(args.margin)
+
+    started = time.time()
+    source, wcs, meta, residuals, coefficients = load_residuals(
+        args.fits, args.gaia_cache, args.residual_cache
+    )
+    use_bins, rejection_meta = quality_bins(residuals, coefficients)
+    tm = source.time[use_bins]
+    models = reconstruct_static_models(source, coefficients)
+    raw_flux = source.flux[use_bins].astype(np.float64)
+    static_models = models[use_bins].astype(np.float64)
+    frozen_residuals = raw_flux - static_models
+    residual_difference = float(np.nanmax(np.abs(frozen_residuals - residuals[use_bins])))
+
+    null_numerator, null_inverse_variance, null_weights, _, _ = prepare_matched_filter_frames(frozen_residuals, tm)
+    context = exact_context(
+        wcs, raw_flux.shape[1:], tm, null_weights, args.ephemeris_cache,
+        cache_only=args.ephemeris_cache_only, reference_epoch=float(np.median(source.time)),
+    )
+    noise_calibration = estimate_random_path_noise_scale(
+        null_numerator, null_inverse_variance, null_weights, context["tau"],
+        context["vxs"], context["vys"], context["dx_offsets"], context["dy_offsets"],
+        margin=args.margin, grid_count=5, use_gpu=True,
+    )
+    noise_scale_factor = float(noise_calibration["noise_scale_factor"])
+    null_scan = run_exact_scan(
+        null_numerator, null_inverse_variance, null_weights, context["tau"],
+        context["vxs"], context["vys"], context["dx_offsets"], context["dy_offsets"], ScanArgs,
+    )
+    null_summary = summarize_matched_scan(
+        null_scan, context["vxs"], context["vys"], context["domain"], noise_scale_factor=noise_scale_factor
+    )
+
+    positions = [(48, 42), (52, 36), (45, 55)]
+    velocities = [(-2.64, 0.0), (-2.12, -0.08), (-1.52, 0.12)]
+    fluxes = [0.8, 1.5, 3.0]
+    rows = []
+    for x0, y0 in positions:
+        for vx, vy in velocities:
+            for total_flux in fluxes:
+                truth = {"x": x0, "y": y0, "vx": vx, "vy": vy}
+                injected_raw, injection_meta = inject_curve_source(raw_flux, context, x0, y0, vx, vy, total_flux)
+                injected_residuals = injected_raw - static_models
+                summary, _, _, _, _ = scan_residuals(injected_residuals, tm, context, noise_scale_factor)
+                match, _ = best_injection_match(summary["clustered_candidates"], truth)
+                rows.append({
+                    "x": x0,
+                    "y": y0,
+                    "vx": vx,
+                    "vy": vy,
+                    "input_total_e_per_s": total_flux,
+                    "recovered": match is not None and match["rank"] <= 5,
+                    "match": match,
+                    "top_candidates": summary["clustered_candidates"][:5],
+                    **injection_meta,
+                })
+                print(
+                    f"curve injection x{x0} y{y0} vx{vx} vy{vy} flux{total_flux}: "
+                    f"recovered={rows[-1]['recovered']} rank={None if match is None else match['rank']}",
+                    flush=True,
+                )
+
+    grouped = {}
+    for flux in fluxes:
+        subset = [row for row in rows if row["input_total_e_per_s"] == flux]
+        grouped[str(flux)] = {
+            "count": len(subset),
+            "recovered": int(sum(row["recovered"] for row in subset)),
+            "recovery_fraction": float(np.mean([row["recovered"] for row in subset])),
+        }
+    result = {
+        "mode": "raw-frame curve-aware Gaussian matched-filter injection–recovery",
+        "path_model": "pixel-integrated Gaussian injections in raw binned flux follow exact inverse-distance-scaled TESS spacecraft parallax paths plus trial-linear motion",
+        "limitation": "Static Gaia/ePSF coefficients are frozen at the null-image fit rather than refit for every injection; injected flux is added before static-model subtraction, temporal cleaning, and the exact curved scan.",
+        "frozen_static_model_max_residual_difference": residual_difference,
+        "noise_calibration": noise_calibration,
+        "input_bins": int(len(source.time)),
+        "retained_bins": int(len(tm)),
+        "velocity_trials": int(len(context["vxs"])),
+        "null_top_candidates": null_summary["clustered_candidates"][:5],
+        "flux_summary": grouped,
+        "injections": rows,
+        "elapsed_seconds": float(time.time() - started),
+        **rejection_meta,
+        **meta,
+    }
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    args.out.write_text(
+        json.dumps(blind_search.json_ready(result), separators=(",", ":"), allow_nan=False) + "\n",
+        encoding="utf-8",
+    )
+    print(json.dumps(blind_search.json_ready({"flux_summary": grouped, "elapsed_seconds": result["elapsed_seconds"]}), separators=(",", ":")), flush=True)
+
+
+if __name__ == "__main__":
+    main()

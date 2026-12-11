@@ -48,6 +48,26 @@ class ArchivalValidationHelpers(unittest.TestCase):
         moved_back = ztf_posterior_scan.integer_shift_image(moved, -2, 1)
         self.assertEqual(moved_back[3, 3], 5.0)
 
+    def test_repeated_residual_mask_requires_multiple_significant_exposures(self):
+        cube = np.zeros((4, 5, 5))
+        noise = np.ones(4)
+        cube[0, 2, 2] = 3.5
+        cube[2, 2, 2] = -3.5
+        cube[1, 1, 1] = 4.5
+        mask = ztf_posterior_scan.repeated_residual_mask(cube, noise, sigma=3.0, min_count=2)
+        self.assertTrue(mask[2, 2])
+        self.assertFalse(mask[1, 1])
+        self.assertEqual(np.count_nonzero(mask), 1)
+
+    def test_local_noise_maps_track_spatially_varying_noise(self):
+        rng = np.random.default_rng(8)
+        image = rng.normal(0.0, 1.0, (31, 31))
+        image[:, 20:] = rng.normal(0.0, 3.0, (31, 11))
+        cube = image[None, :, :]
+        local = ztf_posterior_scan.local_noise_maps(cube, np.array([1.0]), size=9)[0]
+        self.assertLess(float(np.nanmedian(local[:, 5:15])), 1.8)
+        self.assertGreater(float(np.nanmedian(local[:, 24:])), 1.8)
+
     def test_ztf_sky_offset_sign_matches_detector_orientation(self):
         # x positive is west, y positive is south for the benchmark ZTF cutouts.
         dx, dy, east, north = ztf_posterior_scan.sky_offset_to_pixels(80.001, 39.0, 80.0, 39.0)
@@ -112,3 +132,18 @@ def write_temp_json(payload):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ZtfInjectionHelpers(unittest.TestCase):
+    def test_inject_gaussian_track_conserves_flux_and_offsets(self):
+        from ztf_injection_recovery import inject_gaussian_track
+
+        cube = np.zeros((2, 21, 21))
+        injected = inject_gaussian_track(cube, [1.25, -2.5], [0.5, 2.0], 40.0, sigma=1.0)
+        self.assertAlmostEqual(float(np.sum(injected[0] - cube[0])), 40.0, places=5)
+        self.assertAlmostEqual(float(np.sum(injected[1] - cube[1])), 40.0, places=5)
+        yy, xx = np.indices(cube.shape[1:])
+        centroid_x = float(np.sum(xx * injected[0]) / np.sum(injected[0]))
+        centroid_y = float(np.sum(yy * injected[0]) / np.sum(injected[0]))
+        self.assertAlmostEqual(centroid_x, 10.0 + 1.25, places=5)
+        self.assertAlmostEqual(centroid_y, 10.0 + 0.5, places=5)

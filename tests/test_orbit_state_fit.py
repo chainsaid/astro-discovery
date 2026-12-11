@@ -1,5 +1,6 @@
 import sys
 import unittest
+from dataclasses import replace
 from pathlib import Path
 
 EXPERIMENT = Path(__file__).resolve().parents[1] / "experiments" / "tess-tno2-sector19"
@@ -63,3 +64,35 @@ class OrbitStateFit(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CovarianceWhitening(unittest.TestCase):
+    def test_diagonal_measurement_covariance_matches_scalar_weighting(self):
+        from orbit_fit import SkyObservation
+        from orbit_state_fit import evaluate_state
+
+        base = SkyObservation(
+            label="test",
+            jd=2459000.0,
+            ra_deg=80.0,
+            dec_deg=39.0,
+            dra_deg_day=-0.02,
+            ddec_deg_day=-0.001,
+            rate_half_step_day=10.0,
+            position_sigma_arcsec=8.0,
+            rate_sigma_deg_day=5e-4,
+        )
+        covariance = replace(
+            base,
+            measurement_covariance=[
+                [64.0, 0.0, 0.0, 0.0],
+                [0.0, 64.0, 0.0, 0.0],
+                [0.0, 0.0, 2.5e-7, 0.0],
+                [0.0, 0.0, 0.0, 2.5e-7],
+            ],
+        )
+        r0 = [50.0, 0.1, 8.0]
+        v0 = [0.0, 0.004, -0.0002]
+        scalar = evaluate_state([base], 2458800.0, r0, v0, light_time=False)
+        covariant = evaluate_state([covariance], 2458800.0, r0, v0, light_time=False)
+        self.assertAlmostEqual(scalar["chi2"], covariant["chi2"], places=10)

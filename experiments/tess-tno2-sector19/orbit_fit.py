@@ -133,6 +133,7 @@ class SkyObservation:
     observer_rate_minus_velocity_ecliptic_au_day: tuple | list | None = None
     observer_rate_plus_position_ecliptic_au: tuple | list | None = None
     observer_rate_plus_velocity_ecliptic_au_day: tuple | list | None = None
+    measurement_covariance: tuple | list | None = None
 
 
 def observation_observer_state_ecliptic(observation, jd=None):
@@ -792,6 +793,8 @@ def json_ready(value):
         return [json_ready(item) for item in value]
     if isinstance(value, (np.integer, np.floating)):
         return json_ready(float(value))
+    if isinstance(value, np.ndarray):
+        return json_ready(value.tolist())
     return value
 
 

@@ -543,6 +543,7 @@ def main():
     parser.add_argument("--residual-limit-arcsec", type=float, default=60.0)
     parser.add_argument("--max-followup-nights", type=int, default=40)
     parser.add_argument("--cache-only", action="store_true")
+    parser.add_argument("--tess-observations-json", type=Path, default=None)
     parser.add_argument("--out", type=Path, default=Path("ps1-validation-metrics.json"))
     args = parser.parse_args()
 
@@ -590,11 +591,22 @@ def main():
     if anchor is None:
         raise RuntimeError("no acceptable PS1 moving-pair anchor in the posterior opposition cone")
 
-    tess_observations = load_refined_observations([
-        ("s19", "curve-scan-exact-s19/blind-curve-metrics.json", "curve-refine-exact-s19.json"),
-        ("s59", "curve-scan-exact-s59/blind-curve-metrics.json", "curve-refine-exact-s59.json"),
-        ("s73", "curve-scan-exact-s73/blind-curve-metrics.json", "curve-refine-exact-s73.json"),
+    search_tess_observations = load_refined_observations([
+        ("s19", "blind-curve-metrics-exact-s19.json", "curve-refine-exact-s19.json"),
+        ("s59", "blind-curve-metrics-exact-s59.json", "curve-refine-exact-s59.json"),
+        ("s73", "blind-curve-metrics-exact-s73.json", "curve-refine-exact-s73.json"),
     ])
+    if args.tess_observations_json is not None:
+        fit_tess_observations = [
+            SkyObservation(**row)
+            for row in json.loads(args.tess_observations_json.read_text(encoding="utf-8"))
+        ]
+    else:
+        fit_tess_observations = search_tess_observations
+    # Keep archive discovery frozen to the original compressed TESS astrometry.
+    # Image-level measurements are substituted only after the archival tracks
+    # have been selected, avoiding iterative search/refit circularity.
+    tess_observations = search_tess_observations
     anchor_observation = observation_from_pair(anchor)
     first_joint_observations = sorted([anchor_observation, *tess_observations], key=lambda row: row.jd)
     first_fit, first_parameters = fit_orbit_parameters(
@@ -644,7 +656,7 @@ def main():
         track_observation(row["track"], rate_sigma=0.0015)
         for row in orbit_tracks
     ]
-    final_observations = sorted([anchor_observation, *orbit_track_observations, *tess_observations], key=lambda row: row.jd)
+    final_observations = sorted([anchor_observation, *orbit_track_observations, *fit_tess_observations], key=lambda row: row.jd)
     final_fit, final_parameters = fit_orbit_parameters(
         final_observations,
         [55.0, 55.0, 0.0, 0.0, 0.0, 0.0],

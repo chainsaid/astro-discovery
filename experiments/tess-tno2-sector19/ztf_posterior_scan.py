@@ -11,7 +11,7 @@ from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 import numpy as np
-from scipy.ndimage import gaussian_filter, shift
+from scipy.ndimage import gaussian_filter, median_filter, shift
 
 from orbit_ephemeris import cartesian_posterior_states, dense_from_state, evenly_spaced_rows, sample_state
 from orbit_fit import PALOMAR_COORDINATES, SkyObservation, direction_light_time, json_ready, ra_dec, topocentric_observer_state_ecliptic
@@ -93,7 +93,42 @@ def strong_residual_mask(cube, noise, sigma=4.0):
     bright in one difference image are artifacts rather than useful target flux.
     """
     noise = np.maximum(np.asarray(noise, dtype=float), 1e-12)
-    return np.abs(cube) > float(sigma) * noise[:, None, None]
+    scale = noise if getattr(noise, "ndim", 0) == 3 else noise[:, None, None]
+    return np.abs(cube) > float(sigma) * scale
+
+
+def local_noise_maps(cube, fallback_noise, size=11):
+    """Estimate spatially varying robust noise in ZTF difference images.
+
+    Scalar per-exposure MAD underestimates noise near dense subtraction-artifact
+    regions. A local median-absolute-value map is robust to isolated residuals
+    while still tracking spatially correlated noise amplification.
+    """
+    fallback_noise = np.maximum(np.asarray(fallback_noise, dtype=float), 1e-12)
+    maps = []
+    for image, scalar in zip(cube, fallback_noise):
+        filled = np.nan_to_num(image, nan=0.0)
+        local = median_filter(np.abs(filled), size=int(size), mode="nearest") / 0.6744897501960817
+        invalid = ~np.isfinite(image)
+        local[invalid] = np.nan
+        finite = np.isfinite(local) & (local > 0.0)
+        floor = 0.5 * float(scalar)
+        local = np.where(finite, np.maximum(local, floor), np.nan)
+        maps.append(local)
+    return np.array(maps)
+
+
+def repeated_residual_mask(cube, noise, sigma=3.0, min_count=2):
+    """Mask pixels with repeated significant same-static-pixel residuals.
+
+    A moving TNO is below single-exposure depth and does not repeatedly sit on
+    the same detector pixel, while subtraction artifacts around stars often
+    recur in a subset of exposures even when their time median is weak.
+    """
+    noise = np.maximum(np.asarray(noise, dtype=float), 1e-12)
+    scale = noise if getattr(noise, "ndim", 0) == 3 else noise[:, None, None]
+    significant = np.abs(cube) > float(sigma) * scale
+    return np.count_nonzero(significant, axis=0) >= int(min_count)
 
 
 def centered_detection_score(stacked, noise_radius=60.0, peak_radius=6.0):
@@ -307,6 +342,10 @@ def main():
     parser.add_argument("--earth-center-observer", action="store_true")
     parser.add_argument("--integer-pixel", action="store_true")
     parser.add_argument("--no-artifact-mask", action="store_true")
+    parser.add_argument("--strong-residual-sigma", type=float, default=4.0)
+    parser.add_argument("--repeated-residual-sigma", type=float, default=3.0)
+    parser.add_argument("--repeated-residual-count", type=int, default=2)
+    parser.add_argument("--local-noise-size", type=int, default=11)
     args = parser.parse_args()
 
     cube, rows = load_exposures(args.stacks, args.validation_metrics, groups=args.groups)
@@ -315,7 +354,17 @@ def main():
         artifact_mask = np.zeros(clipped.shape, dtype=bool)
     else:
         persistent_mask = static_artifact_mask(clipped)
-        artifact_mask = strong_residual_mask(cube, noise) | persistent_mask[None, :, :]
+        noise_for_mask = noise
+        if args.local_noise_size > 1:
+            noise_for_mask = local_noise_maps(cube, noise, size=args.local_noise_size)
+        repeated_mask = repeated_residual_mask(
+            cube, noise_for_mask, sigma=args.repeated_residual_sigma, min_count=args.repeated_residual_count
+        )
+        artifact_mask = (
+            strong_residual_mask(cube, noise_for_mask, sigma=args.strong_residual_sigma)
+            | persistent_mask[None, :, :]
+            | repeated_mask[None, :, :]
+        )
     if np.any(artifact_mask):
         clipped[artifact_mask] = np.nan
     states, light_time, planetary = posterior_states(args.posterior, args.samples)
@@ -329,6 +378,7 @@ def main():
     finite_controls = [row["control_max_z"] for row in results if row["control_max_z"] is not None]
     output = {
         "mode": "ZTF shift-and-stack scan along planetary Cartesian-state posterior orbit samples; linear-interpolated subpixel shifts" if planetary else "ZTF shift-and-stack scan along TESS two-body posterior orbit samples; linear-interpolated subpixel shifts",
+        "posterior": str(args.posterior),
         "observer_model": "topocentric Palomar observer states" if not args.earth_center_observer else "Earth-center observer approximation",
         "exposure_count": int(len(rows)),
         "groups": sorted({row["group"] for row in rows}, key=int),
@@ -340,7 +390,11 @@ def main():
         "scan_control_median_z": float(np.median(finite_controls)) if finite_controls else None,
         "artifact_masked_pixel_count": int(np.count_nonzero(np.any(artifact_mask, axis=0))),
         "artifact_masked_entry_fraction": float(np.count_nonzero(artifact_mask) / artifact_mask.size),
-        "artifact_mask_model": "mask >4 sigma per-frame strong residuals plus >5 sigma time-persistent residual pixels" if not args.no_artifact_mask else "disabled",
+        "artifact_mask_model": (
+            f"mask >{args.strong_residual_sigma} sigma per-frame strong residuals, >5 sigma time-persistent pixels, "
+            f"and pixels significant in at least {args.repeated_residual_count} exposures at >{args.repeated_residual_sigma} sigma; local noise size {args.local_noise_size}"
+            if not args.no_artifact_mask else "disabled"
+        ),
         "shift_model": "linear-interpolated subpixel shifts" if not args.integer_pixel else "integer-pixel shifts",
         "limitations": [
             "This is an archival validation scan, not yet a joint TESS+ZTF image-likelihood posterior refit.",

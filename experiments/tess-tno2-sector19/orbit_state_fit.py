@@ -87,8 +87,16 @@ def evaluate_state(
         north_rate_residual = predicted["north_rate_deg_day"] - observed_north_rate
         observation_position_sigma = observation.position_sigma_arcsec or position_sigma_arcsec
         observation_rate_sigma = observation.rate_sigma_deg_day or rate_sigma_deg_day
-        position_normalized.extend([east_arcsec / observation_position_sigma, north_arcsec / observation_position_sigma])
-        rate_normalized.extend([east_rate_residual / observation_rate_sigma, north_rate_residual / observation_rate_sigma])
+        if observation.measurement_covariance is not None:
+            covariance = np.asarray(observation.measurement_covariance, dtype=float)
+            residual = np.array([east_arcsec, north_arcsec, east_rate_residual, north_rate_residual], dtype=float)
+            chol = np.linalg.cholesky(covariance)
+            whitened = np.linalg.solve(chol, residual)
+            position_normalized.extend(whitened[:2])
+            rate_normalized.extend(whitened[2:])
+        else:
+            position_normalized.extend([east_arcsec / observation_position_sigma, north_arcsec / observation_position_sigma])
+            rate_normalized.extend([east_rate_residual / observation_rate_sigma, north_rate_residual / observation_rate_sigma])
         rows.append({
             "label": observation.label,
             "position_residual_arcsec": [east_arcsec, north_arcsec],

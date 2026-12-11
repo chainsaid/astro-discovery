@@ -17,14 +17,16 @@ def build_rows(measurement_paths, scan_metric_paths):
         row = dict(measurement["observation"])
         tmin, tmax = scan["time_offset_range_days"]
         row["rate_half_step_day"] = float((float(tmax) - float(tmin)) / 2.0)
+        row["rate_minus_offset_day"] = float(tmin)
+        row["rate_plus_offset_day"] = float(tmax)
         row["measurement_covariance"] = measurement["measurement"]["covariance_measurement"]
         row["position_sigma_arcsec"] = None
         row["rate_sigma_deg_day"] = None
         rows.append(row)
     windows = [
         (
-            row["jd"] - float(row["rate_half_step_day"]) - 0.25,
-            row["jd"] + float(row["rate_half_step_day"]) + 0.25,
+            row["jd"] + float(row["rate_minus_offset_day"]) - 0.25,
+            row["jd"] + float(row["rate_plus_offset_day"]) + 0.25,
         )
         for row in rows
     ]
@@ -33,9 +35,8 @@ def build_rows(measurement_paths, scan_metric_paths):
         position, velocity = ephemeris.state_ecliptic(row["jd"])
         row["observer_position_ecliptic_au"] = [float(x) for x in position]
         row["observer_velocity_ecliptic_au_day"] = [float(x) for x in velocity]
-        half = float(row["rate_half_step_day"])
-        minus_position, minus_velocity = ephemeris.state_ecliptic(row["jd"] - half)
-        plus_position, plus_velocity = ephemeris.state_ecliptic(row["jd"] + half)
+        minus_position, minus_velocity = ephemeris.state_ecliptic(row["jd"] + float(row["rate_minus_offset_day"]))
+        plus_position, plus_velocity = ephemeris.state_ecliptic(row["jd"] + float(row["rate_plus_offset_day"]))
         row["observer_rate_minus_position_ecliptic_au"] = [float(x) for x in minus_position]
         row["observer_rate_minus_velocity_ecliptic_au_day"] = [float(x) for x in minus_velocity]
         row["observer_rate_plus_position_ecliptic_au"] = [float(x) for x in plus_position]

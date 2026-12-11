@@ -150,6 +150,8 @@ def prepare_context(fits_path, gaia_cache, residual_cache, ephemeris_cache, ephe
         "vys": vys,
         "dx_offsets": dx_offsets,
         "dy_offsets": dy_offsets,
+        "observer_path": observer_path,
+        "distances_au": distances,
         "rejection_meta": rejection_meta,
     }
 
@@ -168,18 +170,38 @@ def candidate_near_truth(scan_metrics):
     }
 
 
-def nonlinear_endpoint_rate_correction(context, vx, vy):
+def nonlinear_endpoint_rate_correction(context, vx, vy, rate_half_step_day=None):
     velocity_index = int(np.argmin((context["vxs"] - float(vx)) ** 2 + (context["vys"] - float(vy)) ** 2))
-    dt = float(context["tau"][-1] - context["tau"][0])
+    tau = np.asarray(context["tau"], dtype=float)
+    if rate_half_step_day is None:
+        minus_tau = float(tau[0])
+        plus_tau = float(tau[-1])
+    else:
+        # The orbit model finite-differences rates over a symmetric window
+        # centered on the reference epoch, even when retained scan frames do
+        # not straddle that epoch evenly.
+        minus_tau = -float(rate_half_step_day)
+        plus_tau = float(rate_half_step_day)
+    dt = plus_tau - minus_tau
     if dt <= 0.0:
         return np.zeros(2)
-    return np.array([
-        (float(context["dx_offsets"][-1, velocity_index]) - float(context["dx_offsets"][0, velocity_index])) / dt,
-        (float(context["dy_offsets"][-1, velocity_index]) - float(context["dy_offsets"][0, velocity_index])) / dt,
-    ])
+    if rate_half_step_day is not None and "observer_path" in context and "distances_au" in context:
+        dx_endpoints, dy_endpoints = context["observer_path"].trial_offsets(
+            np.array([minus_tau, plus_tau]), np.array([context["distances_au"][velocity_index]])
+        )
+        dx_minus, dx_plus = float(dx_endpoints[0, 0]), float(dx_endpoints[1, 0])
+        dy_minus, dy_plus = float(dy_endpoints[0, 0]), float(dy_endpoints[1, 0])
+    else:
+        dx = context["dx_offsets"][:, velocity_index]
+        dy = context["dy_offsets"][:, velocity_index]
+        dx_minus = float(np.interp(minus_tau, tau, dx))
+        dx_plus = float(np.interp(plus_tau, tau, dx))
+        dy_minus = float(np.interp(minus_tau, tau, dy))
+        dy_plus = float(np.interp(plus_tau, tau, dy))
+    return np.array([(dx_plus - dx_minus) / dt, (dy_plus - dy_minus) / dt])
 
 
-def measure_candidate(context, candidate, noise_scale_factor, step_xy=0.5, step_v=0.04, max_recenterings=4):
+def measure_candidate(context, candidate, noise_scale_factor, step_xy=0.5, step_v=0.04, max_recenterings=4, rate_half_step_day=None):
     offsets = quadratic_design(step_xy=step_xy, step_v=step_v)
 
     def evaluate_center(center):
@@ -229,7 +251,7 @@ def measure_candidate(context, candidate, noise_scale_factor, step_xy=0.5, step_
     y_refined = float(center[1]) + float(correction[1])
     vx_linear = float(center[2]) + float(correction[2])
     vy_linear = float(center[3]) + float(correction[3])
-    nonlinear_rate_correction = nonlinear_endpoint_rate_correction(context, vx_linear, vy_linear)
+    nonlinear_rate_correction = nonlinear_endpoint_rate_correction(context, vx_linear, vy_linear, rate_half_step_day=rate_half_step_day)
     vx_refined = vx_linear + float(nonlinear_rate_correction[0])
     vy_refined = vy_linear + float(nonlinear_rate_correction[1])
     covariance_pixels = fit["covariance"]
@@ -248,6 +270,7 @@ def measure_candidate(context, candidate, noise_scale_factor, step_xy=0.5, step_
         "vx_linear_trial": float(vx_linear),
         "vy_linear_trial": float(vy_linear),
         "nonlinear_observer_rate_correction_px_day": [float(x) for x in nonlinear_rate_correction],
+        "rate_correction_half_step_day": None if rate_half_step_day is None else float(rate_half_step_day),
         "ra_deg": float(ra),
         "dec_deg": float(dec),
         "dra_deg_day": float(dra),

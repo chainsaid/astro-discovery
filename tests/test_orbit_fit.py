@@ -213,6 +213,27 @@ class OrbitFit(unittest.TestCase):
         np.testing.assert_allclose(position, [0.3, 0.2, 0.1])
         np.testing.assert_allclose(velocity, [0.02, 0.0, 0.0])
 
+    def test_asymmetric_rate_endpoint_offsets_select_matching_observer_states(self):
+        jd = 2458827.85454125
+        observation = SkyObservation(
+            "tess",
+            jd,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            observer_position_ecliptic_au=[0.1, 0.0, 0.0],
+            rate_half_step_day=2.5,
+            rate_minus_offset_day=-1.0,
+            rate_plus_offset_day=4.0,
+            observer_rate_minus_position_ecliptic_au=[-0.2, 0.0, 0.0],
+            observer_rate_plus_position_ecliptic_au=[0.5, 0.0, 0.0],
+        )
+        minus, _ = observation_observer_state_ecliptic(observation, jd - 1.0)
+        plus, _ = observation_observer_state_ecliptic(observation, jd + 4.0)
+        np.testing.assert_allclose(minus, [-0.2, 0.0, 0.0])
+        np.testing.assert_allclose(plus, [0.5, 0.0, 0.0])
+
     def test_dense_two_body_span_interpolates_backward_and_forward(self):
         r1 = np.array([8.0, 43.0, 35.0])
         circular_speed = np.sqrt(0.0002959122082855911 / np.linalg.norm(r1))

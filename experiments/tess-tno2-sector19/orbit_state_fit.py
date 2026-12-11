@@ -17,6 +17,7 @@ from orbit_fit import (
     physical_orbit,
     predict_observation,
     predict_observation_light_time,
+    observation_rate_offsets,
     ra_dec,
     tangent_basis,
     unit_vector,
@@ -35,14 +36,13 @@ def evaluate_state(
 ):
     observations = sorted(observations, key=lambda row: row.jd)
     if light_time:
-        max_rate_half_step = max(
-            float(row.rate_half_step_day) if row.rate_half_step_day is not None else 0.05
-            for row in observations
-        )
         emission_jds = [
-            row.jd + sign * max_rate_half_step - 65.0 / C_AU_DAY
+            row.jd + offset - 65.0 / C_AU_DAY
             for row in observations
-            for sign in (-1.0, 1.0)
+            for offset in observation_rate_offsets(
+                row,
+                row.rate_half_step_day if row.rate_half_step_day is not None else 0.05,
+            )
         ]
         dense = dense_two_body_span(
             r0,

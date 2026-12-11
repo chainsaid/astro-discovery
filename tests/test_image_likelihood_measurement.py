@@ -37,16 +37,20 @@ class ImageLikelihoodMeasurement(unittest.TestCase):
         self.assertLess(np.max(np.abs(fit["peak_correction"] - true_peak)), 1e-8)
 
     def test_nonlinear_endpoint_rate_correction_uses_nearest_curved_path(self):
+        tau = np.array([-2.0, -1.0, 0.0, 1.0, 2.0])
         context = {
-            "tau": np.array([-2.0, 0.0, 2.0]),
+            "tau": tau,
             "vxs": np.array([-3.0, -2.0]),
             "vys": np.array([0.0, 0.5]),
-            "dx_offsets": np.array([[0.0, 1.0], [0.2, 1.2], [0.8, 2.0]]),
-            "dy_offsets": np.array([[0.0, -1.0], [-0.1, -1.2], [-0.4, -2.0]]),
+            "dx_offsets": np.column_stack([np.zeros_like(tau), tau**3]),
+            "dy_offsets": np.column_stack([np.zeros_like(tau), -tau**3]),
         }
         correction = nonlinear_endpoint_rate_correction(context, -1.9, 0.4)
-        self.assertAlmostEqual(float(correction[0]), 0.25)
-        self.assertAlmostEqual(float(correction[1]), -0.25)
+        self.assertAlmostEqual(float(correction[0]), 4.0)
+        self.assertAlmostEqual(float(correction[1]), -4.0)
+        correction = nonlinear_endpoint_rate_correction(context, -1.9, 0.4, rate_half_step_day=1.0)
+        self.assertAlmostEqual(float(correction[0]), 1.0)
+        self.assertAlmostEqual(float(correction[1]), -1.0)
 
 
 if __name__ == "__main__":

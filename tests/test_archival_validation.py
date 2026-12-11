@@ -149,6 +149,19 @@ class ArchivalValidationHelpers(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "backend unavailable"):
                 ztf_validate.query_ztf_metadata(80.0, 38.0, 0.1, 1.0, 2.0, Path("unused-cache.csv"))
 
+    def test_ztf_metadata_query_error_is_not_limited_to_document_prefix(self):
+        prefix = "<VOTABLE><RESOURCE>" + "<unused>" + "x" * 2000 + "</unused>"
+        error_text = prefix + "<INFO value=\"ERROR\" name=\"QUERY_STATUS\">UsageFault: late backend error</INFO></RESOURCE></VOTABLE>"
+        self.assertEqual(
+            ztf_validate.ztf_metadata_query_error(error_text),
+            "UsageFault: late backend error",
+        )
+        self_closing = prefix + "<INFO name=\"QUERY_STATUS\" value=\"ERROR\"/></RESOURCE></VOTABLE>"
+        self.assertEqual(
+            ztf_validate.ztf_metadata_query_error(self_closing),
+            "IRSA returned a VOTable error document",
+        )
+
     def test_integer_shift_image_moves_point_without_wrapping(self):
         image = np.full((7, 7), np.nan)
         image[3, 3] = 5.0

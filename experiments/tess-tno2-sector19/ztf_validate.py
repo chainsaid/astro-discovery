@@ -120,11 +120,19 @@ def predict_position(ephemeris, jd):
 
 
 def ztf_metadata_query_error(text):
-    if "QUERY_STATUS" not in text or "ERROR" not in text[:1000]:
+    if "QUERY_STATUS" not in text:
         return None
-    match = re.search(r'QUERY_STATUS"\s+value="ERROR"[^>]*>([^<]+)', text)
-    if match:
-        return " ".join(match.group(1).split())[:240]
+    pattern = re.compile(
+        r'<(?:INFO|PARAM)\b(?=[^>]*\bname=["\']QUERY_STATUS["\'])(?=[^>]*\bvalue=["\']ERROR["\'])[^>]*(?:/>|>(.*?)</(?:INFO|PARAM)>)',
+        re.IGNORECASE | re.DOTALL,
+    )
+    match = pattern.search(text)
+    if match is None:
+        return None
+    detail = re.sub(r"<[^>]+>", " ", match.group(1) or "")
+    detail = " ".join(detail.split())
+    if detail:
+        return detail[:240]
     return "IRSA returned a VOTable error document"
 
 

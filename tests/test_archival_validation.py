@@ -20,6 +20,7 @@ try:
     import ztf_ablation_validation
     import ztf_validate
     import jpl_smallbody_identification
+    import mpec_crosscheck
 except ImportError as exc:
     np = None
     IMPORT_ERROR = exc
@@ -749,6 +750,20 @@ class ArchivalValidationHelpers(unittest.TestCase):
         })
         self.assertFalse(nonmatching["identity_confirmed"])
         self.assertEqual(nonmatching["name"], "(other)")
+
+    def test_mpec_observation_parser_reads_ground_line(self):
+        line = "     K10W81D FC2014 08 30.22388305 01 00.126+38 39 43.30         21.50rVEX162950"
+        row = mpec_crosscheck.parse_observation_line(line)
+        self.assertEqual(row["station"], "950")
+        self.assertEqual(row["date_utc"], "2014-08-30")
+        self.assertAlmostEqual(row["ra_deg"], 75.250525)
+        self.assertAlmostEqual(row["dec_deg"], 38.66202777777777)
+        self.assertEqual(row["magnitude"], 21.5)
+        self.assertEqual(row["band"], "r")
+
+    def test_mpec_observation_parser_skips_spacecraft_offset_line(self):
+        line = "     K10W81D 2s2019 12 03.4359631 + 3470.7    +390553.2   +14780.4      EX162C57"
+        self.assertIsNone(mpec_crosscheck.parse_observation_line(line))
 
 
 def write_temp_json(payload):

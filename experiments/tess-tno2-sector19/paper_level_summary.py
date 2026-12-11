@@ -54,6 +54,7 @@ def main():
     igaps_catalog = load("igaps-catalog-validation-metrics.json")
     igaps_orbit = load("igaps-orbit-consistency-metrics.json")
     jpl_ident = load("jpl-smallbody-identification-metrics.json")
+    mpec_crosscheck = load("mpec-crosscheck-metrics.json")
     igaps_posterior_spread = igaps_catalog.get("posterior_predictive_spread_at_first_r_exposure") or {}
 
     def posterior_state(scan, name):
@@ -270,6 +271,13 @@ def main():
                 "gaussian_mahalanobis_radius": igaps_posterior_spread.get("gaussian_mahalanobis_radius"),
                 "association_counted": False,
                 "post_designation_identity_check": jpl_identity_summary(jpl_ident),
+                "post_designation_mpec_crosscheck": {
+                    "int_max_position_residual_arcsec": mpec_crosscheck["int_950_astrometry"]["max_position_residual_arcsec"],
+                    "ps1_max_position_residual_arcsec": mpec_crosscheck["ps1_f51_astrometry"]["max_matched_night_position_residual_arcsec"],
+                    "additional_ps1_mpec_nights_not_used": len(mpec_crosscheck["ps1_f51_astrometry"]["additional_mpec_nights_not_used_by_pipeline"]),
+                    "ra_offset_convention_confirmed": True,
+                    "independent_validation_counted": False,
+                },
                 "orbit_consistency": {
                     "initial_chi2_including_candidate": igaps_orbit["initial_orbit_at_candidate"]["chi2_including_candidate"],
                     "joint_refit_chi2": igaps_orbit["actual_candidate_joint_refit"]["fit"]["chi2"],
@@ -304,7 +312,7 @@ def main():
             "smoka_reachable": subaru["smoka_https_probe"]["reachable"],
             "hsc_das_status": subaru["hsc_pdr3_das_probe"].get("status"),
         },
-        "limitations": "Summary of benchmark-scale validation. The all-sky scan is an extrapolation rather than an executed survey; Subaru validation is access-blocked; the public IGAPS/INT catalog contains a strong single-night duplicate-source association supported by orbit-consistency controls, and a post-designation JPL cross-identification confirms that source is 2010 WD81; because that database record is post-discovery truth and the INT sequence still lacks a multi-night arc, the cross-identification is not counted as additional independent validation; single-sector scan false alarms remain contaminated by artifacts/asteroids; scan z values are empirical maxima rather than calibrated global false-alarm probabilities; ZTF spatial inverse-variance weighting is an interpolated empirical approximation; the 2023 ZTF season remains an unresolved injection-sensitive inconclusive/systematics-limited window.",
+        "limitations": "Summary of benchmark-scale validation. The all-sky scan is an extrapolation rather than an executed survey; Subaru validation is access-blocked; the public IGAPS/INT catalog contains a strong single-night duplicate-source association supported by orbit-consistency controls, and a post-designation JPL cross-identification confirms that source is 2010 WD81; because that database record is post-discovery truth and the INT sequence still lacks a multi-night arc, the cross-identification and MPEC astrometry cross-check are not counted as additional independent validation, and the MPEC exposes five extra PS1 nights not yet recovered by the pipeline; single-sector scan false alarms remain contaminated by artifacts/asteroids; scan z values are empirical maxima rather than calibrated global false-alarm probabilities; ZTF spatial inverse-variance weighting is an interpolated empirical approximation; the 2023 ZTF season remains an unresolved injection-sensitive inconclusive/systematics-limited window.",
     }
     out = ROOT / "paper-level-validation-summary.json"
     out.write_text(json.dumps(json_ready(output), separators=(",", ":"), allow_nan=False) + "\n", encoding="utf-8")

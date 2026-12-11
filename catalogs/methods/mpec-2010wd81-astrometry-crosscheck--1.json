@@ -1,0 +1,27 @@
+{
+  "capabilities": [
+    "mpec-official-astrometry",
+    "igaps-dr1-catalog",
+    "panstarrs-dr2-detections"
+  ],
+  "controls": [
+    "fixed-width MPC observation parsing restricted to ground stations F51 and 950",
+    "INT exposure matching after TDB-to-UTC time conversion",
+    "MPEC relative positions compared against IGAPS catalog offRA/offDE tangent projection",
+    "within-night MPEC linear tracks evaluated at the pipeline reference times before comparison",
+    "explicitly excluded from independent blind-validation evidence because the circular is post-discovery truth"
+  ],
+  "entrypoint": "experiments/tess-tno2-sector19/mpec_crosscheck.py",
+  "id": "mpec-2010wd81-astrometry-crosscheck",
+  "kind": "methods",
+  "limitations": "MPEC 2026-X162 is post-discovery truth in this reproduction, so agreement cannot lower the blind false-alarm probability. The audit validates astrometric identity and the IGAPS offset convention, but it also reveals five Pan-STARRS nights absent from the current pipeline and an orbit-scale difference from the reproduction fits. Spacecraft rows are counted but not interpreted because MPC satellite positional offsets require separate handling.",
+  "sources": [
+    "https://minorplanetcenter.net/mpec/K26/K26XG2.html"
+  ],
+  "title": "MPEC 2026-X162 astrometry cross-check",
+  "version": 1,
+  "speed_px_day": [
+    0.0,
+    10.0
+  ]
+}

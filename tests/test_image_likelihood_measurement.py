@@ -8,7 +8,7 @@ sys.path.insert(0, str(EXPERIMENT))
 try:
     import numpy as np
 
-    from image_likelihood_measurement import fit_score_quadratic, quadratic_design
+    from image_likelihood_measurement import fit_score_quadratic, nonlinear_endpoint_rate_correction, quadratic_design
 except ImportError as exc:
     np = None
     IMPORT_ERROR = exc
@@ -35,6 +35,18 @@ class ImageLikelihoodMeasurement(unittest.TestCase):
         self.assertTrue(fit["positive_definite_before_floor"])
         self.assertLess(np.max(np.abs(fit["covariance"] - covariance)), 1e-8)
         self.assertLess(np.max(np.abs(fit["peak_correction"] - true_peak)), 1e-8)
+
+    def test_nonlinear_endpoint_rate_correction_uses_nearest_curved_path(self):
+        context = {
+            "tau": np.array([-2.0, 0.0, 2.0]),
+            "vxs": np.array([-3.0, -2.0]),
+            "vys": np.array([0.0, 0.5]),
+            "dx_offsets": np.array([[0.0, 1.0], [0.2, 1.2], [0.8, 2.0]]),
+            "dy_offsets": np.array([[0.0, -1.0], [-0.1, -1.2], [-0.4, -2.0]]),
+        }
+        correction = nonlinear_endpoint_rate_correction(context, -1.9, 0.4)
+        self.assertAlmostEqual(float(correction[0]), 0.25)
+        self.assertAlmostEqual(float(correction[1]), -0.25)
 
 
 if __name__ == "__main__":

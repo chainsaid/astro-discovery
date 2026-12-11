@@ -168,6 +168,17 @@ def candidate_near_truth(scan_metrics):
     }
 
 
+def nonlinear_endpoint_rate_correction(context, vx, vy):
+    velocity_index = int(np.argmin((context["vxs"] - float(vx)) ** 2 + (context["vys"] - float(vy)) ** 2))
+    dt = float(context["tau"][-1] - context["tau"][0])
+    if dt <= 0.0:
+        return np.zeros(2)
+    return np.array([
+        (float(context["dx_offsets"][-1, velocity_index]) - float(context["dx_offsets"][0, velocity_index])) / dt,
+        (float(context["dy_offsets"][-1, velocity_index]) - float(context["dy_offsets"][0, velocity_index])) / dt,
+    ])
+
+
 def measure_candidate(context, candidate, noise_scale_factor, step_xy=0.5, step_v=0.04, max_recenterings=4):
     offsets = quadratic_design(step_xy=step_xy, step_v=step_v)
 
@@ -216,8 +227,11 @@ def measure_candidate(context, candidate, noise_scale_factor, step_xy=0.5, step_
         correction_flag = "inside-design"
     x_refined = float(center[0]) + float(correction[0])
     y_refined = float(center[1]) + float(correction[1])
-    vx_refined = float(center[2]) + float(correction[2])
-    vy_refined = float(center[3]) + float(correction[3])
+    vx_linear = float(center[2]) + float(correction[2])
+    vy_linear = float(center[3]) + float(correction[3])
+    nonlinear_rate_correction = nonlinear_endpoint_rate_correction(context, vx_linear, vy_linear)
+    vx_refined = vx_linear + float(nonlinear_rate_correction[0])
+    vy_refined = vy_linear + float(nonlinear_rate_correction[1])
     covariance_pixels = fit["covariance"]
     transform = pixel_measurement_transform(context["wcs"], x_refined, y_refined)
     covariance_measurement = transform @ covariance_pixels @ transform.T
@@ -231,6 +245,9 @@ def measure_candidate(context, candidate, noise_scale_factor, step_xy=0.5, step_
         "y": float(y_refined),
         "vx": float(vx_refined),
         "vy": float(vy_refined),
+        "vx_linear_trial": float(vx_linear),
+        "vy_linear_trial": float(vy_linear),
+        "nonlinear_observer_rate_correction_px_day": [float(x) for x in nonlinear_rate_correction],
         "ra_deg": float(ra),
         "dec_deg": float(dec),
         "dra_deg_day": float(dra),
@@ -293,7 +310,7 @@ def main():
         "measurement": measurement,
         "observation": observation.__dict__,
         "limitations": [
-            "The score Hessian is a local Gaussian approximation and uses the empirical temporal-covariance scale factor.",
+            "The score Hessian is a local Gaussian approximation and uses the empirical temporal-covariance scale factor; the deterministic nonlinear observer endpoint-rate correction is not propagated through the covariance transformation.",
             "The measurement is benchmark-target-selected in this reproduction; blind chains use it only as a post-selection upgrade, not as candidate discovery evidence.",
         ],
     }

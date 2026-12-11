@@ -200,7 +200,7 @@ def main():
             "target_z": [row["best_target_z"] for row in ztf_inj["results"]],
             "control_max_z": [row["scan_control_max_z"] for row in ztf_inj["results"]],
         },
-        "all_sky_scaling": scaling["survey_extrapolation"],
+        "all_sky_scaling": scaling["survey_extrapolation"] | {"false_alarm_context": scaling["false_alarm_context"]},
         "subaru_access": {
             "cadc_matches": subaru["cadc_hsc_coordinate_match_count"],
             "smoka_reachable": subaru["smoka_https_probe"]["reachable"],

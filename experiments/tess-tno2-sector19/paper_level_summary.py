@@ -30,6 +30,7 @@ def main():
     ztf_extended_all_loo = load("ztf-extended-scan-all-loo-metrics.json")
     ztf_extended_injections = {str(year): load(f"ztf-extended-injection-{year}-metrics.json") for year in range(2020, 2025)}
     ztf_extended_2023_injection = ztf_extended_injections["2023"]
+    ztf_ablation = load("ztf-extended-ablation-metrics.json")
     subaru = load("subaru-archive-access-metrics.json")
 
     def posterior_state(scan, name):
@@ -182,6 +183,21 @@ def main():
             "season_injection_recovery": {
                 year: injection_summary(metrics)
                 for year, metrics in sorted(ztf_extended_injections.items())
+            },
+            "preprocessing_ablation": {
+                config["name"]: {
+                    group: {
+                        "target_z": row["target_z"],
+                        "control_max_z": row["control_max_z"],
+                        "control_margin_z": row["control_margin_z"],
+                        "above_control": row["above_control"],
+                    }
+                    for group, row in sorted(
+                        ((row["group"], row) for row in ztf_ablation["results"] if row["configuration"] == config["name"]),
+                        key=lambda item: item[0],
+                    )
+                }
+                for config in ztf_ablation["configurations"]
             },
             "season2023_injection_recovery": {
                 "injection_offset_pixels": ztf_extended_2023_injection.get("injection_offset_pixels"),

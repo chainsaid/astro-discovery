@@ -14,6 +14,7 @@ try:
     import ztf_orbit_refine
     import ztf_posterior_scan
     import ztf_subset_validation
+    import ztf_ablation_validation
     import ztf_validate
 except ImportError as exc:
     np = None
@@ -415,6 +416,29 @@ class ArchivalValidationHelpers(unittest.TestCase):
         self.assertEqual(output["nights_tested"], 0)
         self.assertIsNone(output["min_target_z"])
         self.assertFalse(output["all_above_control"])
+
+    def test_ztf_ablation_reports_control_margin(self):
+        configurations = ztf_ablation_validation.ablation_configurations()
+        self.assertEqual(len({row["name"] for row in configurations}), len(configurations))
+        rows = [
+            {"jd": 100.2, "group": "2024", "ra_pred": 80.0, "dec_pred": 39.0, "resampled_to_common_tangent_frame": True},
+            {"jd": 101.2, "group": "2024", "ra_pred": 80.0, "dec_pred": 39.0, "resampled_to_common_tangent_frame": True},
+        ]
+        config = next(row for row in configurations if row["name"] == "no_artifact_mask")
+
+        def fake_scan_posterior(*args, **kwargs):
+            return ([{
+                "target": {"z": 5.0, "x": 0.5, "y": -0.5, "center_z": 4.0},
+                "control_max_z": 2.0,
+            }], 0.1)
+
+        with mock.patch.object(ztf_ablation_validation, "scan_posterior", side_effect=fake_scan_posterior):
+            output = ztf_ablation_validation.scan_configuration(
+                np.random.default_rng(4).normal(0.0, 1.0, (2, 12, 12)), rows, [("least_squares", None, {})], False, True, "combined", config
+            )
+        self.assertEqual(output["control_margin_z"], 3.0)
+        self.assertTrue(output["above_control"])
+        self.assertEqual(output["artifact_masked_entry_fraction"], 0.0)
 
     def test_subset_indices_keep_repeat_exposures_on_same_night_together(self):
         jds = [100.2, 100.6, 101.2, 101.6, 102.2]

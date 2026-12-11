@@ -726,6 +726,30 @@ class ArchivalValidationHelpers(unittest.TestCase):
         self.assertEqual(source, "cache")
         self.assertEqual(loaded, payload)
 
+    def test_jpl_identity_requires_close_2010wd81_match(self):
+        self.assertFalse(jpl_smallbody_identification.identification_confirmed(None))
+        self.assertFalse(jpl_smallbody_identification.identification_confirmed({
+            "name": "(other)",
+            "offset_from_query_center_arcsec": 0.1,
+        }))
+        self.assertTrue(jpl_smallbody_identification.identification_confirmed({
+            "name": "(2010 WD81)",
+            "offset_from_query_center_arcsec": 0.1,
+        }))
+
+    def test_paper_summary_tolerates_negative_jpl_audit(self):
+        import paper_level_summary
+
+        summary = paper_level_summary.jpl_identity_summary({"best_match": None})
+        self.assertFalse(summary["identity_confirmed"])
+        self.assertIsNone(summary["name"])
+        nonmatching = paper_level_summary.jpl_identity_summary({
+            "identity_confirmed": False,
+            "best_match": {"name": "(other)", "offset_from_query_center_arcsec": 0.1},
+        })
+        self.assertFalse(nonmatching["identity_confirmed"])
+        self.assertEqual(nonmatching["name"], "(other)")
+
 
 def write_temp_json(payload):
     import json

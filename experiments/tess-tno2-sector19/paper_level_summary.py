@@ -11,6 +11,23 @@ def load(name):
     return json.loads((ROOT / name).read_text(encoding="utf-8"))
 
 
+def jpl_identity_summary(jpl_ident):
+    best = jpl_ident.get("best_match") or {}
+    return {
+        "queried_database": "JPL Small-Body Identification API",
+        "name": best.get("name"),
+        "offset_from_query_center_arcsec": best.get("offset_from_query_center_arcsec"),
+        "visual_magnitude": best.get("visual_magnitude"),
+        "weighted_ru_mag_difference": best.get("weighted_ru_mag_difference"),
+        "api_east_rate_arcsec_hour": best.get("api_east_rate_arcsec_hour"),
+        "api_north_rate_arcsec_hour": best.get("api_north_rate_arcsec_hour"),
+        "east_rate_difference_arcsec_hour": best.get("east_rate_difference_arcsec_hour"),
+        "north_rate_difference_arcsec_hour": best.get("north_rate_difference_arcsec_hour"),
+        "identity_confirmed": bool(jpl_ident.get("identity_confirmed")),
+        "independent_validation_counted": False,
+    }
+
+
 def main():
     scan = {sec: load(f"matched-filter-scan-metrics-s{sec}.json") for sec in (19, 59, 73)}
     injection = {sec: load(f"curve-injection-metrics-s{sec}.json") for sec in (19, 59, 73)}
@@ -252,19 +269,7 @@ def main():
                 "posterior_max_separation_arcsec": igaps_posterior_spread.get("posterior_max_separation_arcsec"),
                 "gaussian_mahalanobis_radius": igaps_posterior_spread.get("gaussian_mahalanobis_radius"),
                 "association_counted": False,
-                "post_designation_identity_check": {
-                    "queried_database": "JPL Small-Body Identification API",
-                    "name": jpl_ident["best_match"]["name"],
-                    "offset_from_query_center_arcsec": jpl_ident["best_match"]["offset_from_query_center_arcsec"],
-                    "visual_magnitude": jpl_ident["best_match"]["visual_magnitude"],
-                    "weighted_ru_mag_difference": jpl_ident["best_match"]["weighted_ru_mag_difference"],
-                    "api_east_rate_arcsec_hour": jpl_ident["best_match"]["api_east_rate_arcsec_hour"],
-                    "api_north_rate_arcsec_hour": jpl_ident["best_match"]["api_north_rate_arcsec_hour"],
-                    "east_rate_difference_arcsec_hour": jpl_ident["best_match"]["east_rate_difference_arcsec_hour"],
-                    "north_rate_difference_arcsec_hour": jpl_ident["best_match"]["north_rate_difference_arcsec_hour"],
-                    "identity_confirmed": True,
-                    "independent_validation_counted": False,
-                },
+                "post_designation_identity_check": jpl_identity_summary(jpl_ident),
                 "orbit_consistency": {
                     "initial_chi2_including_candidate": igaps_orbit["initial_orbit_at_candidate"]["chi2_including_candidate"],
                     "joint_refit_chi2": igaps_orbit["actual_candidate_joint_refit"]["fit"]["chi2"],

@@ -71,10 +71,18 @@ def parse_number(value):
     return (-1.0 if negative else 1.0) * float(unsigned)
 
 
+def identification_confirmed(comparison):
+    return bool(
+        comparison is not None
+        and comparison["name"] == "(2010 WD81)"
+        and comparison["offset_from_query_center_arcsec"] < 0.2
+    )
+
+
 def identification_conclusion(comparison):
     if comparison is None:
         return "No TNO-class object was returned in the small identification field, so the IGAPS association is not confirmed by this audit."
-    if comparison["name"] == "(2010 WD81)" and comparison["offset_from_query_center_arcsec"] < 0.2:
+    if identification_confirmed(comparison):
         return "The current JPL Small-Body Database places 2010 WD81 within 0.2 arcsec of the IGAPS catalog position at the first r_U exposure, with visual magnitude and topocentric rates matching the TESS+PS1 model. This confirms the identity of the IGAPS association, but because 2010 WD81 is now cataloged from the discovery being reproduced, this is a post-selection cross-identification and is not counted as independent validation evidence."
     return "A TNO-class object was returned, but it is not a close 2010 WD81 positional match; this audit does not confirm the IGAPS association."
 
@@ -156,6 +164,7 @@ def validate(args):
         },
         "matches": matches,
         "best_match": comparison,
+        "identity_confirmed": identification_confirmed(comparison),
         "conclusion": identification_conclusion(comparison),
         "limitations": [
             "The JPL database is post-discovery truth in this reproduction, so this audit cannot contribute to a blind false-alarm probability.",

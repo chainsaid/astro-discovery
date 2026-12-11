@@ -26,6 +26,8 @@ def main():
     ztf_extended_all = load("ztf-extended-scan-all-metrics.json")
     ztf_extended_subsets = {str(year): load(f"ztf-extended-scan-{year}-subsets-metrics.json") for year in range(2020, 2025)}
     ztf_extended_all_subsets = load("ztf-extended-scan-all-subsets-metrics.json")
+    ztf_extended_loo = {str(year): load(f"ztf-extended-scan-{year}-loo-metrics.json") for year in range(2020, 2025)}
+    ztf_extended_all_loo = load("ztf-extended-scan-all-loo-metrics.json")
     ztf_extended_2023_injection = load("ztf-extended-injection-2023-metrics.json")
     subaru = load("subaru-archive-access-metrics.json")
 
@@ -50,6 +52,26 @@ def main():
                 "least_squares": row.get("least_squares"),
             }
             for subset, row in metrics["subsets"].items()
+        }
+
+    def loo_summary(metrics):
+        data = metrics["leave_one_night_out"]
+        margins = {
+            night: row["target_z"] - row["scan_control_max_z"]
+            for night, row in data["scans"].items()
+            if row["target_z"] is not None and row["scan_control_max_z"] is not None
+        }
+        worst_night = min(margins, key=margins.get) if margins else None
+        worst = data["scans"].get(worst_night) if worst_night is not None else None
+        return {
+            "nights": data["nights_tested"],
+            "min_target_z": data["min_target_z"],
+            "min_control_margin_z": data["min_control_margin_z"],
+            "all_above_control": data["all_above_control"],
+            "pass_count": sum(margin > 0.0 for margin in margins.values()),
+            "worst_night": int(worst_night) if worst_night is not None else None,
+            "worst_target_z": worst["target_z"] if worst is not None else None,
+            "worst_control_max_z": worst["scan_control_max_z"] if worst is not None else None,
         }
 
     output = {
@@ -130,6 +152,11 @@ def main():
                 for year, metrics in sorted(ztf_extended_subsets.items())
             },
             "combined_all_seasons_subset_scan": subset_summary(ztf_extended_all_subsets),
+            "leave_one_night_out": {
+                year: loo_summary(metrics)
+                for year, metrics in sorted(ztf_extended_loo.items())
+            },
+            "combined_all_seasons_leave_one_night_out": loo_summary(ztf_extended_all_loo),
             "season2023_injection_recovery": {
                 "injection_offset_pixels": ztf_extended_2023_injection.get("injection_offset_pixels"),
                 "candidate_mask_radius_pixels": ztf_extended_2023_injection.get("candidate_mask_radius_pixels"),

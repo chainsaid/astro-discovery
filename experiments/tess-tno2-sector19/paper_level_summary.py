@@ -57,6 +57,7 @@ def main():
     mpec_crosscheck = load("mpec-crosscheck-metrics.json")
     ps1_extended = load("ps1-extended-validation-metrics.json")
     ps1_extended_refit = load("ps1-extended-orbit-refit-metrics.json")
+    ps1_orbit_sensitivity = load("ps1-orbit-sensitivity-metrics.json")
     igaps_posterior_spread = igaps_catalog.get("posterior_predictive_spread_at_first_r_exposure") or {}
 
     def posterior_state(scan, name):
@@ -347,6 +348,15 @@ def main():
                 "leave_one_extension_out_success_count": ps1_extended_refit["leave_one_extension_out"]["success_count"],
                 "leave_one_extension_out_count": ps1_extended_refit["leave_one_extension_out"]["count"],
                 "leave_one_extension_out_max_position_residual_arcsec": ps1_extended_refit["leave_one_extension_out"]["max_position_residual_arcsec"],
+                "weighting_sensitivity": {
+                    row["name"]: {
+                        "semimajor_axis_au": row["elements"]["semimajor_axis_au"],
+                        "official_semimajor_axis_difference_au": row["official_semimajor_axis_difference_au"],
+                        "chi2": row["chi2"],
+                        "dof": row["dof"],
+                    }
+                    for row in ps1_orbit_sensitivity["variants"]
+                },
             },
         },
         "subaru_access": {

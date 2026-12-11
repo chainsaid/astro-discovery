@@ -23,6 +23,7 @@ try:
     import mpec_crosscheck
     import ps1_extended_validation
     import ps1_extended_orbit_refit
+    import ps1_orbit_sensitivity
 except ImportError as exc:
     np = None
     IMPORT_ERROR = exc
@@ -821,6 +822,17 @@ class ArchivalValidationHelpers(unittest.TestCase):
         selected = ps1_extended_orbit_refit.select_extension_tracks(scan, 20.0)
         self.assertEqual(len(selected), 1)
         self.assertEqual(selected[0][0], "2010-11-17")
+
+    def test_ps1_orbit_position_only_strips_tess_covariance(self):
+        from orbit_fit import SkyObservation
+        obs = SkyObservation(
+            "tess", 2450000.5, 71.0, 38.0, -0.01, 0.0,
+            measurement_covariance=[[0.01, 0.0, 0.0, 0.0], [0.0, 0.04, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0]],
+        )
+        converted = ps1_orbit_sensitivity.position_only(obs)
+        self.assertIsNone(converted.measurement_covariance)
+        self.assertFalse(converted.measure_rate)
+        self.assertAlmostEqual(converted.position_sigma_arcsec, (0.025 ** 0.5))
 
 
 def write_temp_json(payload):

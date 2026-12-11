@@ -391,6 +391,22 @@ class ArchivalValidationHelpers(unittest.TestCase):
         self.assertEqual(output["scans"]["100"]["omitted_indices"], [0, 1])
         self.assertTrue(output["all_above_control"])
 
+    def test_leave_one_night_out_single_night_archive_has_no_valid_scan(self):
+        rows = [{"jd": 100.2}, {"jd": 100.6}]
+        self.assertEqual(ztf_subset_validation.leave_one_night_index_sets(rows), {})
+
+        def fail_scan_subset(*args, **kwargs):
+            raise AssertionError("empty leave-one-night-out subsets must not be scanned")
+
+        with mock.patch.object(ztf_subset_validation, "scan_subset", side_effect=fail_scan_subset):
+            output = ztf_subset_validation.leave_one_night_out_scan(
+                np.zeros((2, 2, 2)), rows, ("least_squares", None, {}), False, True, workers=1
+            )
+        self.assertEqual(output["nights_total"], 1)
+        self.assertEqual(output["nights_tested"], 0)
+        self.assertIsNone(output["min_target_z"])
+        self.assertFalse(output["all_above_control"])
+
     def test_subset_indices_keep_repeat_exposures_on_same_night_together(self):
         jds = [100.2, 100.6, 101.2, 101.6, 102.2]
         first = ztf_subset_validation.subset_indices(5, "first-half", jds=jds)

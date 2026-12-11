@@ -94,13 +94,15 @@ def scan_subset(cube, rows, states, light_time, planetary, indices, workers=1, l
 
 def leave_one_night_index_sets(rows):
     nights = sorted({int(np.floor(float(row["jd"]))) for row in rows})
-    return {
-        night: [
+    index_sets = {}
+    for night in nights:
+        retained = [
             index for index, row in enumerate(rows)
             if int(np.floor(float(row["jd"]))) != night
         ]
-        for night in nights
-    }
+        if retained:
+            index_sets[night] = retained
+    return index_sets
 
 
 _LOO_CONTEXT = None
@@ -145,6 +147,7 @@ def leave_one_night_out_scan(cube, rows, state, light_time, planetary, workers=1
     target_zs = [result["target_z"] for result in scans.values() if result["target_z"] is not None]
     return {
         "state": state[0],
+        "nights_total": int(len({int(np.floor(float(row["jd"]))) for row in rows})),
         "nights_tested": int(len(scans)),
         "scans": scans,
         "min_target_z": float(min(target_zs)) if target_zs else None,

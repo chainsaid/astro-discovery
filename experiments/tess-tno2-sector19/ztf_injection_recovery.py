@@ -45,7 +45,6 @@ def artifact_mask(cube, raw_cube, noise, rows, strong_sigma, repeated_sigma, rep
         strong_residual_mask(raw_cube, noise_for_mask, sigma=strong_sigma)
         | sky_aligned_static_mask(
             raw_cube, noise_for_mask, rows,
-            persistent_sigma=5.0,
             repeated_sigma=repeated_sigma,
             min_count=repeated_count,
         )

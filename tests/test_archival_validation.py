@@ -322,6 +322,16 @@ class ArchivalValidationHelpers(unittest.TestCase):
         self.assertEqual(len(nights), 4)
         self.assertTrue(all(row["seeing"] == 1.0 for row in chosen))
 
+    def test_write_stack_file_removes_stale_groups_when_empty(self):
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "stacks.npz"
+            np.savez_compressed(path, group_2020_cube=np.ones((1, 2, 2)))
+            ztf_extended_archive.write_stack_file(path, {})
+            with np.load(path) as data:
+                self.assertEqual(list(data.files), [])
+
     def test_temporally_balanced_rows_returns_capped_rows_in_time_order(self):
         rows = []
         for obsjd, seeing in [(100.2, 1.0), (101.2, 2.0), (102.2, 1.5)]:

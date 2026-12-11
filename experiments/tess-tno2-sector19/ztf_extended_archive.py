@@ -104,6 +104,12 @@ def choose_season_rows(predictor, rows, jd_min, jd_max, filtercode, max_seeing, 
     return temporally_balanced_rows(in_footprint, max_exposures), len(selected), len(in_footprint)
 
 
+def write_stack_file(path, outputs):
+    if path.exists():
+        path.unlink()
+    np.savez_compressed(path, **outputs)
+
+
 def download_and_align(rows, cache_dir, size_arcsec, product, workers=2):
     shape = (int(size_arcsec) - 20, int(size_arcsec) - 20)
 
@@ -221,8 +227,7 @@ def build_archive(args):
         json.dumps(json_ready(output), separators=(",", ":"), allow_nan=False) + "\n",
         encoding="utf-8",
     )
-    if npz_outputs:
-        np.savez_compressed(args.out / "ztf-extended-stacks.npz", **npz_outputs)
+    write_stack_file(args.out / "ztf-extended-stacks.npz", npz_outputs)
     print(json.dumps(json_ready({
         "seasons": {
             key: {

@@ -500,6 +500,17 @@ class ArchivalValidationHelpers(unittest.TestCase):
         self.assertAlmostEqual(args[0], 2456899.72)
         self.assertEqual(tuple(args[1:]), igaps_archive_probe.INT_COORDINATES)
 
+    def test_igaps_ephemeris_honors_disabled_light_time(self):
+        state = {"jd": 2456899.7, "r_au": [50.0, 0.0, 0.0], "v_au_day": [0.0, 0.0002, 0.0]}
+        with mock.patch.object(
+            igaps_archive_probe,
+            "direction_light_time",
+            side_effect=AssertionError("light-time solver must not be used"),
+        ):
+            rows = igaps_archive_probe.int_topocentric_ephemeris(state, [2456899.72], light_time=False)
+        self.assertTrue(np.isfinite(rows[0]["ra_deg"]))
+        self.assertTrue(np.isfinite(rows[0]["dec_deg"]))
+
     def test_igaps_invalid_cache_file_is_discarded_for_retry(self):
         import tempfile
 

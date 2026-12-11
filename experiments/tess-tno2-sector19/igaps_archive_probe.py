@@ -19,7 +19,15 @@ from astropy.time import Time
 from astropy.wcs import WCS
 
 from orbit_ephemeris import cartesian_posterior_states, dense_from_state
-from orbit_fit import SkyObservation, direction_light_time, json_ready, ra_dec, topocentric_observer_state_ecliptic
+from orbit_fit import (
+    ECLIPTIC_TO_EQUATORIAL,
+    SkyObservation,
+    direction_light_time,
+    json_ready,
+    observation_observer_state_ecliptic,
+    ra_dec,
+    topocentric_observer_state_ecliptic,
+)
 
 METADATA_URL = "http://www.igapsimages.org/data/sqlite/igaps-images.sqlite"
 PIXEL_SCALE_ARCSEC = 0.333
@@ -140,9 +148,18 @@ def int_topocentric_ephemeris(state, jd_values, light_time=True, planetary=True)
                 observer_position_ecliptic_au=tuple(float(x) for x in position),
                 observer_velocity_ecliptic_au_day=tuple(float(x) for x in velocity),
             )
-        direction, distance = direction_light_time(
-            dense, reference_jd, float(jd), observation=observer_cache[key]
-        )
+        if light_time:
+            direction, distance = direction_light_time(
+                dense, reference_jd, float(jd), observation=observer_cache[key]
+            )
+        else:
+            object_ecliptic = dense(float(jd) - float(reference_jd))[:3]
+            observer_ecliptic, _ = observation_observer_state_ecliptic(observer_cache[key], float(jd))
+            object_equatorial = ECLIPTIC_TO_EQUATORIAL @ object_ecliptic
+            observer_equatorial = ECLIPTIC_TO_EQUATORIAL @ observer_ecliptic
+            topocentric = object_equatorial - observer_equatorial
+            distance = float(np.linalg.norm(topocentric))
+            direction = topocentric / distance
         ra, dec = ra_dec(direction)
         rows.append({
             "jd": float(jd),

@@ -53,6 +53,17 @@ class ArchivalValidationHelpers(unittest.TestCase):
         self.assertTrue(difference.split("?")[0].endswith("_scimrefdiffimg.fits.fz"))
         self.assertIn("size=100arcsec", difference)
 
+    def test_ztf_metadata_query_rejects_votable_error_without_caching(self):
+        error_text = """<?xml version=\"1.0\"?><VOTABLE><INFO name=\"QUERY_STATUS\" value=\"ERROR\">UsageFault: backend unavailable</INFO></VOTABLE>"""
+        self.assertEqual(
+            ztf_validate.ztf_metadata_query_error(error_text),
+            "UsageFault: backend unavailable",
+        )
+        with mock.patch.object(ztf_validate.urllib.request, "urlopen") as urlopen:
+            urlopen.return_value.read.return_value.decode.return_value = error_text
+            with self.assertRaisesRegex(RuntimeError, "backend unavailable"):
+                ztf_validate.query_ztf_metadata(80.0, 38.0, 0.1, 1.0, 2.0, Path("unused-cache.csv"))
+
     def test_integer_shift_image_moves_point_without_wrapping(self):
         image = np.full((7, 7), np.nan)
         image[3, 3] = 5.0

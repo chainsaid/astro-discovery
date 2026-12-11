@@ -8,6 +8,7 @@ import argparse
 import csv
 import io
 import json
+import re
 import time
 import urllib.parse
 import urllib.request
@@ -118,6 +119,15 @@ def predict_position(ephemeris, jd):
     return ephemeris["ra_ref"] + xi / cos_dec, ephemeris["dec_ref"] + eta
 
 
+def ztf_metadata_query_error(text):
+    if "QUERY_STATUS" not in text or "ERROR" not in text[:1000]:
+        return None
+    match = re.search(r'QUERY_STATUS"\s+value="ERROR"[^>]*>([^<]+)', text)
+    if match:
+        return " ".join(match.group(1).split())[:240]
+    return "IRSA returned a VOTable error document"
+
+
 def query_ztf_metadata(ra, dec, size_deg, jd_min, jd_max, cache_path):
     query = {
         "ra": round(float(ra), 6),
@@ -135,7 +145,9 @@ def query_ztf_metadata(ra, dec, size_deg, jd_min, jd_max, cache_path):
             cache_matches = False
     if cache_matches:
         text = cache_path.read_text(encoding="utf-8")
-    else:
+        if ztf_metadata_query_error(text) is not None:
+            cache_matches = False
+    if not cache_matches:
         params = {
             "POS": f"{ra:.6f},{dec:.6f}",
             "SIZE": f"{size_deg:.4f}",
@@ -144,6 +156,9 @@ def query_ztf_metadata(ra, dec, size_deg, jd_min, jd_max, cache_path):
         }
         url = "https://irsa.ipac.caltech.edu/ibe/search/ztf/products/sci?" + urllib.parse.urlencode(params)
         text = urllib.request.urlopen(url, timeout=120).read().decode()
+        query_error = ztf_metadata_query_error(text)
+        if query_error is not None:
+            raise RuntimeError(f"ZTF metadata query failed: {query_error}")
         cache_path.parent.mkdir(parents=True, exist_ok=True)
         cache_path.write_text(text, encoding="utf-8")
         query_path.write_text(json.dumps(query, sort_keys=True), encoding="utf-8")

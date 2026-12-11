@@ -1,6 +1,7 @@
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 EXPERIMENT = Path(__file__).resolve().parents[1] / "experiments" / "tess-tno2-sector19"
 sys.path.insert(0, str(EXPERIMENT))
@@ -9,6 +10,7 @@ try:
     import numpy as np
 
     import chain_false_alarm
+    import ztf_extended_archive
     import ztf_orbit_refine
     import ztf_posterior_scan
     import ztf_validate
@@ -68,12 +70,51 @@ class ArchivalValidationHelpers(unittest.TestCase):
         self.assertLess(float(np.nanmedian(local[:, 5:15])), 1.8)
         self.assertGreater(float(np.nanmedian(local[:, 24:])), 1.8)
 
+    def test_moving_frame_stack_supports_spatial_inverse_variance(self):
+        cube = np.zeros((2, 5, 5))
+        cube[0, 2, 2] = 8.0
+        cube[1, 2, 2] = 2.0
+        inverse_variance = np.ones_like(cube)
+        inverse_variance[0, 2, 2] = 9.0
+        inverse_variance[1, 2, 2] = 1.0
+        stacked = ztf_posterior_scan.moving_frame_stack(
+            cube, inverse_variance, np.zeros(2), np.zeros(2), subpixel=False
+        )
+        self.assertAlmostEqual(stacked[2, 2], 7.4, places=8)
+        inverse_variance[0, 2, 2] = 1.0
+        inverse_variance[1, 2, 2] = 9.0
+        reweighted = ztf_posterior_scan.moving_frame_stack(
+            cube, inverse_variance, np.zeros(2), np.zeros(2), subpixel=False
+        )
+        self.assertAlmostEqual(reweighted[2, 2], 2.6, places=8)
+
+    def test_scan_posterior_constant_offset_recenters_injected_track(self):
+        offset = np.array([5.0, -3.0])
+        cube = np.zeros((2, 31, 31))
+        yy, xx = np.indices(cube.shape[1:])
+        cube[:] = 10.0 * np.exp(
+            -((xx - (15.0 + offset[0])) ** 2 + (yy - (15.0 + offset[1])) ** 2) / (2.0 * 1.2**2)
+        )
+        rows = [{}, {}]
+        states = [("state", {}, object())]
+        zero_track = (np.zeros(2), np.zeros(2), [{"ra": 0.0, "dec": 0.0}, {"ra": 0.0, "dec": 0.0}])
+        with mock.patch.object(ztf_posterior_scan, "orbit_pixel_track", return_value=zero_track):
+            plain, _ = ztf_posterior_scan.scan_posterior(cube, np.ones(2), rows, states, workers=1)
+            shifted, _ = ztf_posterior_scan.scan_posterior(
+                cube, np.ones(2), rows, states, workers=1, constant_offset_pixels=offset
+            )
+        self.assertEqual([plain[0]["target"]["x"], plain[0]["target"]["y"]], [5.0, -3.0])
+        self.assertEqual([shifted[0]["target"]["x"], shifted[0]["target"]["y"]], [0.0, 0.0])
+
     def test_sky_aligned_static_mask_does_not_mask_on_prediction_mover(self):
         ref_ra, ref_dec = 80.0, 39.0
 
         def prediction_for_offset(dx, dy=0.0):
             world = ztf_posterior_scan.ZTF_CD_DEG_PIXEL @ np.array([dx, dy])
-            return {"ra_pred": ref_ra + float(world[0]), "dec_pred": ref_dec + float(world[1])}
+            return {
+                "ra_pred": ref_ra + float(world[0]) / np.cos(np.radians(ref_dec)),
+                "dec_pred": ref_dec + float(world[1]),
+            }
 
         rows = [prediction_for_offset(dx) for dx in (-4.0, 0.0, 4.0)]
         cube = np.zeros((3, 21, 21))
@@ -101,7 +142,10 @@ class ArchivalValidationHelpers(unittest.TestCase):
 
         def prediction_for_offset(dx, dy=0.0):
             world = ztf_posterior_scan.ZTF_CD_DEG_PIXEL @ np.array([dx, dy])
-            return {"ra_pred": ref_ra + float(world[0]), "dec_pred": ref_dec + float(world[1])}
+            return {
+                "ra_pred": ref_ra + float(world[0]) / np.cos(np.radians(ref_dec)),
+                "dec_pred": ref_dec + float(world[1]),
+            }
 
         rows = [prediction_for_offset(dx) for dx in (0.0, 100.0, 104.0)]
         cube = np.zeros((3, 21, 21))
@@ -122,7 +166,10 @@ class ArchivalValidationHelpers(unittest.TestCase):
 
         def prediction_for_offset(dx, dy=0.0):
             world = ztf_posterior_scan.ZTF_CD_DEG_PIXEL @ np.array([dx, dy])
-            return {"ra_pred": ref_ra + float(world[0]), "dec_pred": ref_dec + float(world[1])}
+            return {
+                "ra_pred": ref_ra + float(world[0]) / np.cos(np.radians(ref_dec)),
+                "dec_pred": ref_dec + float(world[1]),
+            }
 
         rows = [prediction_for_offset(dx) for dx in (0.0, 0.4, 4.0, 8.0)]
         cube = np.zeros((4, 21, 21))
@@ -146,7 +193,10 @@ class ArchivalValidationHelpers(unittest.TestCase):
 
         def prediction_for_offset(dx, dy=0.0):
             world = ztf_posterior_scan.ZTF_CD_DEG_PIXEL @ np.array([dx, dy])
-            return {"ra_pred": ref_ra + float(world[0]), "dec_pred": ref_dec + float(world[1])}
+            return {
+                "ra_pred": ref_ra + float(world[0]) / np.cos(np.radians(ref_dec)),
+                "dec_pred": ref_dec + float(world[1]),
+            }
 
         rows = [prediction_for_offset(dx) for dx in (0.6, 4.4)]
         cube = np.zeros((2, 21, 21))
@@ -168,6 +218,15 @@ class ArchivalValidationHelpers(unittest.TestCase):
         dx, dy, east, north = ztf_posterior_scan.sky_offset_to_pixels(80.0, 39.001, 80.0, 39.0)
         self.assertGreater(north, 0.0)
         self.assertLess(dy, 0.0)
+
+    def test_ztf_sky_offset_roundtrips_tangent_plane_scaling(self):
+        desired = np.array([10.0, -4.0])
+        xi_eta = ztf_validate.ZTF_OUTPUT_CD_DEG_PIXEL @ desired
+        ra = 80.0 + xi_eta[0] / np.cos(np.radians(39.0))
+        dec = 39.0 + xi_eta[1]
+        dx, dy, _, _ = ztf_posterior_scan.sky_offset_to_pixels(ra, dec, 80.0, 39.0)
+        self.assertAlmostEqual(dx, desired[0], places=8)
+        self.assertAlmostEqual(dy, desired[1], places=8)
 
     def test_crop_or_pad_center_preserves_center_pixel(self):
         image = np.arange(100).reshape(10, 10)
@@ -211,6 +270,96 @@ class ArchivalValidationHelpers(unittest.TestCase):
                 write_temp_json({}),
             )
 
+    def test_two_exposure_group_retains_cube_without_robust_stack(self):
+        rows = [
+            {"obsjd": 10.0, "pid": "a", "obsdate": "2020-01-01", "seeing": 1.5, "maglimit": 21.0, "field": 1, "ccdid": 1, "qid": 1, "cd11": -0.00028, "cd12": 0.0, "cd21": 0.0, "cd22": -0.00028},
+            {"obsjd": 11.0, "pid": "b", "obsdate": "2020-01-02", "seeing": 1.5, "maglimit": 21.0, "field": 1, "ccdid": 1, "qid": 1, "cd11": -0.00028, "cd12": 0.0, "cd21": 0.0, "cd22": -0.00028},
+        ]
+        image = np.zeros((20, 20))
+
+        def fake_download(row, ra, dec, size_arcsec, cache_dir, product):
+            return row, ra, dec, Path("unused.fits"), None
+
+        with (
+            mock.patch.object(ztf_validate, "predict_position", return_value=(80.0, 39.0)),
+            mock.patch.object(ztf_validate, "footprint_contains", return_value=True),
+            mock.patch.object(ztf_validate, "download_one", side_effect=fake_download),
+            mock.patch.object(ztf_validate, "read_aligned_cutout", return_value=(image, {"magzp": 26.0})),
+        ):
+            result = ztf_validate.process_group(
+                rows, None, Path("unused-cache"), 40, min_exposures=2
+            )
+        self.assertEqual(result["cube"].shape, (2, 20, 20))
+        self.assertNotIn("stacked", result)
+        self.assertEqual(len(result["used"]), 2)
+
+    def test_temporally_balanced_rows_prefers_distinct_nights(self):
+        rows = []
+        for night in range(6):
+            for copy in range(3):
+                rows.append({
+                    "obsjd": 100.2 + night + copy * 0.01,
+                    "seeing": 1.0 + copy * 0.1,
+                    "maglimit": 21.0,
+                    "filefracday": f"night{night}copy{copy}",
+                    "field": 1,
+                    "ccdid": 1,
+                    "qid": 1,
+                })
+        chosen = ztf_extended_archive.temporally_balanced_rows(rows, 4)
+        nights = {int(np.floor(row["obsjd"])) for row in chosen}
+        self.assertEqual(len(chosen), 4)
+        self.assertEqual(len(nights), 4)
+        self.assertTrue(all(row["seeing"] == 1.0 for row in chosen))
+
+    def test_read_aligned_cutout_resamples_rotated_wcs_to_common_frame(self):
+        import tempfile
+        from astropy.io import fits
+        from astropy.wcs import WCS
+
+        wcs = WCS(naxis=2)
+        wcs.wcs.crpix = [16.0, 16.0]
+        wcs.wcs.crval = [80.0, 39.0]
+        wcs.wcs.cd = np.array([[-0.00028, 1.0e-5], [-1.0e-5, -0.00028]])
+        wcs.wcs.ctype = ["RA---TAN", "DEC--TAN"]
+        image = np.zeros((31, 31))
+        image[15, 15] = 100.0
+        image[10, 22] = 200.0
+        with tempfile.NamedTemporaryFile(suffix=".fits") as handle:
+            fits.writeto(handle.name, image, wcs.to_header(), overwrite=True)
+            aligned, meta = ztf_validate.read_aligned_cutout(handle.name, 80.0, 39.0, (21, 21))
+        peak = np.unravel_index(np.nanargmax(aligned), aligned.shape)
+        offcenter_ra, offcenter_dec = wcs.pixel_to_world_values(22, 10)
+        world = np.array([
+            (offcenter_ra - 80.0) * np.cos(np.radians(39.0)),
+            offcenter_dec - 39.0,
+        ])
+        expected_dx, expected_dy = np.linalg.inv(ztf_validate.ZTF_OUTPUT_CD_DEG_PIXEL) @ world
+        self.assertLess(abs(peak[0] - (10.0 + expected_dy)), 0.5)
+        self.assertLess(abs(peak[1] - (10.0 + expected_dx)), 0.5)
+        self.assertTrue(meta["resampled_to_common_tangent_frame"])
+
+    def test_row_cd_inverse_uses_exposure_specific_matrix(self):
+        row = {"cd11": -0.00028, "cd12": 1.0e-5, "cd21": -1.0e-5, "cd22": -0.00028}
+        specific = ztf_posterior_scan.row_cd_inverse(row)
+        fallback = ztf_posterior_scan.row_cd_inverse({})
+        self.assertFalse(np.allclose(specific, fallback))
+        recovered = np.linalg.inv(specific)
+        self.assertTrue(np.allclose(recovered[0, 0], row["cd11"], atol=1e-8))
+        resampled = dict(row, resampled_to_common_tangent_frame=True)
+        self.assertTrue(np.allclose(ztf_posterior_scan.row_cd_inverse(resampled), fallback))
+
+    def test_ztf_subset_indices_are_disjoint_and_ordered(self):
+        from ztf_subset_validation import subset_indices
+
+        first = subset_indices(11, "first-half")
+        second = subset_indices(11, "second-half")
+        odd = subset_indices(11, "odd-nights")
+        even = subset_indices(11, "even-nights")
+        self.assertEqual(first + second, list(range(11)))
+        self.assertEqual(sorted(odd + even), list(range(11)))
+        self.assertFalse(set(odd) & set(even))
+
 
 def write_temp_json(payload):
     import json
@@ -219,10 +368,6 @@ def write_temp_json(payload):
     handle, name = tempfile.mkstemp(suffix=".json")
     Path(name).write_text(json.dumps(payload), encoding="utf-8")
     return Path(name)
-
-
-if __name__ == "__main__":
-    unittest.main()
 
 
 class ZtfInjectionHelpers(unittest.TestCase):
@@ -238,3 +383,15 @@ class ZtfInjectionHelpers(unittest.TestCase):
         centroid_y = float(np.sum(yy * injected[0]) / np.sum(injected[0]))
         self.assertAlmostEqual(centroid_x, 10.0 + 1.25, places=5)
         self.assertAlmostEqual(centroid_y, 10.0 + 0.5, places=5)
+
+    def test_mask_track_region_blanks_candidate_not_offset_copy(self):
+        from ztf_injection_recovery import mask_track_region
+
+        cube = np.ones((1, 21, 21))
+        masked = mask_track_region(cube, [0.0], [0.0], radius=2.0)
+        self.assertFalse(np.isfinite(masked[0, 10, 10]))
+        self.assertTrue(np.isfinite(masked[0, 10, 17]))
+
+
+if __name__ == "__main__":
+    unittest.main()

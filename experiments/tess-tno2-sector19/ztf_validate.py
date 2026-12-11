@@ -18,9 +18,16 @@ import numpy as np
 from astropy.io import fits
 from astropy.wcs import WCS
 from matplotlib.path import Path as MplPath
-from scipy.ndimage import gaussian_filter, shift
+from scipy.ndimage import gaussian_filter, map_coordinates, shift
 
 import link_epochs as le
+
+# Output validation cutouts use one common tangent-plane pixel orientation.
+# Exposure-specific WCS rotation is removed when pixels are resampled.
+ZTF_OUTPUT_CD_DEG_PIXEL = np.array([
+    [-0.000281209207615, 6.597879058503e-06],
+    [-6.560287876307e-06, -0.0002812020302184],
+])
 
 
 def project_tangent(ra, dec, ra_ref, dec_ref):
@@ -229,15 +236,32 @@ def read_aligned_cutout(path, ra, dec, output_shape):
         header = hdu.header
         wcs = WCS(header).celestial
     x, y = wcs.world_to_pixel_values(ra, dec)
-    input_center_y = (image.shape[0] - 1) / 2.0
-    input_center_x = (image.shape[1] - 1) / 2.0
-    aligned = shift(image, (input_center_y - y, input_center_x - x), order=1,
-                    mode="constant", cval=np.nan, prefilter=False)
-    aligned = crop_or_pad_center(aligned, output_shape)
+    yy, xx = np.indices(output_shape, dtype=float)
+    center_y = (output_shape[0] - 1) / 2.0
+    center_x = (output_shape[1] - 1) / 2.0
+    pixel_offsets = np.vstack([(xx - center_x).ravel(), (yy - center_y).ravel()])
+    world_offsets = ZTF_OUTPUT_CD_DEG_PIXEL @ pixel_offsets
+    cosdec = np.cos(np.radians(float(dec)))
+    ra_grid = float(ra) + world_offsets[0] / max(float(cosdec), 1e-12)
+    dec_grid = float(dec) + world_offsets[1]
+    input_x, input_y = wcs.world_to_pixel_values(ra_grid, dec_grid)
+    aligned = map_coordinates(
+        image,
+        [np.asarray(input_y).reshape(output_shape), np.asarray(input_x).reshape(output_shape)],
+        order=1,
+        mode="constant",
+        cval=np.nan,
+        prefilter=False,
+    )
     zp = float(header.get("MAGZP", 26.0))
     aligned = aligned * 10.0 ** (-0.4 * (zp - 26.0))
     aligned = aligned - np.nanmedian(aligned)
-    return aligned, {"magzp": zp, "pixel_x": float(x), "pixel_y": float(y)}
+    return aligned, {
+        "magzp": zp,
+        "pixel_x": float(x),
+        "pixel_y": float(y),
+        "resampled_to_common_tangent_frame": True,
+    }
 
 
 def aperture_grid_scores(image, radius=3.0, step=8, search_radius=55):
@@ -286,7 +310,7 @@ def download_one(row, ra, dec, size_arcsec, cache_dir, product):
         return row, ra, dec, None, str(exc)[:160]
 
 
-def process_group(rows, ephemeris, cache_dir, size_arcsec, product="sciimg.fits", download=True):
+def process_group(rows, ephemeris, cache_dir, size_arcsec, product="sciimg.fits", download=True, min_exposures=3):
     shape = (int(size_arcsec) - 20, int(size_arcsec) - 20)
     images = []
     used = []
@@ -318,11 +342,25 @@ def process_group(rows, ephemeris, cache_dir, size_arcsec, product="sciimg.fits"
             "pid": row["pid"], "obsjd": row["obsjd"], "obsdate": row["obsdate"],
             "ra_pred": float(ra), "dec_pred": float(dec), "seeing": row["seeing"],
             "maglimit": row["maglimit"], "field": row["field"], "ccdid": row["ccdid"], "qid": row["qid"],
+            "filtercode": row.get("filtercode"), "infobits": int(row.get("infobits", 0)),
+            "cd11": float(row["cd11"]), "cd12": float(row["cd12"]),
+            "cd21": float(row["cd21"]), "cd22": float(row["cd22"]),
             **meta,
         })
-    if len(images) < 3:
+    if len(images) < int(min_exposures):
         return {"exposure_count": len(images), "used": used, "failures": failures}
     cube = np.array(images)
+    obsjd = np.array([item["obsjd"] for item in used])
+    if len(images) < 3:
+        return {
+            "exposure_count": len(images),
+            "used": used,
+            "failure_count": len(failures),
+            "failures": failures[:10],
+            "cube": cube,
+            "obsjd": obsjd,
+            "stack_note": "cube retained for posterior scanning; fewer than three exposures are insufficient for the robust stacked-image diagnostic",
+        }
     finite = np.isfinite(cube)
     # Inverse-variance weight each difference image by its empirical robust noise.
     noise = np.array([robust_mad(image[np.isfinite(image)]) for image in cube])
@@ -382,6 +420,7 @@ def main():
     parser.add_argument("--size-arcsec", type=int, default=240)
     parser.add_argument("--metadata-size-deg", type=float, default=2.2)
     parser.add_argument("--max-exposures-per-group", type=int, default=45)
+    parser.add_argument("--min-exposures-per-group", type=int, default=3)
     parser.add_argument("--max-seeing", type=float, default=2.5)
     parser.add_argument("--min-maglimit", type=float, default=20.0)
     parser.add_argument("--metadata-cache", type=Path, default=Path("ztf-metadata-cache.csv"))
@@ -421,9 +460,13 @@ def main():
         group_rows = sorted(group_rows, key=lambda row: (row["seeing"], -row["maglimit"]))
         group_rows = group_rows[:args.max_exposures_per_group]
         print(f"group {group_index}: downloading/processing {len(group_rows)} exposures", flush=True)
-        processed = process_group(group_rows, ephemeris, args.cache, args.size_arcsec, product=args.product)
+        processed = process_group(
+            group_rows, ephemeris, args.cache, args.size_arcsec,
+            product=args.product, min_exposures=args.min_exposures_per_group,
+        )
         if "stacked" in processed:
             npz_outputs[f"group_{group_index}"] = processed.pop("stacked")
+        if "cube" in processed:
             npz_outputs[f"group_{group_index}_cube"] = processed.pop("cube")
             npz_outputs[f"group_{group_index}_obsjd"] = processed.pop("obsjd")
         result_groups[str(group_index)] = processed
@@ -442,6 +485,7 @@ def main():
         "jd_range": [args.jd_min, args.jd_max],
         "quality_cuts": {"max_seeing": args.max_seeing, "min_maglimit": args.min_maglimit},
         "group_days": args.group_days,
+        "min_exposures_per_group": int(args.min_exposures_per_group),
         "metadata_rows": len(rows),
         "quality_selected_rows": len(selected),
         "predicted_positions_in_footprints": len(in_footprint),

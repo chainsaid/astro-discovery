@@ -1,0 +1,262 @@
+"""Posterior-guided multi-season ZTF archive query and cube builder.
+
+Exposure metadata and pixels are selected only from the frozen orbit posterior,
+observation quality, and footprint geometry. Detection significance is measured
+afterwards by ``ztf_posterior_scan.py`` with displaced-track controls.
+"""
+import argparse
+import json
+import time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+import numpy as np
+
+from orbit_ephemeris import cartesian_posterior_states, dense_from_state
+from orbit_fit import (
+    PALOMAR_COORDINATES,
+    SkyObservation,
+    direction_light_time,
+    json_ready,
+    ra_dec,
+    topocentric_observer_state_ecliptic,
+)
+from ztf_validate import (
+    download_cutout,
+    footprint_contains,
+    query_ztf_metadata,
+    read_aligned_cutout,
+    select_rows,
+)
+
+SEASON_WINDOWS = {
+    2020: (2459155.0, 2459253.0),
+    2021: (2459520.0, 2459618.0),
+    2022: (2459885.0, 2459983.0),
+    2023: (2460250.0, 2460348.0),
+    2024: (2460615.0, 2460713.0),
+}
+
+
+class PosteriorPositionPredictor:
+    def __init__(self, posterior_path, jd_min, jd_max):
+        data = json.loads(Path(posterior_path).read_text(encoding="utf-8"))
+        self.light_time = bool(data["planetary_state_least_squares"].get("light_time", True))
+        self.state = cartesian_posterior_states(data, 1)[0]
+        self.dense, self.reference_jd = dense_from_state(
+            self.state, [jd_min, jd_max], margin_days=2.0, planetary=True
+        )
+        self.observer_cache = {}
+
+    def position(self, jd):
+        key = round(float(jd), 8)
+        if key not in self.observer_cache:
+            position, velocity = topocentric_observer_state_ecliptic(key, *PALOMAR_COORDINATES)
+            self.observer_cache[key] = SkyObservation(
+                "ztf-palomar",
+                key,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                observer_position_ecliptic_au=tuple(float(x) for x in position),
+                observer_velocity_ecliptic_au_day=tuple(float(x) for x in velocity),
+            )
+        direction, distance = direction_light_time(
+            self.dense, self.reference_jd, float(jd), observation=self.observer_cache[key]
+        )
+        ra, dec = ra_dec(direction)
+        return float(ra), float(dec), float(distance)
+
+
+def temporally_balanced_rows(rows, max_exposures):
+    """Prefer the best exposure from each night before adding repeat exposures."""
+    rows = sorted(rows, key=lambda row: (row["seeing"], -row["maglimit"], row["obsjd"]))
+    best_by_night = {}
+    for row in rows:
+        night = int(np.floor(row["obsjd"]))
+        best_by_night.setdefault(night, row)
+    chosen = sorted(best_by_night.values(), key=lambda row: (row["seeing"], -row["maglimit"], row["obsjd"]))
+    if len(chosen) >= int(max_exposures):
+        return chosen[:int(max_exposures)]
+    chosen_keys = {(row["filefracday"], row["field"], row["ccdid"], row["qid"]) for row in chosen}
+    for row in rows:
+        key = (row["filefracday"], row["field"], row["ccdid"], row["qid"])
+        if key not in chosen_keys:
+            chosen.append(row)
+            chosen_keys.add(key)
+        if len(chosen) >= int(max_exposures):
+            break
+    return sorted(chosen, key=lambda row: row["obsjd"])
+
+
+def choose_season_rows(predictor, rows, jd_min, jd_max, filtercode, max_seeing, min_maglimit, max_exposures):
+    selected = select_rows(
+        rows, filtercode, jd_min, jd_max,
+        max_seeing=max_seeing, min_maglimit=min_maglimit,
+    )
+    for row in selected:
+        row["ra_pred"], row["dec_pred"], row["distance_au"] = predictor.position(row["obsjd"])
+    in_footprint = [
+        row for row in selected
+        if footprint_contains(row, row["ra_pred"], row["dec_pred"])
+    ]
+    return temporally_balanced_rows(in_footprint, max_exposures), len(selected), len(in_footprint)
+
+
+def download_and_align(rows, cache_dir, size_arcsec, product, workers=2):
+    shape = (int(size_arcsec) - 20, int(size_arcsec) - 20)
+
+    def one(row):
+        try:
+            path = download_cutout(
+                row, row["ra_pred"], row["dec_pred"], size_arcsec, cache_dir, product=product
+            )
+            aligned, meta = read_aligned_cutout(path, row["ra_pred"], row["dec_pred"], shape)
+            return row, aligned, meta, None
+        except Exception as exc:
+            return row, None, None, str(exc)[:240]
+
+    with ThreadPoolExecutor(max_workers=int(workers)) as executor:
+        results = list(executor.map(one, rows))
+    images = []
+    used = []
+    failures = []
+    for row, aligned, meta, error in results:
+        if error is not None:
+            failures.append({"pid": row["pid"], "error": error})
+            continue
+        images.append(aligned)
+        used.append({
+            "pid": row["pid"],
+            "obsjd": float(row["obsjd"]),
+            "obsdate": row["obsdate"],
+            "ra_pred": float(row["ra_pred"]),
+            "dec_pred": float(row["dec_pred"]),
+            "distance_au": float(row["distance_au"]),
+            "seeing": float(row["seeing"]),
+            "maglimit": float(row["maglimit"]),
+            "field": int(row["field"]),
+            "ccdid": int(row["ccdid"]),
+            "qid": int(row["qid"]),
+            "filtercode": row.get("filtercode"),
+            "infobits": int(row.get("infobits", 0)),
+            "cd11": float(row["cd11"]),
+            "cd12": float(row["cd12"]),
+            "cd21": float(row["cd21"]),
+            "cd22": float(row["cd22"]),
+            **meta,
+        })
+    return images, used, failures
+
+
+def build_archive(args):
+    seasons = {int(x): SEASON_WINDOWS[int(x)] for x in args.seasons}
+    jd_min = min(start for start, _ in seasons.values())
+    jd_max = max(end for _, end in seasons.values())
+    print("building planetary posterior predictor", flush=True)
+    predictor = PosteriorPositionPredictor(args.posterior, jd_min, jd_max)
+    args.out.mkdir(parents=True, exist_ok=True)
+    args.metadata_cache.mkdir(parents=True, exist_ok=True)
+    args.cache.mkdir(parents=True, exist_ok=True)
+
+    groups = {}
+    npz_outputs = {}
+    for season, (start, end) in sorted(seasons.items()):
+        mid = 0.5 * (start + end)
+        center_ra, center_dec, center_distance = predictor.position(mid)
+        metadata_path = args.metadata_cache / f"metadata-{season}.csv"
+        rows = query_ztf_metadata(center_ra, center_dec, args.metadata_size_deg, start, end, metadata_path)
+        chosen, selected_count, footprint_count = choose_season_rows(
+            predictor, rows, start, end, args.filtercode,
+            args.max_seeing, args.min_maglimit, args.max_exposures_per_season,
+        )
+        print(
+            f"season {season}: metadata={len(rows)} selected={selected_count} "
+            f"footprint={footprint_count} chosen={len(chosen)}",
+            flush=True,
+        )
+        images, used, failures = download_and_align(
+            chosen, args.cache, args.size_arcsec, args.product, workers=args.download_workers
+        )
+        print(f"season {season}: aligned={len(images)} failures={len(failures)}", flush=True)
+        key = str(season)
+        groups[key] = {
+            "jd_range": [float(start), float(end)],
+            "query_center": {"ra_deg": center_ra, "dec_deg": center_dec, "distance_au": center_distance},
+            "metadata_rows": int(len(rows)),
+            "quality_selected_rows": int(selected_count),
+            "predicted_positions_in_footprints": int(footprint_count),
+            "requested_exposures": int(len(chosen)),
+            "exposure_count": int(len(used)),
+            "failure_count": int(len(failures)),
+            "failures": failures[:20],
+            "used": used,
+        }
+        if len(images) >= int(args.min_exposures_per_season):
+            npz_outputs[f"group_{season}_cube"] = np.array(images)
+            npz_outputs[f"group_{season}_obsjd"] = np.array([row["obsjd"] for row in used])
+
+    output = {
+        "mode": "posterior-guided multi-season ZTF archive cube builder; exposure selection frozen before signal measurement",
+        "posterior": str(args.posterior),
+        "filtercode": args.filtercode,
+        "product": args.product,
+        "quality_cuts": {
+            "max_seeing": float(args.max_seeing),
+            "min_maglimit": float(args.min_maglimit),
+            "max_exposures_per_season": int(args.max_exposures_per_season),
+        },
+        "size_arcsec": int(args.size_arcsec),
+        "metadata_size_deg": float(args.metadata_size_deg),
+        "seasons": sorted(seasons),
+        "groups": groups,
+        "caveats": [
+            "The posterior ephemeris is frozen before querying these ZTF exposures; no image residuals are used to select exposures.",
+            "Public science-minus-reference difference images are used when available; failed or malformed products are recorded rather than counted as evidence.",
+            "Cubes are inputs to posterior-orbit shift-and-stack validation and are not themselves a detection claim.",
+        ],
+    }
+    (args.out / "ztf-extended-validation-metrics.json").write_text(
+        json.dumps(json_ready(output), separators=(",", ":"), allow_nan=False) + "\n",
+        encoding="utf-8",
+    )
+    if npz_outputs:
+        np.savez_compressed(args.out / "ztf-extended-stacks.npz", **npz_outputs)
+    print(json.dumps(json_ready({
+        "seasons": {
+            key: {
+                "exposures": group["exposure_count"],
+                "failures": group["failure_count"],
+                "quality_selected": group["quality_selected_rows"],
+                "footprint": group["predicted_positions_in_footprints"],
+            }
+            for key, group in groups.items()
+        }
+    }), separators=(",", ":"), allow_nan=False), flush=True)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--posterior", type=Path, default=Path("orbit-state-posterior-joint-imagelevel.json"))
+    parser.add_argument("--seasons", type=int, nargs="+", default=sorted(SEASON_WINDOWS))
+    parser.add_argument("--out", type=Path, default=Path("ztf-extended-validation"))
+    parser.add_argument("--cache", type=Path, default=Path("ztf-ext-cache"))
+    parser.add_argument("--metadata-cache", type=Path, default=Path("ztf-ext-cache/metadata"))
+    parser.add_argument("--filtercode", default="zr")
+    parser.add_argument("--product", default="scimrefdiffimg.fits.fz", choices=["sciimg.fits", "scimrefdiffimg.fits.fz"])
+    parser.add_argument("--metadata-size-deg", type=float, default=1.5)
+    parser.add_argument("--size-arcsec", type=int, default=240)
+    parser.add_argument("--max-exposures-per-season", type=int, default=40)
+    parser.add_argument("--min-exposures-per-season", type=int, default=2)
+    parser.add_argument("--max-seeing", type=float, default=2.5)
+    parser.add_argument("--min-maglimit", type=float, default=20.0)
+    parser.add_argument("--download-workers", type=int, default=2)
+    args = parser.parse_args()
+    started = time.time()
+    build_archive(args)
+    print(f"elapsed_seconds={time.time() - started:.2f}", flush=True)
+
+
+if __name__ == "__main__":
+    main()

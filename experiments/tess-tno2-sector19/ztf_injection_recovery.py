@@ -37,11 +37,22 @@ def inject_gaussian_track(cube, dx, dy, total_flux, sigma=1.0):
     return injected
 
 
+def mask_track_region(cube, dx, dy, radius=6.0):
+    masked = np.array(cube, dtype=float, copy=True)
+    yy, xx = np.indices(cube.shape[1:])
+    cx = (cube.shape[2] - 1) / 2.0
+    cy = (cube.shape[1] - 1) / 2.0
+    for index, (xoff, yoff) in enumerate(zip(dx, dy)):
+        inside = (xx - (cx + float(xoff))) ** 2 + (yy - (cy + float(yoff))) ** 2 <= float(radius) ** 2
+        masked[index][inside] = np.nan
+    return masked
+
+
 def artifact_mask(cube, raw_cube, noise, rows, strong_sigma, repeated_sigma, repeated_count, local_noise_size):
     noise_for_mask = noise
     if local_noise_size > 1:
         noise_for_mask = local_noise_maps(raw_cube, noise, size=local_noise_size)
-    return (
+    mask = (
         strong_residual_mask(raw_cube, noise_for_mask, sigma=strong_sigma)
         | sky_aligned_static_mask(
             raw_cube, noise_for_mask, rows,
@@ -49,6 +60,7 @@ def artifact_mask(cube, raw_cube, noise, rows, strong_sigma, repeated_sigma, rep
             min_count=repeated_count,
         )
     )
+    return mask, noise_for_mask
 
 
 def main():
@@ -66,6 +78,9 @@ def main():
     parser.add_argument("--repeated-residual-sigma", type=float, default=3.0)
     parser.add_argument("--repeated-residual-count", type=int, default=2)
     parser.add_argument("--local-noise-size", type=int, default=1)
+    parser.add_argument("--local-inverse-variance", action="store_true", help="weight pixels by spatially varying local noise maps")
+    parser.add_argument("--injection-offset-pixels", type=float, nargs=2, default=[35.0, -25.0], metavar=("DX", "DY"), help="constant pixel offset for the injected and scanned track, keeping injected flux away from the candidate")
+    parser.add_argument("--candidate-mask-radius", type=float, default=6.0, help="pixels around the physical candidate track blanked before injection")
     parser.add_argument("--out", type=Path, default=Path("ztf-injection-recovery-metrics.json"))
     args = parser.parse_args()
 
@@ -74,22 +89,37 @@ def main():
     states, light_time, planetary = posterior_states(args.posterior, args.samples)
     injection_state = states[0]
     dx, dy, _ = orbit_pixel_track(injection_state[2], rows, light_time=light_time, planetary=planetary, topocentric=True)
+    injection_offset = np.asarray(args.injection_offset_pixels, dtype=float)
+    blanked_raw = mask_track_region(raw_cube, dx, dy, radius=args.candidate_mask_radius)
     results = []
     for scale in args.flux_scales:
         total_flux = float(scale) * float(args.reference_flux)
-        injected_raw = inject_gaussian_track(raw_cube, dx, dy, total_flux, sigma=args.psf_sigma_pixel)
+        injected_raw = inject_gaussian_track(
+            blanked_raw, dx + injection_offset[0], dy + injection_offset[1], total_flux, sigma=args.psf_sigma_pixel
+        )
         clipped, inverse_variance, noise = prepare_cube(injected_raw)
-        mask = artifact_mask(
+        mask, noise_for_mask = artifact_mask(
             clipped, injected_raw, noise, rows,
             args.strong_residual_sigma, args.repeated_residual_sigma,
             args.repeated_residual_count, args.local_noise_size,
         )
         masked = np.array(clipped, dtype=float, copy=True)
         masked[mask] = np.nan
+        if args.local_inverse_variance:
+            if getattr(noise_for_mask, "ndim", 0) != 3:
+                noise_for_weights = local_noise_maps(injected_raw, noise, size=max(args.local_noise_size, 2))
+            else:
+                noise_for_weights = noise_for_mask
+            scan_inverse_variance = np.where(
+                np.isfinite(noise_for_weights), 1.0 / np.maximum(noise_for_weights, 1e-12) ** 2, 0.0
+            )
+        else:
+            scan_inverse_variance = inverse_variance
         scan_rows, runtime = scan_posterior(
-            masked, inverse_variance, rows, states,
+            masked, scan_inverse_variance, rows, states,
             light_time=light_time, workers=args.workers,
             planetary=planetary, topocentric=True, subpixel=True,
+            constant_offset_pixels=injection_offset,
         )
         best = scan_rows[0]
         finite_controls = [row["control_max_z"] for row in scan_rows if row["control_max_z"] is not None]
@@ -123,9 +153,12 @@ def main():
         "reference_flux": float(args.reference_flux),
         "strong_residual_sigma": float(args.strong_residual_sigma),
         "local_noise_size": int(args.local_noise_size),
+        "weight_model": "spatially varying local inverse variance" if args.local_inverse_variance else "scalar inverse variance per exposure",
+        "injection_offset_pixels": [float(injection_offset[0]), float(injection_offset[1])],
+        "candidate_mask_radius_pixels": float(args.candidate_mask_radius),
         "results": results,
         "runtime_seconds": float(time.time() - started),
-        "limitations": "Injections use a circular Gaussian PSF and the least-squares posterior track; they measure pipeline sensitivity on real noise/artifacts but do not calibrate exact ZTF magnitudes or prove the physical object is present.",
+        "limitations": "Injections use a circular Gaussian PSF on a constant-offset copy of the least-squares posterior track after blanking a small region around the physical candidate track. They avoid direct addition to candidate flux and limit control contamination, but sample nearby rather than identical noise/artifact pixels. They measure pipeline sensitivity in real data but are not a full blank-field completeness measurement, do not calibrate exact ZTF magnitudes, and do not prove the physical object is present.",
     }
     args.out.write_text(json.dumps(json_ready(output), separators=(",", ":"), allow_nan=False) + "\n", encoding="utf-8")
     print(json.dumps(json_ready({

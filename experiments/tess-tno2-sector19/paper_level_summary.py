@@ -14,7 +14,7 @@ def load(name):
 def main():
     scan = {sec: load(f"matched-filter-scan-metrics-s{sec}.json") for sec in (19, 59, 73)}
     injection = {sec: load(f"curve-injection-metrics-s{sec}.json") for sec in (19, 59, 73)}
-    false_alarm = {sec: load(f"false-alarm-ensemble-s{sec}.json") for sec in (19, 59, 73)}
+    false_alarm = {sec: load(f"false-alarm-ensemble-exhaustive-s{sec}.json") for sec in (19, 59, 73)}
     validation = load("ps1-validation-imagelevel-metrics.json")
     posterior = load("orbit-state-posterior-joint-imagelevel.json")
     loo = load("ps1-orbit-validation-imagelevel-metrics.json")
@@ -22,7 +22,36 @@ def main():
     ztf_inj = load("ztf-injection-later-localnoise-metrics.json")
     ztf_nov = load("ztf-posterior-scan-imagelevel-nov-metrics.json")
     ztf_late = load("ztf-posterior-scan-imagelevel-later-metrics.json")
+    ztf_extended = {str(year): load(f"ztf-extended-scan-{year}-metrics.json") for year in range(2020, 2025)}
+    ztf_extended_all = load("ztf-extended-scan-all-metrics.json")
+    ztf_extended_subsets = {str(year): load(f"ztf-extended-scan-{year}-subsets-metrics.json") for year in range(2020, 2025)}
+    ztf_extended_all_subsets = load("ztf-extended-scan-all-subsets-metrics.json")
+    ztf_extended_2023_injection = load("ztf-extended-injection-2023-metrics.json")
     subaru = load("subaru-archive-access-metrics.json")
+
+    def posterior_state(scan, name):
+        row = next((item for item in scan.get("state_results", []) if item["state_name"] == name), None)
+        if row is None:
+            return None
+        return {
+            "target_z": row["target"]["z"],
+            "center_z": row["target"]["center_z"],
+            "peak_xy": [row["target"]["x"], row["target"]["y"]],
+            "control_max_z": row["control_max_z"],
+        }
+
+    def subset_summary(metrics):
+        return {
+            subset: {
+                "exposures": row["exposure_count"],
+                "target_z": row["target_z"],
+                "center_z": row["target_center_z"],
+                "control_max_z": row["scan_control_max_z"],
+                "posterior_5": row.get("posterior_5"),
+            }
+            for subset, row in metrics["subsets"].items()
+        }
+
     output = {
         "matched_filter_scan": {
             f"s{sec}": {
@@ -73,7 +102,46 @@ def main():
                 "peak_xy": [ztf_late["best"]["target"]["x"], ztf_late["best"]["target"]["y"]],
             },
         },
+        "extended_ztf_validation": {
+            "season_scan": {
+                year: {
+                    "exposures": scan_metrics["exposure_count"],
+                    "best_state": scan_metrics["best"]["state_name"],
+                    "target_z": scan_metrics["best"]["target"]["z"],
+                    "control_max_z": scan_metrics["scan_control_max_z"],
+                    "peak_xy": [scan_metrics["best"]["target"]["x"], scan_metrics["best"]["target"]["y"]],
+                }
+                for year, scan_metrics in sorted(ztf_extended.items())
+            },
+            "combined": {
+                "exposures": ztf_extended_all["exposure_count"],
+                "best_state": ztf_extended_all["best"]["state_name"],
+                "target_z": ztf_extended_all["best"]["target"]["z"],
+                "center_z": ztf_extended_all["best"]["target"]["center_z"],
+                "control_max_z": ztf_extended_all["scan_control_max_z"],
+                "peak_xy": [ztf_extended_all["best"]["target"]["x"], ztf_extended_all["best"]["target"]["y"]],
+            },
+            "fixed_posterior_5_by_season": {
+                year: posterior_state(scan_metrics, "posterior_5")
+                for year, scan_metrics in sorted(ztf_extended.items())
+            },
+            "subset_scan": {
+                year: subset_summary(metrics)
+                for year, metrics in sorted(ztf_extended_subsets.items())
+            },
+            "combined_all_seasons_subset_scan": subset_summary(ztf_extended_all_subsets),
+            "season2023_injection_recovery": {
+                "injection_offset_pixels": ztf_extended_2023_injection.get("injection_offset_pixels"),
+                "candidate_mask_radius_pixels": ztf_extended_2023_injection.get("candidate_mask_radius_pixels"),
+                "flux_scales": [row["flux_scale"] for row in ztf_extended_2023_injection["results"]],
+                "recovered": [row["recovered"] for row in ztf_extended_2023_injection["results"]],
+                "target_z": [row["best_target_z"] for row in ztf_extended_2023_injection["results"]],
+                "control_max_z": [row["scan_control_max_z"] for row in ztf_extended_2023_injection["results"]],
+            },
+        },
         "late_ztf_injection_recovery": {
+            "injection_offset_pixels": ztf_inj.get("injection_offset_pixels"),
+            "candidate_mask_radius_pixels": ztf_inj.get("candidate_mask_radius_pixels"),
             "flux_scales": [row["flux_scale"] for row in ztf_inj["results"]],
             "recovered": [row["recovered"] for row in ztf_inj["results"]],
             "target_z": [row["best_target_z"] for row in ztf_inj["results"]],
@@ -85,7 +153,7 @@ def main():
             "smoka_reachable": subaru["smoka_https_probe"]["reachable"],
             "hsc_das_status": subaru["hsc_pdr3_das_probe"].get("status"),
         },
-        "limitations": "Summary of benchmark-scale validation. The all-sky scan is an extrapolation rather than an executed survey; Subaru validation is access-blocked; single-sector scan false alarms remain contaminated by artifacts/asteroids.",
+        "limitations": "Summary of benchmark-scale validation. The all-sky scan is an extrapolation rather than an executed survey; Subaru validation is access-blocked; single-sector scan false alarms remain contaminated by artifacts/asteroids; scan z values are empirical maxima rather than calibrated global false-alarm probabilities; ZTF spatial inverse-variance weighting is an interpolated empirical approximation; the 2023 ZTF season remains an unresolved injection-sensitive inconclusive/systematics-limited window.",
     }
     out = ROOT / "paper-level-validation-summary.json"
     out.write_text(json.dumps(json_ready(output), separators=(",", ":"), allow_nan=False) + "\n", encoding="utf-8")

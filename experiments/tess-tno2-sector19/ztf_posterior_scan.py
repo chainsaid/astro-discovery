@@ -16,26 +16,31 @@ from scipy.ndimage import gaussian_filter, median_filter, shift
 from orbit_ephemeris import cartesian_posterior_states, dense_from_state, evenly_spaced_rows, sample_state
 from orbit_fit import PALOMAR_COORDINATES, SkyObservation, direction_light_time, json_ready, ra_dec, topocentric_observer_state_ecliptic
 from ztf_orbit_refine import prepare_cube, weighted_mean_stack
-from ztf_validate import robust_mad
+from ztf_validate import ZTF_OUTPUT_CD_DEG_PIXEL, robust_mad
 
-# ZTF cutouts in this benchmark use the same nearly north-up detector orientation.
-# Columns/rows are pixel x/y; x positive is approximately west and y positive
-# approximately south, as in the WCS CD matrix of the cached products.
-ZTF_CD_DEG_PIXEL = np.array([
-    [-0.000281209207615, 6.597879058503e-06],
-    [-6.560287876307e-06, -0.0002812020302184],
-])
+# Validation images are resampled into this common tangent-plane orientation.
+# The CD fallbacks below are only for legacy unresampled archive metrics.
+ZTF_CD_DEG_PIXEL = ZTF_OUTPUT_CD_DEG_PIXEL
 ZTF_CD_INVERSE = np.linalg.inv(ZTF_CD_DEG_PIXEL)
 
 
-def sky_offset_to_pixels(ra, dec, reference_ra, reference_dec):
+def row_cd_inverse(row):
+    if row.get("resampled_to_common_tangent_frame"):
+        return ZTF_CD_INVERSE
+    keys = ("cd11", "cd12", "cd21", "cd22")
+    if all(key in row and row[key] is not None for key in keys):
+        return np.linalg.inv(np.array([[float(row["cd11"]), float(row["cd12"])], [float(row["cd21"]), float(row["cd22"])]]))
+    return ZTF_CD_INVERSE
+
+
+def sky_offset_to_pixels(ra, dec, reference_ra, reference_dec, cd_inverse=None):
     east_arcsec = ((float(ra) - float(reference_ra) + 180.0) % 360.0 - 180.0) * np.cos(np.radians(reference_dec)) * 3600.0
     north_arcsec = (float(dec) - float(reference_dec)) * 3600.0
     world = np.array([
-        east_arcsec / 3600.0 / max(np.cos(np.radians(reference_dec)), 1e-12),
+        east_arcsec / 3600.0,
         north_arcsec / 3600.0,
     ])
-    dx, dy = ZTF_CD_INVERSE @ world
+    dx, dy = (ZTF_CD_INVERSE if cd_inverse is None else cd_inverse) @ world
     return float(dx), float(dy), float(east_arcsec), float(north_arcsec)
 
 
@@ -59,17 +64,33 @@ def integer_shift_image(image, dx, dy):
 
 
 def moving_frame_stack(cube, inverse_variance, dx, dy, subpixel=True):
+    inverse_variance = np.asarray(inverse_variance, dtype=float)
+    spatial_weights = inverse_variance.ndim == 3
     if subpixel:
         shifted = np.array([
             shift(image, (-y, -x), order=1, mode="constant", cval=np.nan, prefilter=False)
             for image, x, y in zip(cube, dx, dy)
         ])
+        if spatial_weights:
+            shifted_weights = np.array([
+                shift(weight, (-y, -x), order=1, mode="constant", cval=0.0, prefilter=False)
+                for weight, x, y in zip(inverse_variance, dx, dy)
+            ])
+        else:
+            shifted_weights = inverse_variance
     else:
         shifted = np.array([
             integer_shift_image(image, -x, -y)
             for image, x, y in zip(cube, dx, dy)
         ])
-    return weighted_mean_stack(shifted, inverse_variance)
+        if spatial_weights:
+            shifted_weights = np.array([
+                np.nan_to_num(integer_shift_image(weight, -x, -y), nan=0.0)
+                for weight, x, y in zip(inverse_variance, dx, dy)
+            ])
+        else:
+            shifted_weights = inverse_variance
+    return weighted_mean_stack(shifted, shifted_weights)
 
 
 def static_artifact_mask(cube, sigma=5.0):
@@ -137,7 +158,8 @@ def prediction_pixel_offsets(rows):
     offsets = []
     for row in rows:
         dx, dy, _, _ = sky_offset_to_pixels(
-            row["ra_pred"], row["dec_pred"], reference["ra_pred"], reference["dec_pred"]
+            row["ra_pred"], row["dec_pred"], reference["ra_pred"], reference["dec_pred"],
+            cd_inverse=row_cd_inverse(row),
         )
         offsets.append((dx, dy))
     return offsets
@@ -283,13 +305,15 @@ def load_exposures(stacks_npz, validation_metrics, groups=None):
         if len(used) != len(cube) or len(obsjd) != len(cube):
             raise ValueError(f"group {group} cube, epoch, and metadata lengths differ")
         for index, meta in enumerate(used):
-            rows.append({
+            row = dict(meta)
+            row.update({
                 "group": str(group),
                 "index": int(index),
                 "jd": float(meta["obsjd"]),
                 "ra_pred": float(meta["ra_pred"]),
                 "dec_pred": float(meta["dec_pred"]),
             })
+            rows.append(row)
         cubes.append(cube)
     if not cubes:
         raise ValueError("no requested ZTF groups are present in the stacks file")
@@ -348,7 +372,9 @@ def orbit_pixel_track(state, rows, light_time=True, planetary=False, topocentric
             observation = observer_cache[key]
         direction, _ = direction_light_time(dense, reference_jd, row["jd"], observation=observation)
         ra, dec = ra_dec(direction)
-        x, y, east, north = sky_offset_to_pixels(ra, dec, row["ra_pred"], row["dec_pred"])
+        x, y, east, north = sky_offset_to_pixels(
+            ra, dec, row["ra_pred"], row["dec_pred"], cd_inverse=row_cd_inverse(row)
+        )
         dx.append(x)
         dy.append(y)
         sky.append({"jd": row["jd"], "ra_deg": ra, "dec_deg": dec, "dx_pixel": x, "dy_pixel": y,
@@ -409,13 +435,14 @@ def _scan_one(argument):
     }
 
 
-def scan_posterior(cube, inverse_variance, rows, states, light_time=True, workers=1, planetary=False, topocentric=True, subpixel=True):
+def scan_posterior(cube, inverse_variance, rows, states, light_time=True, workers=1, planetary=False, topocentric=True, subpixel=True, constant_offset_pixels=None):
     jobs = []
     tracks = {}
+    offset = np.zeros(2, dtype=float) if constant_offset_pixels is None else np.asarray(constant_offset_pixels, dtype=float)
     for state_index, (name, parameters, state) in enumerate(states):
         dx, dy, sky = orbit_pixel_track(state, rows, light_time=light_time, planetary=planetary, topocentric=topocentric)
         tracks[state_index] = sky
-        jobs.append((state_index, name, dx, dy))
+        jobs.append((state_index, name, dx + offset[0], dy + offset[1]))
     started = time.time()
     if workers > 1:
         with ProcessPoolExecutor(
@@ -448,16 +475,27 @@ def main():
     parser.add_argument("--repeated-residual-sigma", type=float, default=3.0)
     parser.add_argument("--repeated-residual-count", type=int, default=2)
     parser.add_argument("--local-noise-size", type=int, default=11)
+    parser.add_argument("--local-inverse-variance", action="store_true", help="weight pixels by spatially varying local noise maps")
     args = parser.parse_args()
 
     cube, rows = load_exposures(args.stacks, args.validation_metrics, groups=args.groups)
     clipped, inverse_variance, noise = prepare_cube(cube)
+    noise_for_mask = noise
+    if args.local_noise_size > 1:
+        noise_for_mask = local_noise_maps(cube, noise, size=args.local_noise_size)
+    if args.local_inverse_variance:
+        if getattr(noise_for_mask, "ndim", 0) != 3:
+            noise_for_weights = local_noise_maps(cube, noise, size=max(args.local_noise_size, 2))
+        else:
+            noise_for_weights = noise_for_mask
+        stack_inverse_variance = np.where(
+            np.isfinite(noise_for_weights), 1.0 / np.maximum(noise_for_weights, 1e-12) ** 2, 0.0
+        )
+    else:
+        stack_inverse_variance = inverse_variance
     if args.no_artifact_mask:
         artifact_mask = np.zeros(clipped.shape, dtype=bool)
     else:
-        noise_for_mask = noise
-        if args.local_noise_size > 1:
-            noise_for_mask = local_noise_maps(cube, noise, size=args.local_noise_size)
         sky_static_mask = sky_aligned_static_mask(
             cube, noise_for_mask, rows,
             repeated_sigma=args.repeated_residual_sigma,
@@ -471,12 +509,13 @@ def main():
         clipped[artifact_mask] = np.nan
     states, light_time, planetary = posterior_states(args.posterior, args.samples)
     results, runtime = scan_posterior(
-        clipped, inverse_variance, rows, states,
+        clipped, stack_inverse_variance, rows, states,
         light_time=light_time, workers=args.workers,
         planetary=planetary, topocentric=not args.earth_center_observer,
         subpixel=not args.integer_pixel,
     )
     best = results[0]
+    least_squares = next((row for row in results if row["state_name"] == "least_squares"), None)
     finite_controls = [row["control_max_z"] for row in results if row["control_max_z"] is not None]
     output = {
         "mode": "ZTF shift-and-stack scan along planetary Cartesian-state posterior orbit samples; linear-interpolated subpixel shifts" if planetary else "ZTF shift-and-stack scan along TESS two-body posterior orbit samples; linear-interpolated subpixel shifts",
@@ -487,7 +526,16 @@ def main():
         "posterior_sample_count_including_least_squares": int(len(states)),
         "runtime_seconds": float(runtime),
         "best": best,
+        "least_squares": least_squares,
         "top10": results[:10],
+        "state_results": [
+            {
+                "state_name": row["state_name"],
+                "target": row["target"],
+                "control_max_z": row["control_max_z"],
+            }
+            for row in results
+        ],
         "scan_control_max_z": float(np.max(finite_controls)) if finite_controls else None,
         "scan_control_median_z": float(np.median(finite_controls)) if finite_controls else None,
         "artifact_masked_pixel_count": int(np.count_nonzero(np.any(artifact_mask, axis=0))),
@@ -500,6 +548,7 @@ def main():
             if not args.no_artifact_mask else "disabled"
         ),
         "shift_model": "linear-interpolated subpixel shifts" if not args.integer_pixel else "integer-pixel shifts",
+        "weight_model": "spatially varying local inverse variance" if args.local_inverse_variance else "scalar inverse variance per exposure",
         "limitations": [
             "This is an archival validation scan, not yet a joint TESS+ZTF image-likelihood posterior refit.",
         ] if not args.integer_pixel else [

@@ -43,10 +43,11 @@ def int_observation(row, ra_deg, dec_deg, label="igaps-rU-1083939"):
         0.0,
         0.0,
         INT_POSITION_SIGMA_ARCSEC,
-        1.0,  # effectively no rate constraint from the single 8-minute sequence
+        1.0,
         observer_position_ecliptic_au=tuple(float(x) for x in position),
         observer_velocity_ecliptic_au_day=tuple(float(x) for x in velocity),
         rate_half_step_day=0.01,
+        measure_rate=False,
     )
 
 

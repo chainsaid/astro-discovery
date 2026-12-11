@@ -156,6 +156,20 @@ def production_consistency_control_summary(control_candidates, threshold_z):
     }
 
 
+def consistency_control_summary(rows, control_candidates, threshold_z, production_candidates_only):
+    """Summarize consistency exceedances on the same statistic scale as the scan."""
+    if production_candidates_only:
+        return production_consistency_control_summary(control_candidates, threshold_z)
+    return {
+        "consistency_pass_count": int(sum(row["passes_consistency"] for row in rows)),
+        "consistency_exceedances_ge_threshold": int(sum(
+            row["passes_consistency"] and row["max_z"] >= threshold_z for row in rows
+        )),
+        "consistency_passing_candidate_count": None,
+        "consistency_exceeding_candidate_count": None,
+    }
+
+
 def scan_control(numerator, inverse_variance, weights, tau, vxs, vys, dx_offsets, dy_offsets, noise_scale_factor, use_gpu=True):
     if use_gpu:
         cube = scan_exact_matched_cube_gpu(
@@ -345,18 +359,7 @@ def evaluate_file(args):
         "threshold_source": (("post-selection benchmark target production raw-scan z when available" if args.production_candidates_only else "post-selection benchmark target two-stage normalized scan z when available") if scan_metrics is not None else "manual threshold"),
         "empirical_exceedances": int(exceed),
         "empirical_one_sided_rate_plus_one": float(empirical),
-        **(
-            production_consistency_control_summary(control_candidates, target_z)
-            if (args.export_control_candidates or args.production_candidates_only)
-            else {
-                "consistency_pass_count": int(sum(row["passes_consistency"] for row in rows)),
-                "consistency_exceedances_ge_threshold": int(sum(
-                    row["passes_consistency"] and row["max_z"] >= target_z for row in rows
-                )),
-                "consistency_passing_candidate_count": None,
-                "consistency_exceeding_candidate_count": None,
-            }
-        ),
+        **consistency_control_summary(rows, control_candidates, target_z, args.production_candidates_only),
         "max_control_z": float(np.max(maxima)),
         "median_control_z": float(np.median(maxima)),
         "min_control_z": float(np.min(maxima)),

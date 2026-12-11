@@ -1,5 +1,7 @@
 import sys
+import tempfile
 import unittest
+import urllib.parse
 from pathlib import Path
 from unittest import mock
 
@@ -20,6 +22,7 @@ try:
     import ztf_posterior_scan
     import ztf_subset_validation
     import ztf_ablation_validation
+    import ztf_injection_recovery
     import ztf_validate
     import jpl_smallbody_identification
     import mpec_crosscheck
@@ -172,6 +175,47 @@ class ArchivalValidationHelpers(unittest.TestCase):
             urlopen.return_value.read.return_value.decode.return_value = error_text
             with self.assertRaisesRegex(RuntimeError, "backend unavailable"):
                 ztf_validate.query_ztf_metadata(80.0, 38.0, 0.1, 1.0, 2.0, Path("unused-cache.csv"))
+
+    def test_injection_peak_localization_accepts_exactly_centered_peak(self):
+        self.assertTrue(ztf_injection_recovery.peak_within_pixels({"x": 0.0, "y": 0.0}))
+        self.assertTrue(ztf_injection_recovery.peak_within_pixels({"x": -2.0, "y": 1.5}))
+        self.assertFalse(ztf_injection_recovery.peak_within_pixels({"x": 2.5, "y": 0.0}))
+        self.assertFalse(ztf_injection_recovery.peak_within_pixels({"x": None, "y": 0.0}))
+
+    def test_ztf_tap_metadata_query_parses_and_caches_rows(self):
+        columns = ztf_validate.ZTF_TAP_COLUMNS.split(",")
+        values = {name: "1" for name in columns}
+        values.update({
+            "infobits": "0", "field": "704", "ccdid": "8", "qid": "3", "rcid": "31",
+            "fid": "2", "filtercode": "zr", "obsdate": "2025-12-11 06:17:32.634+00",
+            "obsjd": "2461020.7621759", "exptime": "30.0", "filefracday": "20251211262176",
+            "seeing": "1.8", "maglimit": "20.7", "ra": "84.7", "dec": "39.0",
+        })
+        text = ",".join(columns) + "\n" + ",".join(values[name] for name in columns) + "\n"
+        with tempfile.TemporaryDirectory() as tmpdir:
+            cache = Path(tmpdir) / "metadata-2025.csv"
+            with mock.patch.object(ztf_validate.urllib.request, "urlopen") as urlopen:
+                urlopen.return_value.read.return_value.decode.return_value = text
+                rows = ztf_validate.query_ztf_metadata_tap(85.0, 38.7, 1.5, 2460980.0, 2461078.0, cache)
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(rows[0]["filefracday"], "20251211262176")
+            self.assertEqual(rows[0]["field"], 704)
+            self.assertAlmostEqual(rows[0]["obsjd"], 2461020.7621759)
+            query_url = urlopen.call_args[0][0]
+            self.assertIn("ztf_current_meta_sci", urllib.parse.unquote_plus(query_url))
+            with mock.patch.object(ztf_validate.urllib.request, "urlopen", side_effect=AssertionError("cache miss")):
+                cached = ztf_validate.query_ztf_metadata_tap(85.0, 38.7, 1.5, 2460980.0, 2461078.0, cache)
+            self.assertEqual(cached[0]["expid"], rows[0]["expid"])
+
+    def test_ztf_tap_metadata_query_rejects_non_csv_without_caching(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            cache = Path(tmpdir) / "metadata-2025.csv"
+            with mock.patch.object(ztf_validate.urllib.request, "urlopen") as urlopen:
+                urlopen.return_value.read.return_value.decode.return_value = '<VOTABLE><INFO name="QUERY_STATUS" value="ERROR"/></VOTABLE>'
+                with self.assertRaisesRegex(RuntimeError, "did not return CSV"):
+                    ztf_validate.query_ztf_metadata_tap(85.0, 38.7, 1.5, 2460980.0, 2461078.0, cache)
+            self.assertFalse(cache.exists())
+            self.assertFalse(Path(str(cache) + ".query.json").exists())
 
     def test_ztf_metadata_query_error_is_not_limited_to_document_prefix(self):
         prefix = "<VOTABLE><RESOURCE>" + "<unused>" + "x" * 2000 + "</unused>"

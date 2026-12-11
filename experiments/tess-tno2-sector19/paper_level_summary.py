@@ -1,4 +1,4 @@
-"""Collect the second-round validation metrics into one compact summary."""
+"""Collect validation metrics into one compact summary."""
 import json
 from pathlib import Path
 
@@ -48,6 +48,12 @@ def main():
     ztf_extended_injections = {str(year): load(f"ztf-extended-injection-{year}-metrics.json") for year in range(2020, 2025)}
     ztf_extended_2023_injection = ztf_extended_injections["2023"]
     ztf_ablation = load("ztf-extended-ablation-metrics.json")
+    ztf_2025_archives = {band: load(f"ztf-2025-archive-{band}-metrics.json") for band in ("zr", "zg")}
+    ztf_2025_scans = {band: load(f"ztf-2025{'g' if band == 'zg' else ''}-scan-metrics.json") for band in ("zr", "zg")}
+    ztf_2025_subsets = {band: load(f"ztf-2025{'g' if band == 'zg' else ''}-scan-subsets-metrics.json") for band in ("zr", "zg")}
+    ztf_2025_loo = {band: load(f"ztf-2025{'g' if band == 'zg' else ''}-scan-loo-metrics.json") for band in ("zr", "zg")}
+    ztf_2025_injections = {band: load(f"ztf-2025{'g' if band == 'zg' else ''}-injection-metrics.json") for band in ("zr", "zg")}
+    ztf_2025_ablations = {band: load(f"ztf-2025{'g' if band == 'zg' else ''}-ablation-metrics.json") for band in ("zr", "zg")}
     subaru = load("subaru-archive-access-metrics.json")
     ps1_false_match = load("ps1-false-match-expanded-metrics.json")
     igaps = load("igaps-archive-audit-metrics.json")
@@ -149,9 +155,58 @@ def main():
                 for row in rows
             ],
             "best_target_z": [row["best_target_z"] for row in rows],
+            "injected_state_recovered": [row.get("injected_state_recovered") for row in rows],
             "injected_state_target_z": [row["injected_state_target_z"] for row in rows],
+            "injected_state_target_peak_xy": [row.get("injected_state_target_peak_xy") for row in rows],
             "scan_control_max_z": [row["scan_control_max_z"] for row in rows],
             "best_target_peak_xy": [row["best_target_peak_xy"] for row in rows],
+        }
+
+    def ztf2025_archive_summary(metrics):
+        group = metrics["groups"]["2025"]
+        return {
+            "metadata_service": metrics.get("metadata_service"),
+            "metadata_rows": group["metadata_rows"],
+            "quality_selected_rows": group["quality_selected_rows"],
+            "predicted_positions_in_footprints": group["predicted_positions_in_footprints"],
+            "exposure_count": group["exposure_count"],
+            "failure_count": group["failure_count"],
+            "obsdates": [row["obsdate"] for row in group["used"]],
+            "filefracdays": [row.get("filefracday") for row in group["used"]],
+            "public_release_dates": [row.get("ipac_pub_date") for row in group["used"]],
+            "all_rows_public_group1": all(str(row.get("ipac_gid")) == "1" for row in group["used"]),
+            "seeing_arcsec": [row["seeing"] for row in group["used"]],
+            "maglimits": [row["maglimit"] for row in group["used"]],
+        }
+
+    def ztf2025_scan_summary(metrics):
+        return {
+            "exposures": metrics["exposure_count"],
+            "best_state": metrics["best"]["state_name"],
+            "best_target_z": metrics["best"]["target"]["z"],
+            "best_center_z": metrics["best"]["target"]["center_z"],
+            "best_peak_xy": [metrics["best"]["target"]["x"], metrics["best"]["target"]["y"]],
+            "scan_control_max_z": metrics["scan_control_max_z"],
+            "least_squares": posterior_state(metrics, "least_squares"),
+            "posterior_states_above_scan_control": sum(
+                row["target"]["z"] is not None and row["target"]["z"] > metrics["scan_control_max_z"]
+                for row in metrics["state_results"]
+            ),
+            "posterior_state_count": len(metrics["state_results"]),
+            "artifact_masked_entry_fraction": metrics["artifact_masked_entry_fraction"],
+        }
+
+    def ztf2025_ablation_summary(metrics):
+        rows = [row for row in metrics["results"] if row["group"] == "2025"]
+        return {
+            row["configuration"]: {
+                "target_z": row["target_z"],
+                "center_z": row["target_center_z"],
+                "control_max_z": row["control_max_z"],
+                "control_margin_z": row["control_margin_z"],
+                "above_control": row["above_control"],
+            }
+            for row in rows
         }
 
     output = {
@@ -333,6 +388,37 @@ def main():
                 "target_z": [row["best_target_z"] for row in ztf_extended_2023_injection["results"]],
                 "control_max_z": [row["scan_control_max_z"] for row in ztf_extended_2023_injection["results"]],
             },
+        },
+        "ztf_2025_validation": {
+            "archive_availability": {
+                band: ztf2025_archive_summary(metrics)
+                for band, metrics in sorted(ztf_2025_archives.items())
+            },
+            "posterior_scan": {
+                band: ztf2025_scan_summary(metrics)
+                for band, metrics in sorted(ztf_2025_scans.items())
+            },
+            "night_disjoint_subsets": {
+                band: subset_summary(metrics)
+                for band, metrics in sorted(ztf_2025_subsets.items())
+            },
+            "leave_one_night_out": {
+                band: loo_summary(metrics)
+                for band, metrics in sorted(ztf_2025_loo.items())
+            },
+            "injection_recovery": {
+                band: injection_summary(metrics)
+                for band, metrics in sorted(ztf_2025_injections.items())
+            },
+            "preprocessing_ablation": {
+                band: ztf2025_ablation_summary(metrics)
+                for band, metrics in sorted(ztf_2025_ablations.items())
+            },
+            "cross_filter_fixed_orbit_position_agreement_px": {
+                "dx": abs(ztf_2025_scans["zr"]["least_squares"]["target"]["x"] - ztf_2025_scans["zg"]["least_squares"]["target"]["x"]),
+                "dy": abs(ztf_2025_scans["zr"]["least_squares"]["target"]["y"] - ztf_2025_scans["zg"]["least_squares"]["target"]["y"]),
+            },
+            "interpretation": "The 2025 opposition-season zr scan is counted as positive independent archival evidence: the fixed pre-2025 least-squares orbit and most posterior states exceed displaced-track controls, all six leave-one-night-out scans remain positive, and reference-flux injections are recoverable. The zg scan independently peaks at the same fixed-orbit position but is lower significance and less uniform in sparse subsets/leave-one-night-out tests, so it is counted as supporting cross-filter consistency rather than a stand-alone robust season. These remain narrow posterior-guided archival validations with empirical controls, not an all-sky archival search.",
         },
         "late_ztf_injection_recovery": {
             "injection_offset_pixels": ztf_inj.get("injection_offset_pixels"),

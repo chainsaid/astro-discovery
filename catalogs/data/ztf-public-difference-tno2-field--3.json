@@ -1,0 +1,23 @@
+{
+  "capabilities": [
+    "ztf-difference-images"
+  ],
+  "coverage": {
+    "dec": 38.81,
+    "end": "2026-01-19",
+    "ra": 82.5,
+    "radius": 4.0,
+    "start": "2019-11-03"
+  },
+  "id": "ztf-public-difference-tno2-field",
+  "instrument": "ZTF",
+  "kind": "data",
+  "limitations": "Public zr/zg science-minus-reference difference cutouts selected by IRSA metadata; spatial coverage, reference-image quality, seeing, filter, and subtraction artifacts must be checked per exposure. The 2023 opposition window remains an unresolved injection-tested inconclusive/systematics-limited season. For the 2025 opposition season, metadata are queried through the IRSA TAP ztf_current_meta_sci table because the legacy metadata service is intermittent; TAP rows carry exact product identifiers, image-corner footprints, public release dates, and ipac_gid values. Downloaded FITS and stacked cubes are local data products and are not committed.",
+  "product": "public science-minus-reference difference images",
+  "sources": [
+    "https://irsa.ipac.caltech.edu/Missions/ztf.html"
+  ],
+  "title": "ZTF public difference images around the 2019-2025 TNO-2 opposition tracks",
+  "usage": "Use and cite the upstream archive; FITS cutouts and cubes are not committed.",
+  "version": 3
+}

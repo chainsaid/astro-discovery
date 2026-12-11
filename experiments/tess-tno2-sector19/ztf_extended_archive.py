@@ -25,6 +25,7 @@ from ztf_validate import (
     download_cutout,
     footprint_contains,
     query_ztf_metadata,
+    query_ztf_metadata_tap,
     read_aligned_cutout,
     select_rows,
 )
@@ -35,6 +36,7 @@ SEASON_WINDOWS = {
     2022: (2459885.0, 2459983.0),
     2023: (2460250.0, 2460348.0),
     2024: (2460615.0, 2460713.0),
+    2025: (2460980.0, 2461078.0),
 }
 
 
@@ -146,7 +148,11 @@ def download_and_align(rows, cache_dir, size_arcsec, product, workers=2):
             "ccdid": int(row["ccdid"]),
             "qid": int(row["qid"]),
             "filtercode": row.get("filtercode"),
+            "filefracday": row.get("filefracday"),
+            "expid": row.get("expid"),
             "infobits": int(row.get("infobits", 0)),
+            "ipac_pub_date": row.get("ipac_pub_date"),
+            "ipac_gid": row.get("ipac_gid"),
             "cd11": float(row["cd11"]),
             "cd12": float(row["cd12"]),
             "cd21": float(row["cd21"]),
@@ -172,7 +178,20 @@ def build_archive(args):
         mid = 0.5 * (start + end)
         center_ra, center_dec, center_distance = predictor.position(mid)
         metadata_path = args.metadata_cache / f"metadata-{season}.csv"
-        rows = query_ztf_metadata(center_ra, center_dec, args.metadata_size_deg, start, end, metadata_path)
+        if args.metadata_service == "tap":
+            metadata_service_used = "tap"
+            rows = query_ztf_metadata_tap(center_ra, center_dec, args.metadata_size_deg, start, end, metadata_path, fields=args.tap_fields)
+        elif args.metadata_service == "auto":
+            try:
+                rows = query_ztf_metadata(center_ra, center_dec, args.metadata_size_deg, start, end, metadata_path)
+                metadata_service_used = "ibe"
+            except (OSError, RuntimeError) as exc:
+                print(f"season {season}: IBE metadata failed ({str(exc)[:120]}); using TAP", flush=True)
+                rows = query_ztf_metadata_tap(center_ra, center_dec, args.metadata_size_deg, start, end, metadata_path, fields=args.tap_fields)
+                metadata_service_used = "tap"
+        else:
+            metadata_service_used = "ibe"
+            rows = query_ztf_metadata(center_ra, center_dec, args.metadata_size_deg, start, end, metadata_path)
         chosen, selected_count, footprint_count = choose_season_rows(
             predictor, rows, start, end, args.filtercode,
             args.max_seeing, args.min_maglimit, args.max_exposures_per_season,
@@ -189,6 +208,7 @@ def build_archive(args):
         key = str(season)
         groups[key] = {
             "jd_range": [float(start), float(end)],
+            "metadata_service": metadata_service_used,
             "query_center": {"ra_deg": center_ra, "dec_deg": center_dec, "distance_au": center_distance},
             "metadata_rows": int(len(rows)),
             "quality_selected_rows": int(selected_count),
@@ -208,6 +228,7 @@ def build_archive(args):
         "posterior": str(args.posterior),
         "filtercode": args.filtercode,
         "product": args.product,
+        "metadata_service": args.metadata_service,
         "quality_cuts": {
             "max_seeing": float(args.max_seeing),
             "min_maglimit": float(args.min_maglimit),
@@ -249,6 +270,8 @@ def main():
     parser.add_argument("--cache", type=Path, default=Path("ztf-ext-cache"))
     parser.add_argument("--metadata-cache", type=Path, default=Path("ztf-ext-cache/metadata"))
     parser.add_argument("--filtercode", default="zr")
+    parser.add_argument("--metadata-service", choices=["auto", "ibe", "tap"], default="auto")
+    parser.add_argument("--tap-fields", type=int, nargs="+", default=[703, 704, 1701, 1702], help="fixed ZTF fields used for TAP metadata queries around the TNO-2 opposition track")
     parser.add_argument("--product", default="scimrefdiffimg.fits.fz", choices=["sciimg.fits", "scimrefdiffimg.fits.fz"])
     parser.add_argument("--metadata-size-deg", type=float, default=1.5)
     parser.add_argument("--size-arcsec", type=int, default=240)

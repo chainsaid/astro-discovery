@@ -25,7 +25,7 @@ The milestone tests whether the workflow can be reproduced and distinguish real 
 
 ## Project status
 
-The manual research workflow is available now: three versioned catalogs, incremental matching, and an outcome log. The TESS TNO-2 pilot now performs **multi-epoch reproduction with independent archival validation**: blind curve-aware scans recover the benchmark moving candidate in Sectors 19, 59, and 73, the chain is fitted with a two-body posterior, a Cartesian state refinement adds major-planet perturbations, and posterior-guided searches recover independent ZTF and Pan-STARRS evidence. This is still not the complete all-sky discovery workflow, calibrated global false-alarm measurement, or planetary-perturbed orbital posterior. Neither catalog curation nor the discovery scan is scheduled.
+The manual research workflow is available now: three versioned catalogs, incremental matching, and an outcome log. The TESS TNO-2 pilot now performs **multi-epoch reproduction with independent archival validation**: blind curve-aware scans recover the benchmark moving candidate in Sectors 19, 59, and 73, the chain is fitted with a planetary-perturbed Cartesian orbit posterior, and posterior-guided searches recover independent Pan-STARRS and ZTF evidence, including the latest complete public 2025 opposition-season zr window with cross-filter zg support. This is still not the complete all-sky discovery workflow, a calibrated global false-alarm measurement, a full non-Gaussian image-likelihood posterior, or Subaru independent confirmation. Neither catalog curation nor the discovery scan is scheduled.
 
 ## Quick start
 

@@ -79,6 +79,11 @@ def prepare_epoch(label, fits_path, blind_metrics_path, control_metrics_path):
         "time_offset_range_days": blind_metrics.get("time_offset_range_days", [-12.5, 12.5]),
         "crval": crval,
         "trials": converted,
+        "control_mode": control_metrics.get("mode"),
+        "control_generation": control_metrics.get("control_generation"),
+        "candidate_selection": (control_metrics.get("production_candidate_export") or {}).get(
+            "selection_model", "raw clustered scan candidates"
+        ),
     }
 
 
@@ -137,12 +142,24 @@ def link_trial(prepared, trial_index, ra_ref, dec_ref,
     )
 
 
+def empty_chain_summary_row():
+    return {
+        "chi2": None,
+        "distance_au": None,
+        "epoch_ranks": {},
+        "physical_distance": False,
+        "chain_count": 0,
+    }
+
+
 def chain_summary_row(prepared, templates, trial_indices, ra_ref, dec_ref, position_sigma_deg, velocity_sigma_deg_day):
     linked = link_trial_indices(
         prepared, templates, trial_indices, ra_ref, dec_ref,
         position_sigma_deg=position_sigma_deg,
         velocity_sigma_deg_day=velocity_sigma_deg_day,
     )
+    if not linked:
+        return empty_chain_summary_row()
     physical = [row for row in linked if row["physical_distance"]]
     top = physical[0] if physical else linked[0]
     return {
@@ -150,6 +167,44 @@ def chain_summary_row(prepared, templates, trial_indices, ra_ref, dec_ref, posit
         "distance_au": top["distance_au"],
         "epoch_ranks": top["epoch_ranks"],
         "physical_distance": top["physical_distance"],
+        "chain_count": len(linked),
+    }
+
+
+def control_family_limitation(prepared):
+    generations = {item.get("control_generation") for item in prepared}
+    if generations == {"circular_time_shift"}:
+        family = "Circular-shift controls preserve much of the temporal/spatial artifact covariance but are correlated reuses of the same noise realizations."
+    elif generations == {"random_block_time_permutation"}:
+        family = "Random block-permutation controls preserve short-range temporal covariance within blocks and provide more distinct realizations, but still reuse the same finite frames and break noise covariance at block boundaries."
+    elif generations == {"random_time_permutation"}:
+        family = "Random time-permutation controls provide more distinct realizations but destroy most temporal noise covariance, making them complementary rather than conservative artifact controls."
+    else:
+        family = "Mixed or unspecified control generations require family-specific interpretation."
+    selections = {item.get("candidate_selection") for item in prepared}
+    if selections == {"production raw-scan clustered candidates passing Han-style calibrated-S/N and segment-consistency cuts"}:
+        selection_note = "Controls use the same production raw-scan clustering and Han-style consistency selection as the forward chain."
+    else:
+        selection_note = "Raw-cluster controls are conservative relative to consistency-vetted production selection."
+    return (
+        "Synchronized trials pair same-index controls; bootstrap trials independently mix control sets across epochs to enlarge the effective chain-control budget. "
+        "This tests spurious cross-epoch geometrical/parallax coherence but is still an empirical diagnostic, not a formal global false-alarm probability. "
+        + selection_note + " " + family
+    )
+
+
+def finite_chi2_values(rows):
+    return [float(row["chi2"]) for row in rows if row.get("chi2") is not None]
+
+
+def chi2_summary(rows):
+    values = finite_chi2_values(rows)
+    if not values:
+        return {"median": None, "min": None, "max": None}
+    return {
+        "median": float(np.median(values)),
+        "min": float(np.min(values)),
+        "max": float(np.max(values)),
     }
 
 
@@ -243,24 +298,17 @@ def main():
     )
     rows = []
     for trial in range(trial_count):
-        linked = link_trial_indices(
+        row = chain_summary_row(
             prepared, templates, [trial] * len(prepared), ra_ref, dec_ref,
-            position_sigma_deg=args.position_sigma_deg,
-            velocity_sigma_deg_day=args.velocity_sigma_deg_day,
+            args.position_sigma_deg, args.velocity_sigma_deg_day,
         )
-        physical = [row for row in linked if row["physical_distance"]]
-        top = physical[0] if physical else linked[0]
-        rows.append({
-            "trial": trial,
-            "chi2": top["chi2"],
-            "distance_au": top["distance_au"],
-            "epoch_ranks": top["epoch_ranks"],
-            "physical_distance": top["physical_distance"],
-        })
+        rows.append({"trial": trial, **row})
         if (trial + 1) % 5 == 0:
             print(f"linked control trials: {trial + 1}/{trial_count}", flush=True)
 
-    exceedances = int(np.count_nonzero([row["chi2"] <= args.observed_chi2 for row in rows]))
+    exceedances = int(np.count_nonzero([
+        row["chi2"] is not None and row["chi2"] <= args.observed_chi2 for row in rows
+    ]))
 
     jobs, bootstrap_method = bootstrap_jobs(
         prepared, args.bootstrap_count, args.bootstrap_seed,
@@ -272,27 +320,46 @@ def main():
         workers=args.workers,
     )
     bootstrap_count = len(bootstrap_rows)
-    bootstrap_exceedances = int(np.count_nonzero([row["chi2"] <= args.observed_chi2 for row in bootstrap_rows]))
+    bootstrap_exceedances = int(np.count_nonzero([
+        row["chi2"] is not None and row["chi2"] <= args.observed_chi2 for row in bootstrap_rows
+    ]))
 
+    finite_bootstrap_rows = sorted(
+        (row for row in bootstrap_rows if row.get("chi2") is not None),
+        key=lambda row: row["chi2"],
+    )
     result = {
-        "mode": "chain-level scrambled-time false-alarm diagnostic",
-        "limitation": "Synchronized trials pair same-index scrambles; bootstrap trials independently mix control sets across epochs to enlarge the effective chain-control budget. This tests spurious cross-epoch geometrical/parallax coherence but is still an empirical diagnostic, not a formal global false-alarm probability. Forward scans may use consistency-vetted candidates while these controls use raw clusters, making the comparison conservative.",
+        "mode": "chain-level control false-alarm diagnostic",
+        "limitation": control_family_limitation(prepared),
+        "control_inputs": [
+            {
+                "label": item["label"],
+                "mode": item.get("control_mode"),
+                "control_generation": item.get("control_generation"),
+                "candidate_selection": item.get("candidate_selection"),
+            }
+            for item in prepared
+        ],
         "trial_count": trial_count,
         "observed_chi2": args.observed_chi2,
         "sigmas": {
             "position_deg": args.position_sigma_deg,
             "velocity_deg_day": args.velocity_sigma_deg_day,
         },
-        "control_chi2_median": float(np.median([row["chi2"] for row in rows])),
-        "control_chi2_min": float(np.min([row["chi2"] for row in rows])),
-        "control_chi2_max": float(np.max([row["chi2"] for row in rows])),
+        "control_chi2_median": chi2_summary(rows)["median"],
+        "control_chi2_min": chi2_summary(rows)["min"],
+        "control_chi2_max": chi2_summary(rows)["max"],
+        "control_empty_chain_count": int(sum(row["chi2"] is None for row in rows)),
+        "control_finite_chain_count": int(sum(row["chi2"] is not None for row in rows)),
         "exceedances_chi2_le_observed": exceedances,
         "empirical_exceedance_rate": float((exceedances + 1) / (trial_count + 1)),
         "bootstrap_method": bootstrap_method,
         "bootstrap_count": int(bootstrap_count),
-        "bootstrap_chi2_median": float(np.median([row["chi2"] for row in bootstrap_rows])),
-        "bootstrap_chi2_min": float(np.min([row["chi2"] for row in bootstrap_rows])),
-        "bootstrap_chi2_max": float(np.max([row["chi2"] for row in bootstrap_rows])),
+        "bootstrap_chi2_median": chi2_summary(bootstrap_rows)["median"],
+        "bootstrap_chi2_min": chi2_summary(bootstrap_rows)["min"],
+        "bootstrap_chi2_max": chi2_summary(bootstrap_rows)["max"],
+        "bootstrap_empty_chain_count": int(sum(row["chi2"] is None for row in bootstrap_rows)),
+        "bootstrap_finite_chain_count": int(sum(row["chi2"] is not None for row in bootstrap_rows)),
         "bootstrap_exceedances_chi2_le_observed": bootstrap_exceedances,
         "bootstrap_empirical_exceedance_rate": float(
             bootstrap_exceedances / bootstrap_count
@@ -301,7 +368,8 @@ def main():
         ),
         "bootstrap_is_exact_control_ensemble": bool(args.exhaustive_bootstrap),
         "trials": rows,
-        "bootstrap_trials": bootstrap_rows,
+        "bootstrap_best_finite_chains": finite_bootstrap_rows[:10],
+        "bootstrap_trials_note": f"{bootstrap_count} independent control-chain combinations were evaluated locally; only summary statistics and the ten lowest-chi2 finite chains are committed. The full outputs can be regenerated with chain_false_alarm.py.",
     }
     args.out.mkdir(parents=True, exist_ok=True)
     (args.out / "chain-false-alarm-metrics.json").write_text(

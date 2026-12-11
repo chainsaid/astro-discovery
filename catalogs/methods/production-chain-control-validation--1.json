@@ -1,0 +1,25 @@
+{
+  "capabilities": [
+    "tess-ffi-cutout",
+    "gpu-cupy-scan",
+    "cross-epoch-chain-control",
+    "production-consistency-filter"
+  ],
+  "controls": [
+    "x-mirrored circular-time-shift production scans",
+    "random contiguous-block time-permutation production scans",
+    "Han-style calibrated-S/N and six-segment consistency filtering",
+    "synchronized cross-sector chain controls",
+    "independent bootstrap mixtures of per-sector control candidates"
+  ],
+  "entrypoint": "experiments/tess-tno2-sector19/production_chain_validation.py",
+  "id": "production-chain-control-validation",
+  "kind": "methods",
+  "limitations": "Benchmark-scale small-cutout diagnostic. Circular-shift controls are correlated reuses of the same noise realizations; block permutations provide more distinct realizations but break temporal noise covariance at block boundaries. Both reuse finite frames rather than independent all-sky noise, so zero-exceedance bootstrap rates are not a formal global false-alarm budget.",
+  "sources": [
+    "https://arxiv.org/abs/2611.18452v1",
+    "https://www.anthropic.com/research/new-dwarf-planet-hidden-in-public-data"
+  ],
+  "title": "Production consistency-filtered cross-epoch chain controls",
+  "version": 1
+}

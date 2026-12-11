@@ -60,10 +60,20 @@ def verify_archive_file(path):
     return observed
 
 
+def valid_cache_file(path):
+    if not path.exists() or path.stat().st_size <= 0:
+        return False
+    try:
+        verify_archive_file(path)
+    except RuntimeError:
+        path.unlink()
+        return False
+    return True
+
+
 def download_file(url, path, timeout=120):
     path.parent.mkdir(parents=True, exist_ok=True)
-    if path.exists() and path.stat().st_size > 0:
-        verify_archive_file(path)
+    if valid_cache_file(path):
         return path, "cache"
     temporary = path.with_suffix(path.suffix + ".tmp")
     with urllib.request.urlopen(url, timeout=timeout) as response, open(temporary, "wb") as handle:
@@ -73,14 +83,17 @@ def download_file(url, path, timeout=120):
                 break
             handle.write(chunk)
     temporary.replace(path)
-    verify_archive_file(path)
+    try:
+        verify_archive_file(path)
+    except RuntimeError:
+        path.unlink()
+        raise
     return path, "download"
 
 
 def ensure_metadata(cache_dir, cache_only=False):
     path = Path(cache_dir) / "igaps-images.sqlite"
-    if path.exists() and path.stat().st_size > 0:
-        verify_archive_file(path)
+    if valid_cache_file(path):
         return path, "cache"
     if cache_only:
         raise RuntimeError(f"missing IGAPS metadata cache: {path}")
@@ -173,8 +186,7 @@ def frame_filename(row):
 
 def ensure_frame(row, cache_dir, cache_only=False):
     path = Path(cache_dir) / frame_filename(row)
-    if path.exists() and path.stat().st_size > 0:
-        verify_archive_file(path)
+    if valid_cache_file(path):
         return path, "cache"
     if cache_only:
         raise RuntimeError(f"missing IGAPS image cache: {path}")

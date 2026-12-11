@@ -500,6 +500,15 @@ class ArchivalValidationHelpers(unittest.TestCase):
         self.assertAlmostEqual(args[0], 2456899.72)
         self.assertEqual(tuple(args[1:]), igaps_archive_probe.INT_COORDINATES)
 
+    def test_igaps_invalid_cache_file_is_discarded_for_retry(self):
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "igaps-images.sqlite"
+            path.write_bytes(b"corrupt")
+            self.assertFalse(igaps_archive_probe.valid_cache_file(path))
+            self.assertFalse(path.exists())
+
     def test_igaps_archive_integrity_rejects_modified_metadata(self):
         import tempfile
 

@@ -12,7 +12,7 @@
     "cross-epoch chain controls",
     "same-pixel random-velocity path calibration",
     "same-path local spatial calibration",
-    "1000-bootstrap cross-epoch chain controls"
+    "exhaustive 8000-combination cross-epoch chain controls"
   ],
   "entrypoint": "experiments/tess-tno2-sector19/blind_curve_search.py",
   "id": "blind-curved-shift-stack",
@@ -23,7 +23,7 @@
     1.0,
     6.0
   ],
-  "limitations": "Benchmark-scale small-cutout scan rather than the all-sky GPU survey. Velocity trials span 1-6 px/day within 30 degrees of the local parallactic direction. Nonlinear TESS spacecraft parallax paths are exact tabulated observer paths scaled by inverse distance, with circular-opposition distances inferred from trial speed; they are not full orbital trajectory integration. Random-path/local calibration is approximate and does not implement the paper Gaussian matched-filter image likelihood or a formal all-sky trials factor.",
+  "limitations": "Benchmark-scale small-cutout scan rather than the all-sky GPU survey. Velocity trials span 1-6 px/day within 30 degrees of the local parallactic direction. Nonlinear TESS spacecraft parallax paths are exact tabulated observer paths scaled by inverse distance, with circular-opposition distances inferred from trial speed; they are not full orbital trajectory integration. Random-path/local calibration is approximate and does not implement the paper Gaussian matched-filter image likelihood or a formal all-sky trials factor. Exhaustive chain-control combinations reuse only 20 correlated scramble realizations per sector, so their zero-exceedance rate is a conditional diagnostic rather than a fresh-scramble upper bound.",
   "sources": [
     "https://arxiv.org/abs/2611.18452v1",
     "https://www.anthropic.com/research/new-dwarf-planet-hidden-in-public-data"

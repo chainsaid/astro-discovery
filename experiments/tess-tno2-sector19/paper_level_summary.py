@@ -381,6 +381,14 @@ def main():
                     }
                     for row in mpec_orbit_diagnostic["variants"]
                 },
+                "post_designation_official_orbit_direct_evaluation": mpec_orbit_diagnostic["official_state_direct_evaluation"]["station_residuals"],
+                "post_designation_orbit_degeneracy": {
+                    "reproduction_start_semimajor_axis_au": next(row for row in mpec_orbit_diagnostic["variants"] if row["name"] == "mpec_all_including_c57_sigma_4")["elements"]["semimajor_axis_au"],
+                    "official_start_semimajor_axis_au": next(row for row in mpec_orbit_diagnostic["variants"] if row["name"] == "mpec_all_including_c57_official_start")["elements"]["semimajor_axis_au"],
+                    "reproduction_start_chi2": next(row for row in mpec_orbit_diagnostic["variants"] if row["name"] == "mpec_all_including_c57_sigma_4")["chi2"],
+                    "official_start_chi2": next(row for row in mpec_orbit_diagnostic["variants"] if row["name"] == "mpec_all_including_c57_official_start")["chi2"],
+                    "absolute_chi2_difference": abs(next(row for row in mpec_orbit_diagnostic["variants"] if row["name"] == "mpec_all_including_c57_sigma_4")["chi2"] - next(row for row in mpec_orbit_diagnostic["variants"] if row["name"] == "mpec_all_including_c57_official_start")["chi2"]),
+                },
             },
         },
         "subaru_access": {

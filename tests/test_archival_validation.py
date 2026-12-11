@@ -873,6 +873,15 @@ class ArchivalValidationHelpers(unittest.TestCase):
         self.assertEqual(len(fields["observer_position_ecliptic_au"]), 3)
         self.assertEqual(len(fields["observer_velocity_ecliptic_au_day"]), 3)
 
+    def test_mpec_signed_fixed_width_accepts_space_after_sign(self):
+        self.assertAlmostEqual(mpec_orbit_diagnostic.parse_signed_fixed_width("+ 3470.7   "), 3470.7)
+        self.assertAlmostEqual(mpec_orbit_diagnostic.parse_signed_fixed_width("- 3770.7   "), -3770.7)
+
+    def test_mpec_official_kepler_state_matches_reference_vector(self):
+        r, v = mpec_orbit_diagnostic.official_mpec_state()
+        self.assertTrue(np.allclose(r, [3.31760298, 53.30630688, 14.33808035], atol=2e-6))
+        self.assertTrue(np.allclose(v, [-0.00224698, -0.0008353, -0.000524], atol=2e-7))
+
 
 def write_temp_json(payload):
     import json

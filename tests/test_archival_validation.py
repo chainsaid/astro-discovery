@@ -322,6 +322,21 @@ class ArchivalValidationHelpers(unittest.TestCase):
         self.assertEqual(len(nights), 4)
         self.assertTrue(all(row["seeing"] == 1.0 for row in chosen))
 
+    def test_temporally_balanced_rows_returns_capped_rows_in_time_order(self):
+        rows = []
+        for obsjd, seeing in [(100.2, 1.0), (101.2, 2.0), (102.2, 1.5)]:
+            rows.append({
+                "obsjd": obsjd,
+                "seeing": seeing,
+                "maglimit": 21.0,
+                "filefracday": str(obsjd),
+                "field": 1,
+                "ccdid": 1,
+                "qid": 1,
+            })
+        chosen = ztf_extended_archive.temporally_balanced_rows(rows, 3)
+        self.assertEqual([row["obsjd"] for row in chosen], [100.2, 101.2, 102.2])
+
     def test_read_aligned_cutout_resamples_rotated_wcs_to_common_frame(self):
         import tempfile
         from astropy.io import fits

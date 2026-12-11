@@ -78,7 +78,7 @@ def temporally_balanced_rows(rows, max_exposures):
         best_by_night.setdefault(night, row)
     chosen = sorted(best_by_night.values(), key=lambda row: (row["seeing"], -row["maglimit"], row["obsjd"]))
     if len(chosen) >= int(max_exposures):
-        return chosen[:int(max_exposures)]
+        return sorted(chosen[:int(max_exposures)], key=lambda row: row["obsjd"])
     chosen_keys = {(row["filefracday"], row["field"], row["ccdid"], row["qid"]) for row in chosen}
     for row in rows:
         key = (row["filefracday"], row["field"], row["ccdid"], row["qid"])

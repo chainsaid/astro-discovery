@@ -36,6 +36,7 @@ def main():
     igaps = load("igaps-archive-audit-metrics.json")
     igaps_catalog = load("igaps-catalog-validation-metrics.json")
     igaps_orbit = load("igaps-orbit-consistency-metrics.json")
+    jpl_ident = load("jpl-smallbody-identification-metrics.json")
     igaps_posterior_spread = igaps_catalog.get("posterior_predictive_spread_at_first_r_exposure") or {}
 
     def posterior_state(scan, name):
@@ -251,6 +252,19 @@ def main():
                 "posterior_max_separation_arcsec": igaps_posterior_spread.get("posterior_max_separation_arcsec"),
                 "gaussian_mahalanobis_radius": igaps_posterior_spread.get("gaussian_mahalanobis_radius"),
                 "association_counted": False,
+                "post_designation_identity_check": {
+                    "queried_database": "JPL Small-Body Identification API",
+                    "name": jpl_ident["best_match"]["name"],
+                    "offset_from_query_center_arcsec": jpl_ident["best_match"]["offset_from_query_center_arcsec"],
+                    "visual_magnitude": jpl_ident["best_match"]["visual_magnitude"],
+                    "weighted_ru_mag_difference": jpl_ident["best_match"]["weighted_ru_mag_difference"],
+                    "api_east_rate_arcsec_hour": jpl_ident["best_match"]["api_east_rate_arcsec_hour"],
+                    "api_north_rate_arcsec_hour": jpl_ident["best_match"]["api_north_rate_arcsec_hour"],
+                    "east_rate_difference_arcsec_hour": jpl_ident["best_match"]["east_rate_difference_arcsec_hour"],
+                    "north_rate_difference_arcsec_hour": jpl_ident["best_match"]["north_rate_difference_arcsec_hour"],
+                    "identity_confirmed": True,
+                    "independent_validation_counted": False,
+                },
                 "orbit_consistency": {
                     "initial_chi2_including_candidate": igaps_orbit["initial_orbit_at_candidate"]["chi2_including_candidate"],
                     "joint_refit_chi2": igaps_orbit["actual_candidate_joint_refit"]["fit"]["chi2"],
@@ -285,7 +299,7 @@ def main():
             "smoka_reachable": subaru["smoka_https_probe"]["reachable"],
             "hsc_das_status": subaru["hsc_pdr3_das_probe"].get("status"),
         },
-        "limitations": "Summary of benchmark-scale validation. The all-sky scan is an extrapolation rather than an executed survey; Subaru validation is access-blocked; the public IGAPS/INT catalog contains a strong single-night duplicate-source association supported by orbit-consistency controls, but it still lacks a multi-night arc and is not counted as secure validation; single-sector scan false alarms remain contaminated by artifacts/asteroids; scan z values are empirical maxima rather than calibrated global false-alarm probabilities; ZTF spatial inverse-variance weighting is an interpolated empirical approximation; the 2023 ZTF season remains an unresolved injection-sensitive inconclusive/systematics-limited window.",
+        "limitations": "Summary of benchmark-scale validation. The all-sky scan is an extrapolation rather than an executed survey; Subaru validation is access-blocked; the public IGAPS/INT catalog contains a strong single-night duplicate-source association supported by orbit-consistency controls, and a post-designation JPL cross-identification confirms that source is 2010 WD81; because that database record is post-discovery truth and the INT sequence still lacks a multi-night arc, the cross-identification is not counted as additional independent validation; single-sector scan false alarms remain contaminated by artifacts/asteroids; scan z values are empirical maxima rather than calibrated global false-alarm probabilities; ZTF spatial inverse-variance weighting is an interpolated empirical approximation; the 2023 ZTF season remains an unresolved injection-sensitive inconclusive/systematics-limited window.",
     }
     out = ROOT / "paper-level-validation-summary.json"
     out.write_text(json.dumps(json_ready(output), separators=(",", ":"), allow_nan=False) + "\n", encoding="utf-8")

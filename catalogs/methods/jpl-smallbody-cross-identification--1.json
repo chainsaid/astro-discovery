@@ -1,0 +1,27 @@
+{
+  "capabilities": [
+    "jpl-smallbody-identification",
+    "igaps-dr1-catalog"
+  ],
+  "controls": [
+    "INT exposure midpoint converted from TDB ephemeris time to UTC",
+    "La Palma MPC observatory code used for topocentric ephemerides",
+    "two-pass TNO-class identification with a small field centered on the IGAPS catalog coordinate",
+    "returned position, visual magnitude, and topocentric east/north rates compared against the reproduction model",
+    "explicitly excluded from independent blind-validation evidence because the database is post-discovery truth"
+  ],
+  "entrypoint": "experiments/tess-tno2-sector19/jpl_smallbody_identification.py",
+  "id": "jpl-smallbody-cross-identification",
+  "kind": "methods",
+  "limitations": "This audit uses the current JPL Small-Body Database after 2010 WD81 has been cataloged, so it is circular if interpreted as discovery evidence. It is retained as a post-selection identity and ephemeris consistency check. The TNO-class query establishes the matching object but is not a complete census of all possible main-belt contaminants, and the API rate agreement uses an orbit that incorporates observations of the same object.",
+  "sources": [
+    "https://ssd-api.jpl.nasa.gov/doc/sb_ident.html",
+    "https://ssd-api.jpl.nasa.gov/doc/sbdb_filter.html"
+  ],
+  "title": "Post-designation JPL small-body cross-identification",
+  "version": 1,
+  "speed_px_day": [
+    0.0,
+    10.0
+  ]
+}

@@ -19,6 +19,7 @@ try:
     import ztf_subset_validation
     import ztf_ablation_validation
     import ztf_validate
+    import jpl_smallbody_identification
 except ImportError as exc:
     np = None
     IMPORT_ERROR = exc
@@ -700,6 +701,30 @@ class ArchivalValidationHelpers(unittest.TestCase):
         self.assertEqual(first + second, list(range(11)))
         self.assertEqual(sorted(odd + even), list(range(11)))
         self.assertFalse(set(odd) & set(even))
+
+    def test_jpl_identification_rows_and_signed_offsets(self):
+        payload = {
+            "fields_second": ["Object name", "Dist. from center Norm (\")", "RA rate (\"/h)"],
+            "data_second_pass": [["(2010 WD81)", ".1329", "6.479E-01"]],
+        }
+        rows = jpl_smallbody_identification.record_rows(payload)
+        self.assertEqual(rows[0]["Object name"], "(2010 WD81)")
+        self.assertAlmostEqual(jpl_smallbody_identification.parse_number("-.098"), -0.098)
+        self.assertAlmostEqual(jpl_smallbody_identification.parse_number(".123"), 0.123)
+        self.assertAlmostEqual(jpl_smallbody_identification.parse_number(rows[0]["RA rate (\"/h)"]), 0.6479)
+
+    def test_jpl_identification_cache_roundtrip(self):
+        import json
+        import tempfile
+
+        payload = {"n_second_pass": 1, "data_second_pass": []}
+        with tempfile.TemporaryDirectory() as directory:
+            params = {"mpc-code": "950", "obs-time": "2014-08-30_05:22:26"}
+            path = Path(directory) / ("jpl-sb-ident-" + jpl_smallbody_identification.cache_name(params))
+            path.write_text(json.dumps(payload), encoding="utf-8")
+            loaded, source = jpl_smallbody_identification.query_identification(params, directory, cache_only=True)
+        self.assertEqual(source, "cache")
+        self.assertEqual(loaded, payload)
 
 
 def write_temp_json(payload):

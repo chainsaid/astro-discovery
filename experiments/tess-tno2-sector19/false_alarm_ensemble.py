@@ -245,9 +245,10 @@ def evaluate_file(args):
             noise_scale_factor, use_gpu=not args.cpu,
         )
         top = summary["top"][0]
+        calibration_noise_scale = noise_scale_factor if args.production_candidates_only else 1.0
         calibration = matched_random_path_calibration(
             top, shifted_num, shifted_ivar, shifted_weights, tau, vxs, vys,
-            dx_offsets, dy_offsets, noise_scale_factor=1.0, use_gpu=not args.cpu,
+            dx_offsets, dy_offsets, noise_scale_factor=calibration_noise_scale, use_gpu=not args.cpu,
         )
         if calibration.get("fixed_trial") is not None:
             calibration["fixed_trial"]["calibrated_matched_filter_snr"] = float(top["z"])
@@ -285,7 +286,8 @@ def evaluate_file(args):
             row["production_max_z"] = float(production_top["z"])
             row["production_consistency_candidate_count"] = int(len(passing))
         rows.append(row)
-        print(f"control {index + 1}/{len(shifts)} shift={shift} max_z={top['z']:.3f}", flush=True)
+        control_label = "permutation" if permutation_mode else "shift"
+        print(f"control {index + 1}/{len(shifts)} {control_label}={shift} max_z={top['z']:.3f}", flush=True)
     elapsed = time.time() - started
     maxima = np.array([row["max_z"] for row in rows], dtype=float)
     exceed = int(np.count_nonzero(maxima >= target_z))
@@ -304,8 +306,9 @@ def evaluate_file(args):
     gumbel_all_sky = None
     if fit is not None:
         gumbel_all_sky = float(1.0 - (1.0 - min(fit["tail_probability_at_threshold"], 1.0))**extrapolated_cutouts)
+    control_family_label = "random-block-permutation" if permutation_mode else "circular-shift"
     output = blind_search.json_ready({
-        "mode": (("GPU random-block-permutation production-candidate false-alarm ensemble" if permutation_mode else "GPU circular-shift production-candidate false-alarm ensemble") if args.production_candidates_only else "GPU circular-shift matched-filter false-alarm ensemble"),
+        "mode": f"GPU {control_family_label} " + ("production-candidate" if args.production_candidates_only else "matched-filter") + " false-alarm ensemble",
         "production_candidates_only": bool(args.production_candidates_only),
         "control_model": ("x-mirrored random time permutations destroy true moving-source alignment; contiguous blocks preserve short-range temporal noise covariance" if permutation_mode else "x-mirrored circular time shifts preserve most temporal/spatial noise covariance but move real westward sources outside the search cone"),
         "control_generation": (("random_time_permutation" if int(args.permutation_block_bins) == 1 else "random_block_time_permutation") if permutation_mode else "circular_time_shift"),

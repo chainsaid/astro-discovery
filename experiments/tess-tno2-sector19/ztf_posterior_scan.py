@@ -150,16 +150,15 @@ def sky_aligned_static_mask(cube, noise, rows, repeated_sigma=3.0, min_count=2, 
     prediction moves by many cutout widths over the season, there is often no
     single reference frame overlapping all exposures. This routine therefore
     compares every pair of exposures after shifting the first into the second
-    exposure's prediction-centered frame. Pixel coordinates are integer-rounded
-    into a common translation-only static-sky coordinate system. Once a sky
-    position is significant in at least ``min_count`` exposures, that position
-    is masked in every overlapping exposure, including weaker copies of the
-    same artifact. Pairs separated by less than ``min_shift_px`` are skipped
-    because an exactly predicted moving source is indistinguishable from a
-    static residual on those pairs.
+    exposure's prediction-centered frame. Overlapping significant pixels are
+    unioned as one static-sky artifact using the same pairwise integer shift
+    that detected them. Once a component reaches ``min_count`` exposures, its
+    positions are projected into every exposure and masked there,
+    including weaker copies of the same artifact. Pairs separated by less than
+    ``min_shift_px`` are skipped because an exactly predicted moving source is
+    indistinguishable from a static residual on those pairs.
     """
     offsets = prediction_pixel_offsets(rows)
-    integer_offsets = [(int(round(dx)), int(round(dy))) for dx, dy in offsets]
     noise_array = np.asarray(noise, dtype=float)
     if noise_array.ndim == 3:
         scale = np.maximum(noise_array, 1e-12)
@@ -167,7 +166,27 @@ def sky_aligned_static_mask(cube, noise, rows, repeated_sigma=3.0, min_count=2, 
         scale = np.maximum(noise_array, 1e-12)[:, None, None]
     significance = np.abs(cube) / scale
     significance[~np.isfinite(significance)] = 0.0
-    evidence = {}
+
+    parent = {}
+
+    def find(node):
+        parent.setdefault(node, node)
+        root = node
+        while parent[root] != root:
+            root = parent[root]
+        while parent[node] != node:
+            following = parent[node]
+            parent[node] = root
+            node = following
+        return root
+
+    def union(first_node, second_node):
+        first_root = find(first_node)
+        second_root = find(second_node)
+        if first_root != second_root:
+            parent[second_root] = first_root
+
+    height, width = cube.shape[1:]
     for first in range(len(cube)):
         for second in range(first + 1, len(cube)):
             dx = offsets[first][0] - offsets[second][0]
@@ -180,30 +199,37 @@ def sky_aligned_static_mask(cube, noise, rows, repeated_sigma=3.0, min_count=2, 
                 & (significance[second] > float(repeated_sigma))
             )
             ys, xs = np.nonzero(overlap_second)
-            if len(xs) == 0:
-                continue
-            second_x, second_y = integer_offsets[second]
-            for x, y in zip(xs, ys):
-                key = (int(x + second_x), int(y + second_y))
-                evidence.setdefault(key, set()).update((first, second))
-    artifact_keys = [
-        key for key, exposure_indices in evidence.items()
-        if len(exposure_indices) >= int(min_count)
-    ]
+            shift_x = int(round(dx))
+            shift_y = int(round(dy))
+            for x_second, y_second in zip(xs, ys):
+                x_first = int(x_second - shift_x)
+                y_first = int(y_second - shift_y)
+                if 0 <= x_first < width and 0 <= y_first < height:
+                    union(
+                        (first, x_first, y_first),
+                        (second, int(x_second), int(y_second)),
+                    )
+
+    components = {}
+    for node in parent:
+        components.setdefault(find(node), set()).add(node)
+    artifact_nodes = set()
+    for nodes in components.values():
+        if len({node[0] for node in nodes}) >= int(min_count):
+            artifact_nodes.update(nodes)
+
     mask = np.zeros(cube.shape, dtype=bool)
-    if not artifact_keys:
-        return mask
-    global_x = np.array([key[0] for key in artifact_keys], dtype=int)
-    global_y = np.array([key[1] for key in artifact_keys], dtype=int)
-    height, width = cube.shape[1:]
-    for index, (offset_x, offset_y) in enumerate(integer_offsets):
-        local_x = global_x - offset_x
-        local_y = global_y - offset_y
-        valid = (
-            (local_x >= 0) & (local_x < width)
-            & (local_y >= 0) & (local_y < height)
-        )
-        mask[index, local_y[valid], local_x[valid]] = True
+    for first, x_first, y_first in artifact_nodes:
+        mask[first, y_first, x_first] = True
+        for second in range(len(cube)):
+            if second == first:
+                continue
+            dx = offsets[first][0] - offsets[second][0]
+            dy = offsets[first][1] - offsets[second][1]
+            x_second = int(round(x_first + dx))
+            y_second = int(round(y_first + dy))
+            if 0 <= x_second < width and 0 <= y_second < height:
+                mask[second, y_second, x_second] = True
     return mask
 
 

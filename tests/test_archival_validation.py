@@ -124,19 +124,40 @@ class ArchivalValidationHelpers(unittest.TestCase):
             world = ztf_posterior_scan.ZTF_CD_DEG_PIXEL @ np.array([dx, dy])
             return {"ra_pred": ref_ra + float(world[0]), "dec_pred": ref_dec + float(world[1])}
 
-        rows = [prediction_for_offset(dx) for dx in (0.0, 4.0, 8.0)]
-        cube = np.zeros((3, 21, 21))
-        # Strong in the first two exposures but below threshold in the third.
+        rows = [prediction_for_offset(dx) for dx in (0.0, 0.4, 4.0, 8.0)]
+        cube = np.zeros((4, 21, 21))
+        # Strong in two distant exposures but below threshold in the later
+        # distant copy and in a nearby exposure skipped during detection.
+        cube[0, 10, 14] = 5.0
+        cube[1, 10, 14] = 2.0
+        cube[2, 10, 10] = 5.0
+        cube[3, 10, 6] = 2.0
+        noise = np.ones(4)
+        mask = ztf_posterior_scan.sky_aligned_static_mask(
+            cube, noise, rows, repeated_sigma=3.0, min_count=2
+        )
+        self.assertTrue(mask[0, 10, 14])
+        self.assertTrue(mask[1, 10, 14])
+        self.assertTrue(mask[2, 10, 10])
+        self.assertTrue(mask[3, 10, 6])
+
+    def test_sky_aligned_mask_preserves_first_copy_when_rounding_is_nonadditive(self):
+        ref_ra, ref_dec = 80.0, 39.0
+
+        def prediction_for_offset(dx, dy=0.0):
+            world = ztf_posterior_scan.ZTF_CD_DEG_PIXEL @ np.array([dx, dy])
+            return {"ra_pred": ref_ra + float(world[0]), "dec_pred": ref_dec + float(world[1])}
+
+        rows = [prediction_for_offset(dx) for dx in (0.6, 4.4)]
+        cube = np.zeros((2, 21, 21))
         cube[0, 10, 14] = 5.0
         cube[1, 10, 10] = 5.0
-        cube[2, 10, 6] = 2.0
-        noise = np.ones(3)
+        noise = np.ones(2)
         mask = ztf_posterior_scan.sky_aligned_static_mask(
             cube, noise, rows, repeated_sigma=3.0, min_count=2
         )
         self.assertTrue(mask[0, 10, 14])
         self.assertTrue(mask[1, 10, 10])
-        self.assertTrue(mask[2, 10, 6])
 
     def test_ztf_sky_offset_sign_matches_detector_orientation(self):
         # x positive is west, y positive is south for the benchmark ZTF cutouts.

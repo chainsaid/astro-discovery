@@ -53,10 +53,26 @@ def project_tangent(ra, dec, ra_ref, dec_ref):
     return dra * cos_dec, dec - dec_ref
 
 
-def load_quadratic_ephemeris(link_metrics_path, fits_metrics_epochs):
+def select_chain_for_archive(link_metrics, physical_chain_rank=1):
+    """Select one ranked physical production chain for archive validation."""
+    rank = int(physical_chain_rank)
+    if rank < 1:
+        raise ValueError("physical_chain_rank must be positive")
+    rows = link_metrics.get("top_physical_chains") or []
+    matches = [row for row in rows if int(row.get("physical_chain_rank", -1)) == rank]
+    if len(matches) == 1:
+        return matches[0]
+    if rank == 1 and not rows and link_metrics.get("top_physical_chain"):
+        return link_metrics["top_physical_chain"]
+    if rank == 1 and link_metrics.get("top_physical_chain") and int(link_metrics["top_physical_chain"].get("physical_chain_rank", 1)) == 1:
+        return link_metrics["top_physical_chain"]
+    raise ValueError(f"chain metrics do not contain exactly one physical chain rank {rank}")
+
+
+def load_quadratic_ephemeris(link_metrics_path, fits_metrics_epochs, physical_chain_rank=1):
     """Fit quadratic heliocentric motion plus parallax to the frozen top chain."""
     link_metrics = json.loads(Path(link_metrics_path).read_text(encoding="utf-8"))
-    top = link_metrics["top_physical_chain"]
+    top = select_chain_for_archive(link_metrics, physical_chain_rank=physical_chain_rank)
     candidate_set = link_metrics.get("candidate_set", "forward_time")
     epochs = [
         le.load_epoch(label, Path(fits_path), Path(metrics_path), 10, candidate_set=candidate_set)
@@ -505,9 +521,32 @@ def select_rows(rows, filtercode, jd_min, jd_max, max_seeing=2.5, min_maglimit=2
     return list(unique.values())
 
 
+def automatic_jd_window(fits_metrics_epochs, window_epoch_label, pad_days=2.0):
+    """Derive a ZTF metadata window from one scan epoch's actual time-offset range."""
+    matches = [row for row in fits_metrics_epochs if row[0] == window_epoch_label]
+    if len(matches) != 1:
+        raise ValueError(f"automatic ZTF window requires exactly one epoch named {window_epoch_label!r}")
+    label, _fits_path, metrics_path = matches[0]
+    metrics = json.loads(Path(metrics_path).read_text(encoding="utf-8"))
+    reference = float(metrics["reference_epoch_btjd"])
+    offsets = metrics.get("time_offset_range_days") or [-12.5, 12.5]
+    jd_min = 2457000.0 + reference + float(min(offsets)) - float(pad_days)
+    jd_max = 2457000.0 + reference + float(max(offsets)) + float(pad_days)
+    return jd_min, jd_max, {
+        "epoch": label,
+        "reference_epoch_btjd": reference,
+        "scan_time_offset_range_days": [float(min(offsets)), float(max(offsets))],
+        "pad_days": float(pad_days),
+    }
+
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--link-metrics", type=Path, default=Path("link-metrics.json"))
+    parser.add_argument("--physical-chain-rank", type=int, default=1)
+    parser.add_argument("--window-epoch-label", default=None)
+    parser.add_argument("--window-pad-days", type=float, default=2.0)
     parser.add_argument("--epoch", nargs=3, action="append", required=True,
                         metavar=("LABEL", "FITS", "METRICS"))
     parser.add_argument("--out", type=Path, default=Path("ztf-validation-results"))
@@ -527,10 +566,17 @@ def main():
     parser.add_argument("--metadata-cache", type=Path, default=Path("ztf-metadata-cache.csv"))
     args = parser.parse_args()
 
+    fits_metrics_epochs = [(label, fits_path, metrics_path) for label, fits_path, metrics_path in args.epoch]
     ephemeris = load_quadratic_ephemeris(
         args.link_metrics,
-        [(label, fits_path, metrics_path) for label, fits_path, metrics_path in args.epoch],
+        fits_metrics_epochs,
+        physical_chain_rank=args.physical_chain_rank,
     )
+    window_metadata = None
+    if args.window_epoch_label is not None:
+        args.jd_min, args.jd_max, window_metadata = automatic_jd_window(
+            fits_metrics_epochs, args.window_epoch_label, pad_days=args.window_pad_days,
+        )
     center_jd = 0.5 * (args.jd_min + args.jd_max)
     center_ra, center_dec = predict_position(ephemeris, center_jd)
     rows = query_ztf_metadata(
@@ -587,7 +633,9 @@ def main():
         "mode": "independent ZTF validation of frozen blind TESS chain; no published-track positions used for measurement",
         "time_scales": {"obsjd": "UTC", "ephemeris_jd": "TDB"},
         "filtercode": args.filtercode,
+        "physical_chain_rank": int(args.physical_chain_rank),
         "jd_range": [args.jd_min, args.jd_max],
+        **({"automatic_window": window_metadata} if window_metadata is not None else {}),
         "quality_cuts": {"max_seeing": args.max_seeing, "min_maglimit": args.min_maglimit},
         "group_days": args.group_days,
         "min_exposures_per_group": int(args.min_exposures_per_group),
@@ -610,7 +658,7 @@ def main():
             "Aperture-grid MAD is an empirical spatial-noise diagnostic, not a calibrated false-alarm probability.",
         ],
     }
-    (args.out / "ztf-validation-metrics.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
+    (args.out / "ztf-validation-metrics.json").write_text(json.dumps(result, separators=(",", ":"), allow_nan=False) + "\n", encoding="utf-8")
     if npz_outputs:
         np.savez_compressed(args.out / "ztf-stacks.npz", **npz_outputs)
     print(json.dumps({

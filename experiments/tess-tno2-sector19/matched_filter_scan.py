@@ -1109,6 +1109,7 @@ def scan_file(args):
         "retained_bins": int(len(tm)),
         "reference_epoch_btjd": reference_epoch,
         "ephemeris_step_hours": float(args.ephemeris_step_hours),
+        "margin_px": float(args.margin),
         "time_offset_range_days": [float(np.min(tau)), float(np.max(tau))],
         "exact_observer_path": observer_path.summary,
         "curvature_model": geometry,

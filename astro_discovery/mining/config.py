@@ -33,7 +33,7 @@ SCAN_OPTION_TYPES = {
 }
 
 SCAN_FLAG_OPTIONS = {"cpu", "no_time_controls", "ephemeris_cache_only"}
-STAGE_NAMES = ("acquire", "scan", "truth_score", "chain", "triage", "measurement")
+STAGE_NAMES = ("acquire", "scan", "truth_score", "chain", "triage", "screen", "measurement", "archive")
 
 
 def _require_mapping(value: Any, name: str) -> dict[str, Any]:
@@ -83,6 +83,25 @@ class BenchmarkConfig:
 
 
 @dataclass(frozen=True)
+class ScreeningConfig:
+    known_object_radius_arcsec: float = 30.0
+    known_object_min_epoch_matches: int = 2
+    skybot_timeout_seconds: float = 20.0
+    known_object_observer: str = "C57"
+    artifact_max_stationary_fraction: float = 0.6
+    artifact_max_reversed_fraction: float = 0.6
+    artifact_min_random_path_score: float = 3.0
+    artifact_min_same_path_local_score: float = 3.0
+
+
+@dataclass(frozen=True)
+class ArchiveConfig:
+    ztf_physical_chain_ranks: tuple[int, ...] = (1,)
+    ztf_window_pad_days: float = 2.0
+    ztf_max_exposures_per_group: int = 20
+
+
+@dataclass(frozen=True)
 class MiningPilotConfig:
     name: str
     config_path: Path
@@ -94,6 +113,8 @@ class MiningPilotConfig:
     scan_flags: dict[str, bool] = field(default_factory=dict)
     ephemeris_cache: Path | None = None
     benchmark: BenchmarkConfig = field(default_factory=BenchmarkConfig)
+    screening: ScreeningConfig = field(default_factory=ScreeningConfig)
+    archive: ArchiveConfig = field(default_factory=ArchiveConfig)
     triage_max_chains: int = 10
     measurement_ranks: tuple[int, ...] = (1,)
 
@@ -252,6 +273,53 @@ def load_config(path: str | Path) -> MiningPilotConfig:
         raise ValueError("truth_score stage requires benchmark.enabled=true")
     if benchmark.enabled and not stages.get("truth_score", False):
         raise ValueError("benchmark.enabled=true requires the explicit truth_score stage")
+    screening_raw = _require_mapping(raw.get("screening", {}) or {}, "screening")
+    allowed_screening = {
+        "known_object_radius_arcsec", "known_object_min_epoch_matches", "skybot_timeout_seconds", "known_object_observer",
+        "artifact_max_stationary_fraction", "artifact_max_reversed_fraction",
+        "artifact_min_random_path_score", "artifact_min_same_path_local_score",
+    }
+    unknown_screening = sorted(set(screening_raw) - allowed_screening)
+    if unknown_screening:
+        raise ValueError(f"unknown screening options: {unknown_screening}")
+    screening = ScreeningConfig(
+        known_object_radius_arcsec=float(screening_raw.get("known_object_radius_arcsec", 30.0)),
+        known_object_min_epoch_matches=int(screening_raw.get("known_object_min_epoch_matches", 2)),
+        skybot_timeout_seconds=float(screening_raw.get("skybot_timeout_seconds", 20.0)),
+        known_object_observer=str(screening_raw.get("known_object_observer", "C57")),
+        artifact_max_stationary_fraction=float(screening_raw.get("artifact_max_stationary_fraction", 0.6)),
+        artifact_max_reversed_fraction=float(screening_raw.get("artifact_max_reversed_fraction", 0.6)),
+        artifact_min_random_path_score=float(screening_raw.get("artifact_min_random_path_score", 3.0)),
+        artifact_min_same_path_local_score=float(screening_raw.get("artifact_min_same_path_local_score", 3.0)),
+    )
+    if screening.known_object_radius_arcsec <= 0.0:
+        raise ValueError("screening.known_object_radius_arcsec must be positive")
+    if screening.known_object_min_epoch_matches < 1:
+        raise ValueError("screening.known_object_min_epoch_matches must be positive")
+    if screening.skybot_timeout_seconds <= 0.0:
+        raise ValueError("screening.skybot_timeout_seconds must be positive")
+
+    archive_raw = _require_mapping(raw.get("archive", {}) or {}, "archive")
+    allowed_archive = {"ztf_physical_chain_ranks", "ztf_window_pad_days", "ztf_max_exposures_per_group"}
+    unknown_archive = sorted(set(archive_raw) - allowed_archive)
+    if unknown_archive:
+        raise ValueError(f"unknown archive options: {unknown_archive}")
+    archive_ranks_raw = archive_raw.get("ztf_physical_chain_ranks", [1])
+    if not isinstance(archive_ranks_raw, list) or not archive_ranks_raw:
+        raise ValueError("archive.ztf_physical_chain_ranks must be a non-empty array")
+    archive_ranks = tuple(int(value) for value in archive_ranks_raw)
+    if any(value < 1 for value in archive_ranks) or len(set(archive_ranks)) != len(archive_ranks):
+        raise ValueError("archive.ztf_physical_chain_ranks must contain unique positive integers")
+    archive = ArchiveConfig(
+        ztf_physical_chain_ranks=archive_ranks,
+        ztf_window_pad_days=float(archive_raw.get("ztf_window_pad_days", 2.0)),
+        ztf_max_exposures_per_group=int(archive_raw.get("ztf_max_exposures_per_group", 20)),
+    )
+    if archive.ztf_window_pad_days < 0.0:
+        raise ValueError("archive.ztf_window_pad_days must be nonnegative")
+    if archive.ztf_max_exposures_per_group < 1:
+        raise ValueError("archive.ztf_max_exposures_per_group must be positive")
+
     triage_raw = _require_mapping(raw.get("triage", {}) or {}, "triage")
     triage_max_chains = int(triage_raw.get("max_chains", 10))
     if triage_max_chains < 1:
@@ -269,6 +337,10 @@ def load_config(path: str | Path) -> MiningPilotConfig:
             raise ValueError(f"epochs require acquisition but acquire stage is disabled: {missing_acquisition}")
     if stages.get("triage") and not stages.get("chain", False):
         raise ValueError("triage stage requires the chain stage")
+    if stages.get("screen") and not stages.get("triage", False):
+        raise ValueError("screen stage requires the triage stage")
+    if stages.get("archive") and not stages.get("screen", False):
+        raise ValueError("archive stage requires automated screening so validation cost is only spent on screened candidates")
     if stages.get("measurement") and not stages.get("chain", False):
         raise ValueError("measurement stage requires the chain stage")
     if stages.get("truth_score") and not stages.get("chain", False):
@@ -296,6 +368,8 @@ def load_config(path: str | Path) -> MiningPilotConfig:
         scan_flags=scan_flags,
         ephemeris_cache=ephemeris_cache,
         benchmark=benchmark,
+        screening=screening,
+        archive=archive,
         triage_max_chains=triage_max_chains,
         measurement_ranks=measurement_ranks,
     )

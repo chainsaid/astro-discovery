@@ -41,5 +41,6 @@ python -m unittest discover -s tests -v
 The seed search brief is blocked on independent data. A second unchanged discovery run evaluates zero combinations. This gate applies to validation readiness; the observational pilot is a separate, explicitly exploratory run.
 
 - [Workflow and catalog conventions](docs/workflow.md)
+- [Code and architecture review handoff](docs/review-handoff.md)
 - [Sector 19 pilot, code, controls, and measurements](experiments/tess-tno2-sector19/)
 - [Read the project requirements](docs/PRD.md) for catalog fields, matching rules, and experimental acceptance criteria.

@@ -266,7 +266,7 @@ def main():
         group = metrics["groups"][str(group_name)]
         return {
             "metadata_service": metrics.get("metadata_service"),
-            "season_window": metrics.get("season_windows", {}).get(str(group_name)),
+            "season_window": metrics.get("season_windows", {}).get(str(group_name)) or group.get("jd_range"),
             "one_exposure_per_palomar_night": metrics.get("quality_cuts", {}).get("one_exposure_per_palomar_night", False),
             "metadata_rows": group["metadata_rows"],
             "quality_selected_rows": group["quality_selected_rows"],

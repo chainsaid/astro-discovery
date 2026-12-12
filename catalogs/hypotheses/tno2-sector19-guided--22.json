@@ -1,0 +1,65 @@
+{
+  "alternative": "Residual starlight, detector systematics, subtraction artifacts, or main-belt asteroids line up by chance across epochs and archives.",
+  "discovery": {
+    "dec": 38.94,
+    "end": "2023-12-31",
+    "ra": 79.04,
+    "radius": 0.35,
+    "start": "2019-11-29"
+  },
+  "discovery_capabilities": [
+    "tess-ffi-cutout",
+    "gpu-cupy-scan",
+    "image-level-astrometric-measurement"
+  ],
+  "discovery_note": "Blind curved-path detections in TESS Sectors 19, 59, and 73 must pass segment consistency and link into a physically plausible orbit without benchmark truth. Production Gaussian matched-filter consistency candidates form the correct chain at chi2 40.70 versus 1454.34 for the next physical chain. The exact circular-shift control ensemble covers all 2,755,036 independent index mixtures of the per-sector control trials; none reaches the observed chi2 and the minimum control chi2 is 556.97. The exact block-permutation control ensemble covers all 1,728,000 independent index mixtures; none reaches the observed chi2 and the minimum control chi2 is 158.32.",
+  "holdout_note": "Independent evidence uses posterior-guided ZTF image stacks and Pan-STARRS moving-source tracks. Including all eight independently recovered Pan-STARRS nights in the Cartesian posterior changes the 2023 zr assessment from inconclusive to positive: all 160 sampled posterior states plus the least-squares orbit exceed the conservative scan-control family, all 12 zr leave-one-night-out scans remain positive, and zg confirms the zr-frozen position in all seven shared-date omission tests. The 2023 sparse chronological second half remains control-limited and zg is supporting fixed-position cross-filter evidence rather than an independent detection. The 8500-step checkpoint-resumed interacting-ensemble posterior has reliable autocorrelation estimates and minimum ESS 1791, although its strict ensemble reference split-Rhat remains marginally high at 1.0108. Independent-chain validation with eight overdispersed single-state independence-Metropolis chains passes strict thresholds: maximum reference split-Rhat 1.00024, minimum ESS 36531, independent-chain semimajor-axis median spread 0.0011 AU, maximum orbital-element median shift 0.049x reference sigma68, sigma68 width ratios 0.99--1.05, and maximum Cartesian correlation-matrix difference 0.015. The posterior is therefore not materially shifted within these comparison tolerances, and downstream evidence does not need regeneration. A random-walk-Metropolis cross-check also reproduces the posterior within 0.057x reference sigma68 with sigma68 width ratios 0.98--1.04, although its slower local mixing leaves maximum reference split-Rhat marginally high at 1.0103 despite reliable autocorrelation estimates and minimum ESS 1603; together these results support posterior stability while remaining formal convergence diagnostics rather than proof against isolated modes. A detection-level Pan-STARRS cross-check using 18 individual catalog detections reproduces compressed night centers at 0.060 arcsec RMS, converges within 0.00042 AU in semimajor axis across nine alternate/perturbed initializations, and remains sub-arcsecond in every leave-one-night-out prediction. Inclination and perihelion offsets remain within posterior 68% intervals, while semimajor-axis and eccentricity offsets are marginally outside them (1.09x and 1.13x mean sigma68), so residual shared/systematic detection covariance remains a caveat. Cross-season continuity scans with the extended posterior remain positive across the combined 2020-2024 zr archive and both 2025 filters, including fixed-position zg support in all six shared-date omission tests. The 2025 zr season is independently positive with zg cross-filter support. Earlier combined ZTF evidence remains strong but uses the older posterior and is retained as historical evidence rather than replaced in this version. The extended posterior also upgrades the single-night INT/IGAPS sequence from an unconfirmed association to posterior-guided independent positional and photometric validation: before any INT refit the source is 0.208 arcsec from the first r_U prediction, adding it increases chi2 by only 1.078 for two added degrees of freedom, the posterior-plus-measurement Mahalanobis radius is 0.923, the strong-track-only prediction is independently consistent at 0.210 arcsec, all four science-frame forced detections have z = 3.87--7.39, no other strict duplicate source is found in the local overlap, and the uniform-Poisson upper diagnostic at the observed separation is 4.24e-6. This is still not a complete multi-night orbit confirmation because the sequence lasts only about eight minutes, cannot measure the slow rate, and lacks a full moving-population false-alarm model. A wider empirical IGAPS duplicate-population control strengthens that single-night false-alarm constraint: in 1.328 million arcsec2 of simultaneous 15-minute duplicate r_U/g coverage there is only one other strict non-recurring duplicate source, 2.7 mag brighter than the target and 455 arcsec away; zero magnitude-matched background sources are found. The all-brightness nearest-neighbor upper diagnostic is 5.55e-7 and the magnitude-matched upper is 3.50e-7, although rectangular metadata coverage and the lack of a forward-modelled population calculation remain caveats. Post-designation JPL/MPEC checks confirm identity and astrometric consistency but are not independent blind-validation evidence. Newly public pre-opposition 2026 ZTF zr images add a further independent-image consistency test. Four primary deep-quality exposures from 2026-08-15 through 2026-08-26 give best posterior-scan z = 10.79 versus conservative scan-control maximum z = 4.48; 158/160 posterior samples exceed that family maximum. The result remains positive without artifact masks (z = 11.14 versus 5.32) and with scalar inverse variance (z = 10.36 versus 4.90). All four leave-one-night-out primary scans remain positive, but the minimum margin is only 0.015 and two-exposure subsets are mixed/underpowered, so the small primary archive alone is not a uniform persistence proof. A sensitivity extension selecting one exposure per Palomar observing night gives eleven distinct Palomar nights and remains strongly positive (best z = 10.21 versus control z = 4.86), with 158/160 posterior samples above the family maximum and every leave-one-night-out scan positive (minimum target z = 7.62, minimum margin z = 3.55). Reference-flux injections are recoverable in both archives while half-flux injections are not. This 2026 evidence uses independent ZTF pixels but is conditional on the TESS+extended-PS1 arc; it is not a TESS-only prediction, an all-sky search, or precision astrometric orbit confirmation. Post-designation official-track coverage remains only a diagnostic and is not counted as validation.",
+  "id": "tno2-sector19-guided",
+  "kind": "hypotheses",
+  "last_pilot": "experiments/tess-tno2-sector19/README.md",
+  "prediction": "The same moving source should be recovered blindly in multiple TESS sectors, pass temporal-consistency cuts, link across epochs, and appear in independent ground archives at posterior-predicted positions.",
+  "rejection": "The hypothesis would be weakened if control chains reached the observed cross-epoch chi2, injections showed the pipeline insensitive at the measured flux, independent archival tracks were consistent with displaced controls, or the positive 2023 zr result were shown to depend on post-discovery truth, compressed-PS1 covariance effects larger than the detection-level cross-check tolerance, or subtraction artifacts rather than the target track. The extended-posterior interpretation would be weakened if the additional Pan-STARRS nights were shown to be false associations, if the long-chain posterior were shown not to represent the fit distribution, or if the sparse late-2023 subset and zg scan were shown to falsify rather than merely fail to independently confirm the zr signal. Posterior-tail-sensitive conclusions should still be revisited if future image-level/shared-systematic likelihoods or longer algorithmically different independent chains change the posterior materially; the present random-walk cross-check is posterior-stable but marginally above the strict split-Rhat threshold. Failed downloads or inaccessible archives are not evidence against the object. The INT/IGAPS validation would also be weakened if the source were shown to be static or artifactual, if stricter local moving-source density estimates made the sub-arcsecond coincidence plausible by chance, or if the pre-refit positional residual were inconsistent with the combined posterior and astrometric uncertainty. The 2026 extension would be weakened if the one-per-night positive scan were shown to be produced by correlated subtraction artifacts, if its strong signal depended on cherry-picked posterior samples or a single deep night, or if improved sensitivity calibration showed that the target flux should have been undetectable in the claimed exposures.",
+  "sources": [
+    "https://arxiv.org/abs/2611.18452v1",
+    "https://www.anthropic.com/research/new-dwarf-planet-hidden-in-public-data",
+    "https://ssd-api.jpl.nasa.gov/doc/sb_ident.html",
+    "https://minorplanetcenter.net/mpec/K26/K26XG2.html"
+  ],
+  "speed_px_day": [
+    1.0,
+    6.0
+  ],
+  "title": "Blind multi-epoch recovery of the published TESS TNO-2 signal",
+  "validation": {
+    "dec": 38.94,
+    "end": "2026-08-27",
+    "ra": 83.5,
+    "radius": 2.5,
+    "start": "2010-01-01"
+  },
+  "validation_capabilities": [
+    "ground-astrometry",
+    "ztf-public-difference-images",
+    "panstarrs-dr2-detections",
+    "igaps-dr1-catalog",
+    "int-wfc-science-images",
+    "jpl-smallbody-identification",
+    "mpec-official-astrometry",
+    "panstarrs-extended-seasonal-scan",
+    "mpec-orbit-systematics-diagnostic",
+    "ztf-current-tap-metadata",
+    "ztf-cross-filter-fixed-position",
+    "ztf-official-track-systematics-audit",
+    "ztf-posterior-track-coverage",
+    "extended-panstarrs-posterior-ztf-rescan",
+    "panstarrs-detection-level-orbit-crosscheck",
+    "formal-mcmc-convergence-diagnostics",
+    "independent-metropolis-convergence-validation",
+    "randomwalk-algorithmic-crosscheck",
+    "extended-panstarrs-posterior-igaps-prediction",
+    "igaps-empirical-duplicate-population-control",
+    "ztf-2026-preopposition-validation",
+    "palomar-local-night-validation-splits"
+  ],
+  "version": 22
+}

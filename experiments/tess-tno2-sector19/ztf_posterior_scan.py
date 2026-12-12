@@ -409,6 +409,42 @@ def orbit_pixel_track(state, rows, light_time=True, planetary=False, topocentric
     return np.array(dx), np.array(dy), sky
 
 
+def posterior_track_spread_summary(results):
+    rows = []
+    for result in results:
+        if result["state_name"] == "least_squares" or not result.get("track"):
+            continue
+        east = float(np.mean([point["east_offset_arcsec"] for point in result["track"]]))
+        north = float(np.mean([point["north_offset_arcsec"] for point in result["track"]]))
+        rows.append({
+            "state_name": result["state_name"],
+            "east_arcsec": east,
+            "north_arcsec": north,
+            "radius_arcsec": float(np.mean([
+                np.hypot(point["east_offset_arcsec"], point["north_offset_arcsec"])
+                for point in result["track"]
+            ])),
+        })
+    if len(rows) < 2:
+        return None
+    east = np.array([row["east_arcsec"] for row in rows])
+    north = np.array([row["north_arcsec"] for row in rows])
+    radius = np.array([row["radius_arcsec"] for row in rows])
+    best = min(rows, key=lambda row: row["radius_arcsec"])
+    return {
+        "sample_count": int(len(rows)),
+        "east_arcsec_quantile05": float(np.quantile(east, 0.05)),
+        "east_arcsec_quantile95": float(np.quantile(east, 0.95)),
+        "north_arcsec_quantile05": float(np.quantile(north, 0.05)),
+        "north_arcsec_quantile95": float(np.quantile(north, 0.95)),
+        "radius_median_arcsec": float(np.median(radius)),
+        "radius_q90_arcsec": float(np.quantile(radius, 0.9)),
+        "radius_max_arcsec": float(np.max(radius)),
+        "smallest_radius_state": best["state_name"],
+        "smallest_radius_arcsec": float(best["radius_arcsec"]),
+    }
+
+
 def control_offsets_pixel():
     rows = []
     for radius_arcsec in [25.0, 40.0, 60.0, 80.0, 100.0, 140.0]:
@@ -555,6 +591,7 @@ def main():
         "best": best,
         "least_squares": least_squares,
         "top10": results[:10],
+        "posterior_track_spread": posterior_track_spread_summary(results),
         "state_results": [
             {
                 "state_name": row["state_name"],

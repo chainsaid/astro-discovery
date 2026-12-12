@@ -208,6 +208,30 @@ class ArchivalValidationHelpers(unittest.TestCase):
             "orbit-state-posterior-joint-imagelevel.json",
         )
 
+    def test_posterior_track_spread_summary_uses_posterior_samples_only(self):
+        results = [
+            {"state_name": "least_squares", "track": []},
+            {
+                "state_name": "posterior_0",
+                "track": [
+                    {"east_offset_arcsec": 0.0, "north_offset_arcsec": 0.0},
+                    {"east_offset_arcsec": 2.0, "north_offset_arcsec": 0.0},
+                ],
+            },
+            {
+                "state_name": "posterior_1",
+                "track": [
+                    {"east_offset_arcsec": 4.0, "north_offset_arcsec": 0.0},
+                    {"east_offset_arcsec": 6.0, "north_offset_arcsec": 0.0},
+                ],
+            },
+        ]
+        spread = ztf_posterior_scan.posterior_track_spread_summary(results)
+        self.assertEqual(spread["sample_count"], 2)
+        self.assertEqual(spread["smallest_radius_state"], "posterior_0")
+        self.assertAlmostEqual(spread["smallest_radius_arcsec"], 1.0)
+        self.assertAlmostEqual(spread["radius_max_arcsec"], 5.0)
+
     def test_injection_peak_localization_accepts_exactly_centered_peak(self):
         self.assertTrue(ztf_injection_recovery.peak_within_pixels({"x": 0.0, "y": 0.0}))
         self.assertTrue(ztf_injection_recovery.peak_within_pixels({"x": -2.0, "y": 1.5}))
@@ -708,6 +732,52 @@ class ArchivalValidationHelpers(unittest.TestCase):
         self.assertEqual(len(nights), 4)
         self.assertTrue(all(row["seeing"] == 1.0 for row in chosen))
 
+    def test_palomar_night_key_keeps_exposures_straddling_noon_utc_together(self):
+        before_noon = 2461255.9976852
+        after_noon = 2461256.001088
+        self.assertNotEqual(int(np.floor(before_noon)), int(np.floor(after_noon)))
+        self.assertEqual(
+            ztf_extended_archive.palomar_night_key(before_noon),
+            ztf_extended_archive.palomar_night_key(after_noon),
+        )
+        early_same_night = 2461255.625
+        self.assertEqual(
+            ztf_extended_archive.palomar_night_key(early_same_night),
+            ztf_extended_archive.palomar_night_key(after_noon),
+        )
+        next_night = 2461256.9948495
+        self.assertNotEqual(
+            ztf_extended_archive.palomar_night_key(after_noon),
+            ztf_extended_archive.palomar_night_key(next_night),
+        )
+
+    def test_best_rows_by_night_selects_best_exposure_per_palomar_night(self):
+        rows = [
+            {"obsjd": 2461255.997, "seeing": 1.8, "maglimit": 20.0, "name": "same-night-poor"},
+            {"obsjd": 2461256.001, "seeing": 1.5, "maglimit": 20.5, "name": "same-night-best"},
+            {"obsjd": 2461256.995, "seeing": 1.6, "maglimit": 20.2, "name": "next-night"},
+        ]
+        chosen = ztf_extended_archive.best_rows_by_night(rows, 10)
+        self.assertEqual([row["name"] for row in chosen], ["same-night-best", "next-night"])
+
+    def test_best_rows_by_night_cap_keeps_highest_quality_nights(self):
+        rows = [
+            {"obsjd": 2461255.995, "seeing": 2.2, "maglimit": 19.8, "name": "early-shallow"},
+            {"obsjd": 2461256.995, "seeing": 1.5, "maglimit": 20.5, "name": "best-night"},
+            {"obsjd": 2461257.995, "seeing": 1.7, "maglimit": 20.3, "name": "second-best-night"},
+        ]
+        chosen = ztf_extended_archive.best_rows_by_night(rows, 2)
+        self.assertEqual([row["name"] for row in chosen], ["best-night", "second-best-night"])
+
+    def test_requested_season_windows_supports_single_custom_range(self):
+        windows = ztf_extended_archive.requested_season_windows([2026], [2461200.0, 2461279.0])
+        self.assertEqual(windows, {2026: (2461200.0, 2461279.0)})
+        self.assertEqual(ztf_extended_archive.requested_season_windows([2025])[2025], (2460980.0, 2461078.0))
+        with self.assertRaisesRegex(ValueError, "exactly one season"):
+            ztf_extended_archive.requested_season_windows([2025, 2026], [2461200.0, 2461279.0])
+        with self.assertRaisesRegex(ValueError, "end must be after"):
+            ztf_extended_archive.requested_season_windows([2026], [2461279.0, 2461200.0])
+
     def test_write_stack_file_removes_stale_groups_when_empty(self):
         import tempfile
 
@@ -760,10 +830,14 @@ class ArchivalValidationHelpers(unittest.TestCase):
         self.assertEqual(output["least_squares"]["control_max_z"], 2.5)
 
     def test_leave_one_night_out_omits_repeat_exposures_together(self):
-        rows = [{"jd": 100.2}, {"jd": 100.6}, {"jd": 101.2}]
+        rows = [{"jd": 2461255.95}, {"jd": 2461256.05}, {"jd": 2461256.95}]
         index_sets = ztf_subset_validation.leave_one_night_index_sets(rows)
-        self.assertEqual(index_sets[100], [2])
-        self.assertEqual(index_sets[101], [0, 1])
+        first_night = ztf_extended_archive.palomar_night_key(rows[0]["jd"])
+        second_night = ztf_extended_archive.palomar_night_key(rows[2]["jd"])
+        self.assertEqual(first_night, ztf_extended_archive.palomar_night_key(rows[1]["jd"]))
+        self.assertNotEqual(first_night, second_night)
+        self.assertEqual(index_sets[first_night], [2])
+        self.assertEqual(index_sets[second_night], [0, 1])
 
         def fake_scan_subset(cube, rows, states, light_time, planetary, indices, **kwargs):
             return {"target_z": float(len(indices)), "scan_control_max_z": 0.5}
@@ -773,11 +847,11 @@ class ArchivalValidationHelpers(unittest.TestCase):
                 np.zeros((3, 2, 2)), rows, ("least_squares", None, {}), False, True, workers=1
             )
         self.assertEqual(output["nights_tested"], 2)
-        self.assertEqual(output["scans"]["100"]["omitted_indices"], [0, 1])
+        self.assertEqual(output["scans"][str(first_night)]["omitted_indices"], [0, 1])
         self.assertTrue(output["all_above_control"])
 
     def test_leave_one_night_out_single_night_archive_has_no_valid_scan(self):
-        rows = [{"jd": 100.2}, {"jd": 100.6}]
+        rows = [{"jd": 2461255.95}, {"jd": 2461256.05}]
         self.assertEqual(ztf_subset_validation.leave_one_night_index_sets(rows), {})
 
         def fail_scan_subset(*args, **kwargs):
@@ -1094,12 +1168,12 @@ class ArchivalValidationHelpers(unittest.TestCase):
         self.assertAlmostEqual(dy, 0.0, places=2)
 
     def test_subset_indices_keep_repeat_exposures_on_same_night_together(self):
-        jds = [100.2, 100.6, 101.2, 101.6, 102.2]
+        jds = [2461255.95, 2461256.05, 2461256.95, 2461257.05, 2461257.95]
         first = ztf_subset_validation.subset_indices(5, "first-half", jds=jds)
         second = ztf_subset_validation.subset_indices(5, "second-half", jds=jds)
         odd = ztf_subset_validation.subset_indices(5, "odd-nights", jds=jds)
         even = ztf_subset_validation.subset_indices(5, "even-nights", jds=jds)
-        night = lambda indices: {int(np.floor(jds[index])) for index in indices}
+        night = lambda indices: {ztf_extended_archive.palomar_night_key(jds[index]) for index in indices}
         self.assertFalse(night(first) & night(second))
         self.assertFalse(night(odd) & night(even))
         self.assertEqual(sorted(odd + even), [0, 1, 2, 3, 4])

@@ -1,0 +1,42 @@
+{
+  "capabilities": [
+    "ztf-difference-images",
+    "panstarrs-dr2-detection-catalog"
+  ],
+  "controls": [
+    "displaced parallel-track controls",
+    "leave-one-night-out ZTF validation",
+    "within-night moving-pair requirement",
+    "static-source recurrence rejection",
+    "orbit-direction and rate consistency cuts",
+    "persistent and per-frame subtraction artifact masks",
+    "spatially varying local inverse-variance weighting",
+    "nearby-field Pan-STARRS false-match controls",
+    "leave-one-ground-night-out orbit validation",
+    "night-disjoint chronological and odd-even ZTF subset scans",
+    "candidate-blanked displaced-track moving-source injection sensitivity tests",
+    "fixed-orbit weighting and artifact-mask preprocessing ablations",
+    "fixed-position cross-filter consistency checks",
+    "dense posterior-sample scan diagnostics",
+    "post-designation official-track systematics audits",
+    "reference-only empirical orbit-track correction cross-filter validation",
+    "extended-panstarrs-posterior ztf rescan validation",
+    "one-exposure-per-Palomar-night sensitivity validation",
+    "Palomar-local-night grouping regression tests"
+  ],
+  "entrypoint": "experiments/tess-tno2-sector19/ztf_extended_archive.py",
+  "id": "posterior-guided-archival-validation",
+  "kind": "methods",
+  "limitations": "Validation is posterior-guided rather than an independent all-sky archival survey. ZTF exposures are photometrically scaled, resampled into a common tangent frame, and stacked with spatially varying local inverse-variance weights. That weighting is an empirical approximation because shifted inverse-variance maps are interpolated rather than exactly propagated, and scan z values remain empirical maxima over posterior samples, positions, and controls rather than calibrated global false-alarm probabilities. Version 6 adds the extended-Pan-STARRS posterior 2023 reassessment: all 160 sampled posterior states plus the least-squares orbit exceed the conservative zr scan-control family, all 12 zr leave-one-night-out scans remain positive, and zg confirms the zr-frozen position in all seven shared-date omission tests. Nevertheless the sparse chronological second half of 2023 zr remains control-limited, the zg scan does not pass its conservative scan-family test by itself, and zg is only fixed-position same-survey support. A strong-track-only least-squares 2023 zr scan remains positive (z = 8.03 versus scan-control maximum z = 4.45), so the relaxed 2013-01-18 track does not drive the result. Cross-season continuity scans remain positive in the combined 2020-2024 zr archive and both 2025 filters, with fixed-position 2025 zg support in all six shared-date omission tests. The extended-Pan-STARRS inputs are compressed within-night track measurements with approximate covariance, so the posterior uncertainty model remains approximate. The 2025 zr season is positive and persistent in leave-one-night-out scans, but its significance depends on the justified local-noise weighting; zg is supporting cross-filter evidence rather than stand-alone robust validation. Seasonal injection sensitivity is nonuniform. PS1 astrometry and ZTF scan evidence remain narrow posterior-guided archival validations rather than an all-sky archival search. Version 7 adds newly public pre-opposition August 2026 zr validation. Four deep-quality exposures are strongly positive under the extended posterior and remain positive under scalar-weighting and no-artifact-mask sensitivity scans, but two-exposure subsets are underpowered and one leave-one-night-out margin is nearly zero. An expanded sensitivity archive with one exposure per Palomar night across eleven distinct Palomar nights remains strongly positive in all eleven leave-one-night-out scans, showing that repeated same-night static artifacts do not drive the result; it nevertheless includes many shallower exposures and is a sensitivity extension rather than a replacement for the deep-quality primary archive. Reference-flux injections are recoverable, while half-flux injections are not. The 2026 data are posterior-guided archival evidence conditional on the TESS+extended-PS1 arc, not a TESS-only prediction, precision orbit refit, or all-sky search.",
+  "sources": [
+    "https://arxiv.org/abs/2611.18452v1",
+    "https://catalogs.mast.stsci.edu/panstarrs/",
+    "https://irsa.ipac.caltech.edu/Missions/ztf.html"
+  ],
+  "title": "Posterior-guided moving-source validation in ground-based archives",
+  "version": 7,
+  "speed_px_day": [
+    0.0,
+    10.0
+  ]
+}

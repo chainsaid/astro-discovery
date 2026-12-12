@@ -110,6 +110,20 @@ class MiningFieldSelectionTest(unittest.TestCase):
         self.assertEqual(len(values), 50)
         self.assertAlmostEqual(values[-1], 352.8)
 
+    def test_injection_rejects_cutouts_without_valid_random_starting_positions(self):
+        payload = selection_payload()
+        payload["grid"]["ecliptic_longitude_deg"] = {"values": [0.0]}
+        payload["selection"]["cutout_size"] = 25
+        payload["pilot"]["stages"]["injection"] = True
+        config = dict(payload)
+        config["_path"] = Path("/tmp/selection.json")
+        with self.assertRaisesRegex(ValueError, "random injection positions"):
+            select_fields(config, coverage_query=lambda ra, dec: [1, 2])
+        payload["selection"]["cutout_size"] = 26
+        config = dict(payload)
+        config["_path"] = Path("/tmp/selection.json")
+        self.assertEqual(select_fields(config, coverage_query=lambda ra, dec: [1, 2])["selected_field_count"], 1)
+
     def test_grid_point_budget_rejects_accidentally_large_service_batches(self):
         payload = selection_payload()
         payload["grid"]["ecliptic_longitude_deg"] = {"start": 0, "stop": 360, "step": 1}

@@ -203,6 +203,15 @@ def select_fields(config: dict[str, Any], coverage_query: Callable[[float, float
     size = int(selection.get("cutout_size", 85))
     if size < 21:
         raise ValueError("selection.cutout_size must be at least 21 pixels")
+    scan_options = config["pilot"].get("scan_options", {}) or {}
+    if not isinstance(scan_options, dict):
+        raise ValueError("pilot.scan_options must be an object")
+    scan_margin = int(scan_options.get("margin", 8))
+    if scan_margin < 0 or size <= 2 * scan_margin:
+        raise ValueError("selection.cutout_size must exceed twice the scan margin")
+    injection_enabled = bool((config["pilot"].get("stages", {}) or {}).get("injection", False))
+    if injection_enabled and size < 2 * scan_margin + 10:
+        raise ValueError("selection.cutout_size is too small for scan-matched random injection positions")
     max_abs_beta = float(selection.get("max_abs_ecliptic_latitude_deg", 20.0))
     min_abs_beta = float(selection.get("min_abs_ecliptic_latitude_deg", 0.0))
     min_abs_galactic = float(selection.get("min_abs_galactic_latitude_deg", 0.0))

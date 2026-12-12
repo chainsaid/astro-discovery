@@ -38,7 +38,7 @@ $$EOE
         self.assertAlmostEqual(rows[1]["velocity_ecliptic_au_day"][0], -0.01615456206156042)
 
 
-    def test_load_queries_one_extra_step_and_covers_unaligned_end(self):
+    def test_load_queries_extra_steps_and_covers_unaligned_end(self):
         rows = [
             {
                 "jd": 100.0,
@@ -65,7 +65,7 @@ $$EOE
                 ephemeris.position_ecliptic(101.5)
         finally:
             tess_ephemeris.query_horizons_vectors = original
-        self.assertEqual(calls, [(100.0, 102.5, 24.0)])
+        self.assertEqual(calls, [(98.0, 103.5, 24.0)])
 
     def test_rows_cover_window_rejects_short_tables(self):
         rows = [

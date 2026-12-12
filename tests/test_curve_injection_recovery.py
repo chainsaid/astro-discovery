@@ -8,7 +8,7 @@ sys.path.insert(0, str(EXPERIMENT))
 try:
     import numpy as np
 
-    from curve_injection_recovery import best_injection_match, inject_curve_source, pixel_integrated_gaussian
+    from curve_injection_recovery import best_injection_match, inject_curve_source, pixel_integrated_gaussian, random_injection_trials, reconstruction_settings
 except ImportError as exc:
     np = None
     IMPORT_ERROR = exc
@@ -38,6 +38,39 @@ class CurveInjectionRecovery(unittest.TestCase):
         self.assertEqual(meta["velocity_grid_index"], 1)
         self.assertGreater(injected[1, 15, 15], injected[1, 14, 15])
         self.assertAlmostEqual(float(injected.sum(axis=(1, 2)).mean()), 1.0, places=7)
+
+
+    def test_reconstruction_settings_follow_scan_metrics(self):
+        settings = reconstruction_settings.__wrapped__ if hasattr(reconstruction_settings, "__wrapped__") else reconstruction_settings
+        import json, tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "scan.json"
+            path.write_text(json.dumps({
+                "bin_hours": 4.0,
+                "margin_px": 7,
+                "ephemeris_step_hours": 6.0,
+                "search_domain": {"speed_range_px_day": [1.5, 4.5], "velocity_step_px_day": 0.08, "parallactic_cone_deg": 20.0},
+                "scattered_light_rejection": {"sigma": 2.5},
+                "matched_filter": {"filter_sigma_px": 0.7},
+            }))
+            row = settings(path)
+        self.assertEqual(row["bin_hours"], 4.0)
+        self.assertEqual(row["margin"], 7)
+        self.assertEqual(row["velocity_step"], 0.08)
+        self.assertEqual(row["min_speed"], 1.5)
+        self.assertEqual(row["max_speed"], 4.5)
+        self.assertEqual(row["parallactic_cone_deg"], 20.0)
+        self.assertEqual(row["filter_sigma"], 0.7)
+        self.assertEqual(row["ephemeris_step_hours"], 6.0)
+
+    def test_random_injection_trials_are_in_bounds_and_on_scan_domain(self):
+        context = {"vxs": np.array([-2.0, -1.96, -1.92]), "vys": np.array([0.0, 0.04, -0.04])}
+        positions, velocities = random_injection_trials(context, (80, 90), 5, 11, 8)
+        self.assertEqual(len(positions), 5)
+        self.assertEqual(len(velocities), 5)
+        self.assertTrue(all(12 <= x <= 77 and 12 <= y <= 67 for x, y in positions))
+        grid = {(float(x), float(y)) for x, y in zip(context["vxs"], context["vys"])}
+        self.assertTrue(all((vx, vy) in grid for vx, vy in velocities))
 
     def test_best_injection_match_respects_velocity_tolerance(self):
         candidates = [{"rank": 1, "x": 10, "y": 11, "vx": -2.0, "vy": 0.0, "z": 8.0}]

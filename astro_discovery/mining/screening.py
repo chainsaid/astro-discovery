@@ -40,7 +40,10 @@ def skybot_query_error(text: str) -> str | None:
             return "IMCCE SkyBoT returned QUERY_STATUS=ERROR"
         return None
     detail = re.sub(r"<[^>]+>", " ", match.group(1))
-    return " ".join(detail.split())[:300] or "IMCCE SkyBoT returned QUERY_STATUS=ERROR"
+    detail = " ".join(detail.split())[:300]
+    if detail.lower().startswith("no solar system object was found"):
+        return None
+    return detail or "IMCCE SkyBoT returned QUERY_STATUS=ERROR"
 
 
 def skybot_cache_key(ra_deg: float, dec_deg: float, epoch_jd: float, radius_arcsec: float, observer: str = "C57") -> str:
@@ -75,14 +78,16 @@ def query_skybot_cone(
         response = requests.get(
             SKYBOT_ENDPOINT,
             params={
-                "TIME": f"{float(epoch_jd):.8f}",
-                "RA": f"{float(ra_deg):.9f}",
-                "DEC": f"{float(dec_deg):.9f}",
-                "SR": f"{float(radius_arcsec) / 3600.0:.10f}",
-                "MAXREC": "100",
-                "observer": str(observer),
-                "OUTPUT": "all",
-                "MIME": "text",
+                "-ep": f"{float(epoch_jd):.8f}",
+                "-ra": f"{float(ra_deg):.9f}",
+                "-dec": f"{float(dec_deg):.9f}",
+                "-rs": f"{float(radius_arcsec):.4f}",
+                "-observer": str(observer),
+                "-output": "all",
+                "-mime": "votable",
+                "-filter": "0",
+                "-objFilter": "111",
+                "-refsys": "EQJ2000",
             },
             timeout=float(timeout_seconds),
             headers={"User-Agent": "astro-discovery mining candidate screen"},

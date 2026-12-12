@@ -33,7 +33,7 @@ SCAN_OPTION_TYPES = {
 }
 
 SCAN_FLAG_OPTIONS = {"cpu", "no_time_controls", "ephemeris_cache_only"}
-STAGE_NAMES = ("acquire", "scan", "truth_score", "chain", "triage", "screen", "measurement", "archive")
+STAGE_NAMES = ("acquire", "scan", "injection", "truth_score", "chain", "triage", "screen", "measurement", "archive")
 
 
 def _require_mapping(value: Any, name: str) -> dict[str, Any]:
@@ -95,6 +95,13 @@ class ScreeningConfig:
 
 
 @dataclass(frozen=True)
+class InjectionConfig:
+    random_injection_count: int = 2
+    random_seed: int = 7
+    fluxes: tuple[float, ...] = (0.8, 1.5, 3.0)
+
+
+@dataclass(frozen=True)
 class ArchiveConfig:
     ztf_physical_chain_ranks: tuple[int, ...] = (1,)
     ztf_window_pad_days: float = 2.0
@@ -114,6 +121,7 @@ class MiningPilotConfig:
     ephemeris_cache: Path | None = None
     benchmark: BenchmarkConfig = field(default_factory=BenchmarkConfig)
     screening: ScreeningConfig = field(default_factory=ScreeningConfig)
+    injection: InjectionConfig = field(default_factory=InjectionConfig)
     archive: ArchiveConfig = field(default_factory=ArchiveConfig)
     triage_max_chains: int = 10
     measurement_ranks: tuple[int, ...] = (1,)
@@ -299,6 +307,24 @@ def load_config(path: str | Path) -> MiningPilotConfig:
     if screening.skybot_timeout_seconds <= 0.0:
         raise ValueError("screening.skybot_timeout_seconds must be positive")
 
+    injection_raw = _require_mapping(raw.get("injection", {}) or {}, "injection")
+    allowed_injection = {"random_injection_count", "random_seed", "fluxes"}
+    unknown_injection = sorted(set(injection_raw) - allowed_injection)
+    if unknown_injection:
+        raise ValueError(f"unknown injection options: {unknown_injection}")
+    fluxes_raw = injection_raw.get("fluxes", [0.8, 1.5, 3.0])
+    if not isinstance(fluxes_raw, list) or not fluxes_raw:
+        raise ValueError("injection.fluxes must be a non-empty array")
+    injection = InjectionConfig(
+        random_injection_count=int(injection_raw.get("random_injection_count", 2)),
+        random_seed=int(injection_raw.get("random_seed", 7)),
+        fluxes=tuple(float(value) for value in fluxes_raw),
+    )
+    if injection.random_injection_count < 1:
+        raise ValueError("injection.random_injection_count must be positive")
+    if any(value <= 0.0 for value in injection.fluxes):
+        raise ValueError("injection.fluxes must be positive")
+
     archive_raw = _require_mapping(raw.get("archive", {}) or {}, "archive")
     allowed_archive = {"ztf_physical_chain_ranks", "ztf_window_pad_days", "ztf_max_exposures_per_group"}
     unknown_archive = sorted(set(archive_raw) - allowed_archive)
@@ -355,7 +381,7 @@ def load_config(path: str | Path) -> MiningPilotConfig:
             raise ValueError(f"measurement stage requires numeric sector for epochs {missing_sector}")
     if not stages.get("scan", False):
         missing_metrics = [epoch.label for epoch in epochs if epoch.scan_metrics is None]
-        if missing_metrics and (stages.get("truth_score") or stages.get("chain") or stages.get("measurement")):
+        if missing_metrics and (stages.get("injection") or stages.get("truth_score") or stages.get("chain") or stages.get("measurement")):
             raise ValueError(f"epochs lack precomputed scan_metrics for scanless stages: {missing_metrics}")
     return MiningPilotConfig(
         name=name,
@@ -369,6 +395,7 @@ def load_config(path: str | Path) -> MiningPilotConfig:
         ephemeris_cache=ephemeris_cache,
         benchmark=benchmark,
         screening=screening,
+        injection=injection,
         archive=archive,
         triage_max_chains=triage_max_chains,
         measurement_ranks=measurement_ranks,

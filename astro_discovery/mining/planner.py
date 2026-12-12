@@ -144,6 +144,10 @@ def triage_index_path(config: MiningPilotConfig) -> Path:
     return config.work_root / "triage" / "candidate-triage-index.json"
 
 
+def injection_metrics_path(config: MiningPilotConfig, field: FieldConfig, label: str) -> Path:
+    return field_root(config, field) / "injections" / f"curve-injection-metrics-{label}.json"
+
+
 def measurement_path(config: MiningPilotConfig, field: FieldConfig, label: str, physical_chain_rank: int = 1) -> Path:
     return field_root(config, field) / "measurements" / f"image-measurement-r{int(physical_chain_rank)}-{label}.json"
 
@@ -225,6 +229,37 @@ def build_plan(config: MiningPilotConfig, python: str | None = None) -> PilotPla
                 outputs=(str(metrics),),
                 metadata={"kind": "production-scan", "field": field.label, "epoch": epoch.label, "truth_free": True},
             ))
+
+    if config.stage_enabled("injection"):
+        for field, epoch in _field_epochs(config):
+            fits_path = acquired_fits_path(config, field, epoch)
+            metrics = scan_outputs[(field.label, epoch.label)]
+            cache_dir = scan_dir(config, field, epoch.label)
+            command = (
+                python, _script(config, "curve_injection_recovery.py"), str(fits_path),
+                "--gaia-cache", str(cache_dir / "gaia-dr3-cache.ecsv"),
+                "--residual-cache", str(cache_dir / "gaia-residual-cache.npz"),
+                "--ephemeris-cache", str(config.ephemeris_cache),
+                "--scan-metrics", str(metrics),
+                "--random-injection-count", str(config.injection.random_injection_count),
+                "--random-seed", str(config.injection.random_seed),
+                "--out", str(injection_metrics_path(config, field, epoch.label)),
+            )
+            if config.scan_flags.get("ephemeris_cache_only", False):
+                command = (*command, "--ephemeris-cache-only")
+            if config.scan_flags.get("cpu", False):
+                command = (*command, "--cpu")
+            for flux in config.injection.fluxes:
+                command = (*command, "--injection-flux", str(flux))
+            stages.append(PlannedStage(
+                name=named(field, "injection", epoch.label),
+                command=command,
+                inputs=(str(fits_path), str(metrics)),
+                optional_inputs=(str(cache_dir / "gaia-dr3-cache.ecsv"), str(cache_dir / "gaia-residual-cache.npz")),
+                outputs=(str(injection_metrics_path(config, field, epoch.label)),),
+                metadata={"kind": "curve-aware-injection-calibration", "field": field.label, "epoch": epoch.label, "truth_free": True},
+            ))
+
 
     triage_outputs: list[Path] = []
     for field in config.fields:

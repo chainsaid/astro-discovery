@@ -17,7 +17,7 @@ from astro_discovery.mining import build_plan, load_config
 from astro_discovery.mining.archive import ARCHIVE_INDEX_SCHEMA, ZTF_ARCHIVE_SCHEMA, build_archive_index, screening_decision, summarize_ztf_metrics, ztf_archive_main
 from astro_discovery.mining.planner import PLAN_SCHEMA, PilotPlan, PlannedStage
 from astro_discovery.mining.runner import run_plan
-from astro_discovery.mining.screening import SCREENED_TRIAGE_SCHEMA, artifact_assessment, known_object_assessment, scan_control_context, screen_triage
+from astro_discovery.mining.screening import SCREENED_TRIAGE_SCHEMA, artifact_assessment, known_object_assessment, scan_control_context, screen_triage, skybot_query_error
 from astro_discovery.mining.tesscut import materialize_tesscut_download
 from astro_discovery.mining.triage import TRIAGE_INDEX_SCHEMA, TRIAGE_SCHEMA, build_triage, build_triage_index
 
@@ -387,6 +387,12 @@ class CandidateScreeningTest(unittest.TestCase):
         self.assertEqual(result["status"], "unavailable")
         self.assertEqual(len(result["errors"]), 3)
 
+
+    def test_skybot_error_response_is_detected_before_cache_use(self):
+        text = '<vot:VOTABLE><vot:INFO ID="status" name="QUERY_STATUS" value="ERROR">backend failed</vot:INFO></vot:VOTABLE>'
+        self.assertIn("backend failed", skybot_query_error(text))
+        self.assertIsNone(skybot_query_error('<vot:INFO name="QUERY_STATUS" value="OK"/>'))
+
     def test_screen_triage_writes_screened_schema_and_flags(self):
         triage = build_triage(self.chain_metrics, EXPERIMENT / "production-chain-validation-metrics.json", max_chains=1, field_label="tno2")
 
@@ -531,6 +537,35 @@ class ArchiveValidationArchitectureTest(unittest.TestCase):
             self.assertIn("--window-epoch-label", archive.command)
             self.assertIn("--physical-chain-rank", archive.command)
             self.assertTrue(any("candidate-triage-screened.json" in value for value in archive.inputs))
+
+
+    def test_planner_adds_scan_metrics_matched_injection_calibration(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            payload = json.loads(write_config(Path(tmp)).read_text())
+            payload["stages"]["injection"] = True
+            payload["injection"] = {"random_injection_count": 4, "random_seed": 13, "fluxes": [0.5, 1.0]}
+            path = Path(tmp) / "injection-plan.json"
+            path.write_text(json.dumps(payload), encoding="utf-8")
+            plan = build_plan(load_config(path), python="python-test")
+            names = [stage.name for stage in plan.stages]
+            self.assertLess(names.index("scan:s19"), names.index("injection:s19"))
+            self.assertLess(names.index("injection:s59"), names.index("chain"))
+            stage = next(row for row in plan.stages if row.name == "injection:s19")
+            self.assertIn("curve_injection_recovery.py", stage.command[1])
+            self.assertIn("--scan-metrics", stage.command)
+            self.assertIn(str(Path(tmp) / "work" / "fields" / "default" / "scans" / "s19" / "matched-filter-scan-metrics-s19.json"), stage.command)
+            self.assertIn("--random-injection-count", stage.command)
+            self.assertEqual(stage.command.count("--injection-flux"), 2)
+            self.assertTrue(any("curve-injection-metrics-s19.json" in value for value in stage.outputs))
+
+    def test_scanless_injection_requires_scan_metrics(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            payload = json.loads(write_config(Path(tmp)).read_text())
+            payload["stages"].update({"scan": False, "chain": False, "triage": False, "measurement": False, "injection": True})
+            path = Path(tmp) / "bad-injection.json"
+            path.write_text(json.dumps(payload), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "scan_metrics"):
+                load_config(path)
 
     def test_archive_stage_requires_screening(self):
         with tempfile.TemporaryDirectory() as tmp:

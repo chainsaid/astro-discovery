@@ -47,8 +47,16 @@ def quadratic_design(step_xy=0.5, step_v=0.04):
 
 def fit_score_quadratic(offsets, scores):
     offsets = np.asarray(offsets, dtype=float)
+    scores = np.asarray(scores, dtype=float)
+    finite = np.isfinite(scores)
+    if not finite[0]:
+        raise ValueError("center score is not finite at the required scan coverage")
+    offsets = offsets[finite]
+    scores = scores[finite]
+    if len(scores) < 15:
+        raise ValueError(f"only {len(scores)} finite quadratic score samples remain")
     # For a normalized Gaussian score z, negative log likelihood is z^2 / 2.
-    q = 0.5 * np.asarray(scores, dtype=float) ** 2
+    q = 0.5 * scores ** 2
     columns = [np.ones(len(offsets))]
     columns.extend(offsets[:, i] for i in range(4))
     columns.extend(-0.5 * offsets[:, i] ** 2 for i in range(4))
@@ -56,6 +64,9 @@ def fit_score_quadratic(offsets, scores):
         for j in range(i + 1, 4):
             columns.append(-offsets[:, i] * offsets[:, j])
     design = np.column_stack(columns)
+    design_rank = int(np.linalg.matrix_rank(design))
+    if design_rank < design.shape[1]:
+        raise ValueError(f"finite quadratic score samples are rank deficient ({design_rank}/{design.shape[1]})")
     coefficients, *_ = np.linalg.lstsq(design, q, rcond=None)
     gradient = coefficients[1:5]
     hessian = np.diag(coefficients[5:9])
@@ -82,6 +93,8 @@ def fit_score_quadratic(offsets, scores):
         "positive_definite_before_floor": positive_definite,
         "min_hessian_eigenvalue_before_floor": float(np.min(eigenvalues)),
         "design_condition_number": float(np.linalg.cond(design)),
+        "finite_score_count": int(len(scores)),
+        "dropped_nonfinite_score_count": int(np.count_nonzero(~finite)),
     }
 
 

@@ -37,6 +37,18 @@ class ImageLikelihoodMeasurement(unittest.TestCase):
         self.assertLess(np.max(np.abs(fit["covariance"] - covariance)), 1e-8)
         self.assertLess(np.max(np.abs(fit["peak_correction"] - true_peak)), 1e-8)
 
+    def test_quadratic_fit_drops_nonfinite_neighbor_scores(self):
+        offsets = quadratic_design(step_xy=0.5, step_v=0.04)
+        scores = 8.0 + 0.2 * offsets[:, 0] - 0.1 * offsets[:, 1] + 0.05 * offsets[:, 2]
+        scores[[3, 7, 19]] = np.nan
+        fit = fit_score_quadratic(offsets, scores)
+        self.assertEqual(fit["finite_score_count"], 18)
+        self.assertEqual(fit["dropped_nonfinite_score_count"], 3)
+        self.assertTrue(np.isfinite(fit["covariance"]).all())
+        scores[0] = np.nan
+        with self.assertRaisesRegex(ValueError, "center score"):
+            fit_score_quadratic(offsets, scores)
+
 
 
 

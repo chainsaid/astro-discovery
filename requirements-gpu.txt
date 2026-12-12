@@ -2,3 +2,5 @@
 # A host NVIDIA driver compatible with CUDA 12 is required; these pip packages provide user-space runtime libraries.
 -r requirements-experiment.txt
 cupy-cuda12x==13.6.0
+nvidia-cuda-runtime-cu12==12.9.79
+nvidia-cuda-nvrtc-cu12==12.9.86

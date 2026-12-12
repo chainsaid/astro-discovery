@@ -147,7 +147,18 @@ def known_object_assessment(
 ) -> dict:
     """Crossmatch chain positions with time-dependent SkyBoT ephemerides."""
     queryer = queryer or query_skybot_cone
-    required_matches = max(1, min(int(min_epoch_matches), len(epoch_positions)))
+    required_matches = max(1, int(min_epoch_matches))
+    if len(epoch_positions) < required_matches:
+        return {
+            "status": "insufficient-epochs",
+            "service": "IMCCE SkyBoT cone search",
+            "radius_arcsec": float(radius_arcsec),
+            "required_epoch_matches": int(required_matches),
+            "consistent_matches": [],
+            "epoch_results": [],
+            "errors": [],
+            "limitation": "The field has fewer linked epochs than the configured recurrent-match requirement; known-object screening is incomplete rather than weakened.",
+        }
     epoch_rows = []
     grouped: dict[str, dict] = {}
     errors = []
@@ -419,7 +430,7 @@ def screen_triage(
         flags = [flag for flag in flags if flag not in {"known-object-screen-not-run"}]
         if known["status"] == "known-object-match":
             flags.append("known-object-match")
-        elif known["status"] in {"unavailable", "partial-no-consistent-match"}:
+        elif known["status"] in {"unavailable", "partial-no-consistent-match", "insufficient-epochs"}:
             flags.append("known-object-screen-incomplete")
         elif known["status"] == "nearby-objects-no-consistent-match":
             flags.append("nearby-known-objects-no-consistent-match")

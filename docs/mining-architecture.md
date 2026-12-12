@@ -47,7 +47,7 @@ Archive validation is deliberately downstream of the cross-field triage index. A
 
 Schema `astro-mining-candidate-triage-v2-screened` annotates every triage candidate without changing the underlying chain evidence.
 
-Known-object screening queries the current IMCCE SkyBoT cone service at each linked epoch using the TESS spacecraft observer code `C57`. Scan reference epochs are TDB/BTJD and are converted to UTC before the service query. A known-object match requires the same object identifier to recur in at least `known_object_min_epoch_matches` epochs. Query failures are explicit `unavailable` states; they are not treated as evidence for or against a candidate.
+Known-object screening queries the current IMCCE SkyBoT cone service at each linked epoch using the TESS spacecraft observer code `C57`. Scan reference epochs are TDB/BTJD and are converted to UTC before the service query. A known-object match requires the same object identifier to recur in at least `known_object_min_epoch_matches` epochs. Query failures are explicit `unavailable` states, and fields with fewer linked epochs than the configured recurrence requirement are explicit `insufficient-epochs` states; neither is treated as evidence for or against a candidate.
 
 Artifact screening uses candidate-specific scan diagnostics rather than whole-scan time-control maxima:
 

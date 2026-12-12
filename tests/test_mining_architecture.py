@@ -365,6 +365,23 @@ class CandidateScreeningTest(unittest.TestCase):
         self.assertEqual(len(result["epochs"]), 3)
         self.assertIn("not matched local false-alarm", result["limitation"])
 
+
+    def test_known_object_screen_does_not_weaken_configured_epoch_requirement(self):
+        positions = {
+            "a": {"ra_deg": 10.0, "dec_deg": 20.0},
+            "b": {"ra_deg": 10.1, "dec_deg": 20.1},
+        }
+        metrics = {
+            "a": {"reference_epoch_btjd": 1.0},
+            "b": {"reference_epoch_btjd": 2.0},
+        }
+        row = {"num": "1", "name": "Ceres", "class": "MBA", "magV": 8.0, "errpos": 1.0, "angdist": 2.0, "dracosdec": 0.0, "ddec": 0.0, "dgeo": 2.0, "dhelio": 3.0, "_raj2000": 10.0, "_decj2000": 20.0}
+        def queryer(**kwargs):
+            return [row]
+        result = known_object_assessment(positions, metrics, min_epoch_matches=3, queryer=queryer)
+        self.assertEqual(result["status"], "insufficient-epochs")
+        self.assertEqual(result["required_epoch_matches"], 3)
+
     def test_known_object_screen_requires_same_object_across_epochs(self):
         candidate = self.chain_metrics["top_physical_chain"]
 

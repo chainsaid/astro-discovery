@@ -38,6 +38,7 @@ try:
     import orbit_state_posterior
     import posterior_initial_covariance
     import ps1_detection_orbit_crosscheck
+    import paper_level_summary
     import mpec_orbit_diagnostic
 except ImportError as exc:
     np = None
@@ -623,6 +624,44 @@ class ArchivalValidationHelpers(unittest.TestCase):
         self.assertEqual(jobs[0], (0, [0, 0]))
         self.assertEqual(jobs[-1], (5, [1, 2]))
         self.assertIn("exhaustive", method)
+
+    def test_paper_summary_best_finite_chain_tolerates_empty_controls(self):
+        self.assertEqual(paper_level_summary.best_finite_chain({"bootstrap_best_finite_chains": []}), {})
+        self.assertEqual(paper_level_summary.best_finite_chain({}), {})
+        row = {"distance_au": 60.0}
+        self.assertEqual(paper_level_summary.best_finite_chain({"bootstrap_best_finite_chains": [row]}), row)
+
+    def test_chain_bootstrap_summary_streams_generator_jobs(self):
+        jobs = ((index, [index]) for index in range(5))
+
+        def fake_scan(job):
+            chi2 = [None, 5.0, 1.0, 1.0, 3.0][job[0]]
+            return {"trial": job[0], "source_trials": job[1], "chi2": chi2, "chain_count": int(chi2 is not None)}
+
+        with mock.patch.object(chain_false_alarm, "_scan_chain_bootstrap", side_effect=fake_scan):
+            summary = chain_false_alarm.summarize_chain_bootstrap(
+                [], [], jobs, 5, 0.0, 0.0, 0.003, 0.0002,
+                workers=1, observed_chi2=4.0,
+            )
+        self.assertEqual(summary["count"], 5)
+        self.assertEqual(summary["empty_count"], 1)
+        self.assertEqual(summary["finite_count"], 4)
+        self.assertEqual(summary["exceedances"], 3)
+        self.assertEqual([row["chi2"] for row in summary["best_finite_rows"]], [1.0, 1.0, 3.0, 5.0])
+        self.assertEqual([row["trial"] for row in summary["best_finite_rows"]], [2, 3, 4, 1])
+        self.assertEqual(chain_false_alarm.chi2_values_summary(summary["chi2_values"])["median"], 2.0)
+
+        tie_jobs = ((index, [index]) for index in range(12))
+        with mock.patch.object(
+            chain_false_alarm,
+            "_scan_chain_bootstrap",
+            side_effect=lambda job: {"trial": job[0], "source_trials": job[1], "chi2": 1.0, "chain_count": 1},
+        ):
+            tie_summary = chain_false_alarm.summarize_chain_bootstrap(
+                [], [], tie_jobs, 12, 0.0, 0.0, 0.003, 0.0002,
+                workers=1, observed_chi2=0.0,
+            )
+        self.assertEqual([row["trial"] for row in tie_summary["best_finite_rows"]], list(range(10)))
 
     def test_two_exposure_group_retains_cube_without_robust_stack(self):
         rows = [

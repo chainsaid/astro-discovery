@@ -1,8 +1,10 @@
 """Chain-level false-alarm diagnostic using synchronized scrambled-time scans."""
 import argparse
+import heapq
 import itertools
 import json
-from concurrent.futures import ProcessPoolExecutor
+import math
+import multiprocessing
 from pathlib import Path
 
 import numpy as np
@@ -187,7 +189,7 @@ def control_family_limitation(prepared):
     else:
         selection_note = "Raw-cluster controls are conservative relative to consistency-vetted production selection."
     return (
-        "Synchronized trials pair same-index controls; bootstrap trials independently mix control sets across epochs to enlarge the effective chain-control budget. "
+        "Synchronized trials pair same-index controls; bootstrap trials independently mix control indices across epochs to enlarge the effective chain-control budget. "
         "This tests spurious cross-epoch geometrical/parallax coherence but is still an empirical diagnostic, not a formal global false-alarm probability. "
         + selection_note + " " + family
     )
@@ -208,18 +210,26 @@ def chi2_summary(rows):
     }
 
 
-def bootstrap_jobs(prepared, count, seed, exhaustive=False):
+def iter_bootstrap_jobs(prepared, count, seed, exhaustive=False):
     if exhaustive:
         combinations = itertools.product(*[range(len(item["trials"])) for item in prepared])
-        return [
+        total = math.prod(len(item["trials"]) for item in prepared)
+        jobs = (
             (index, [int(value) for value in combination])
             for index, combination in enumerate(combinations)
-        ], "exhaustive Cartesian product of independent per-epoch control trials"
+        )
+        return jobs, total, "exhaustive Cartesian product of cross-sector control-index combinations"
     rng = np.random.default_rng(seed)
-    return [
+    jobs = (
         (index, [int(rng.integers(0, len(item["trials"]))) for item in prepared])
         for index in range(int(count))
-    ], "independent random bootstrap mixtures of per-epoch control trials"
+    )
+    return jobs, int(count), "independent random bootstrap mixtures of cross-sector control indices"
+
+
+def bootstrap_jobs(prepared, count, seed, exhaustive=False):
+    jobs, _, method = iter_bootstrap_jobs(prepared, count, seed, exhaustive=exhaustive)
+    return list(jobs), method
 
 
 _CHAIN_CONTEXT = {}
@@ -248,17 +258,71 @@ def _scan_chain_bootstrap(job):
     }
 
 
-def evaluate_chain_bootstrap(prepared, templates, jobs, ra_ref, dec_ref, position_sigma_deg, velocity_sigma_deg_day, workers=1):
+def summarize_chain_bootstrap(prepared, templates, jobs, expected_count, ra_ref, dec_ref,
+                              position_sigma_deg, velocity_sigma_deg_day, workers=1,
+                              observed_chi2=None, chunksize=100, progress_interval=0):
     initargs = (prepared, templates, ra_ref, dec_ref, position_sigma_deg, velocity_sigma_deg_day)
-    if int(workers) > 1 and len(jobs) > 1:
-        with ProcessPoolExecutor(
-            max_workers=int(workers),
+
+    def consume(rows):
+        count = 0
+        finite_count = 0
+        empty_count = 0
+        exceedances = 0
+        chi2_values = []
+        best_heap = []
+        for row in rows:
+            count += 1
+            chi2 = row.get("chi2")
+            if chi2 is None:
+                empty_count += 1
+            else:
+                finite_count += 1
+                chi2 = float(chi2)
+                chi2_values.append(chi2)
+                if observed_chi2 is not None and chi2 <= float(observed_chi2):
+                    exceedances += 1
+                trial = int(row["trial"])
+                entry = (-chi2, -trial, row)
+                if len(best_heap) < 10:
+                    heapq.heappush(best_heap, entry)
+                elif entry[:2] > best_heap[0][:2]:
+                    heapq.heapreplace(best_heap, entry)
+            if progress_interval and count % int(progress_interval) == 0:
+                print(f"evaluated chain controls: {count}/{expected_count}", flush=True)
+        finite_rows = sorted(
+            (entry[2] for entry in best_heap),
+            key=lambda item: (item["chi2"], int(item["trial"])),
+        )
+        return {
+            "count": count,
+            "expected_count": int(expected_count),
+            "finite_count": finite_count,
+            "empty_count": empty_count,
+            "exceedances": exceedances,
+            "chi2_values": chi2_values,
+            "best_finite_rows": finite_rows,
+        }
+
+    if int(workers) > 1 and int(expected_count) > 1:
+        with multiprocessing.Pool(
+            processes=int(workers),
             initializer=_initialize_chain_bootstrap,
             initargs=initargs,
-        ) as executor:
-            return list(executor.map(_scan_chain_bootstrap, jobs))
+        ) as pool:
+            return consume(pool.imap(_scan_chain_bootstrap, jobs, chunksize=int(chunksize)))
     _initialize_chain_bootstrap(*initargs)
-    return [_scan_chain_bootstrap(job) for job in jobs]
+    return consume(map(_scan_chain_bootstrap, jobs))
+
+
+def chi2_values_summary(values):
+    if not values:
+        return {"median": None, "min": None, "max": None}
+    values = np.asarray(values, dtype=float)
+    return {
+        "median": float(np.median(values)),
+        "min": float(np.min(values)),
+        "max": float(np.max(values)),
+    }
 
 
 def main():
@@ -277,6 +341,8 @@ def main():
     parser.add_argument("--bootstrap-seed", type=int, default=11)
     parser.add_argument("--exhaustive-bootstrap", action="store_true", help="enumerate every independent combination of per-epoch control trials instead of random bootstrap mixtures")
     parser.add_argument("--workers", type=int, default=1)
+    parser.add_argument("--bootstrap-chunksize", type=int, default=100)
+    parser.add_argument("--bootstrap-progress-interval", type=int, default=0)
     args = parser.parse_args()
     if len(args.epoch) < 2:
         parser.error("chain-level calibration requires at least two epochs")
@@ -310,24 +376,22 @@ def main():
         row["chi2"] is not None and row["chi2"] <= args.observed_chi2 for row in rows
     ]))
 
-    jobs, bootstrap_method = bootstrap_jobs(
+    jobs, bootstrap_expected_count, bootstrap_method = iter_bootstrap_jobs(
         prepared, args.bootstrap_count, args.bootstrap_seed,
         exhaustive=args.exhaustive_bootstrap,
     )
-    bootstrap_rows = evaluate_chain_bootstrap(
-        prepared, templates, jobs, ra_ref, dec_ref,
+    bootstrap_summary = summarize_chain_bootstrap(
+        prepared, templates, jobs, bootstrap_expected_count, ra_ref, dec_ref,
         args.position_sigma_deg, args.velocity_sigma_deg_day,
         workers=args.workers,
+        observed_chi2=args.observed_chi2,
+        chunksize=args.bootstrap_chunksize,
+        progress_interval=args.bootstrap_progress_interval,
     )
-    bootstrap_count = len(bootstrap_rows)
-    bootstrap_exceedances = int(np.count_nonzero([
-        row["chi2"] is not None and row["chi2"] <= args.observed_chi2 for row in bootstrap_rows
-    ]))
-
-    finite_bootstrap_rows = sorted(
-        (row for row in bootstrap_rows if row.get("chi2") is not None),
-        key=lambda row: row["chi2"],
-    )
+    bootstrap_count = bootstrap_summary["count"]
+    bootstrap_exceedances = bootstrap_summary["exceedances"]
+    bootstrap_chi2_summary = chi2_values_summary(bootstrap_summary["chi2_values"])
+    finite_bootstrap_rows = bootstrap_summary["best_finite_rows"]
     result = {
         "mode": "chain-level control false-alarm diagnostic",
         "limitation": control_family_limitation(prepared),
@@ -355,11 +419,13 @@ def main():
         "empirical_exceedance_rate": float((exceedances + 1) / (trial_count + 1)),
         "bootstrap_method": bootstrap_method,
         "bootstrap_count": int(bootstrap_count),
-        "bootstrap_chi2_median": chi2_summary(bootstrap_rows)["median"],
-        "bootstrap_chi2_min": chi2_summary(bootstrap_rows)["min"],
-        "bootstrap_chi2_max": chi2_summary(bootstrap_rows)["max"],
-        "bootstrap_empty_chain_count": int(sum(row["chi2"] is None for row in bootstrap_rows)),
-        "bootstrap_finite_chain_count": int(sum(row["chi2"] is not None for row in bootstrap_rows)),
+        "bootstrap_expected_count": bootstrap_summary["expected_count"],
+        "bootstrap_count_matches_expected": bool(bootstrap_count == bootstrap_summary["expected_count"]),
+        "bootstrap_chi2_median": bootstrap_chi2_summary["median"],
+        "bootstrap_chi2_min": bootstrap_chi2_summary["min"],
+        "bootstrap_chi2_max": bootstrap_chi2_summary["max"],
+        "bootstrap_empty_chain_count": bootstrap_summary["empty_count"],
+        "bootstrap_finite_chain_count": bootstrap_summary["finite_count"],
         "bootstrap_exceedances_chi2_le_observed": bootstrap_exceedances,
         "bootstrap_empirical_exceedance_rate": float(
             bootstrap_exceedances / bootstrap_count
@@ -369,7 +435,7 @@ def main():
         "bootstrap_is_exact_control_ensemble": bool(args.exhaustive_bootstrap),
         "trials": rows,
         "bootstrap_best_finite_chains": finite_bootstrap_rows[:10],
-        "bootstrap_trials_note": f"{bootstrap_count} independent control-chain combinations were evaluated locally; only summary statistics and the ten lowest-chi2 finite chains are committed. The full outputs can be regenerated with chain_false_alarm.py.",
+        "bootstrap_trials_note": f"{bootstrap_count} independent control-index combinations were evaluated locally; only summary statistics and the ten lowest-chi2 finite chains are committed. The full outputs can be regenerated with chain_false_alarm.py.",
     }
     args.out.mkdir(parents=True, exist_ok=True)
     (args.out / "chain-false-alarm-metrics.json").write_text(

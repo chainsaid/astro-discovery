@@ -21,10 +21,14 @@ from tglc.astrometry import (
     persistent_bad_pixels,
     propagate_catalog_positions,
 )
-from tglc.effective_psf import fit_psf, get_psf
+from scipy.linalg import cho_factor, cho_solve
+from tglc.effective_psf import _source_pixel_mask, fit_psf, get_psf
 from tglc import __version__ as TGLC_VERSION
 
 STAR_MODEL_CACHE_VERSION = "gaia-epsf-v1"
+EPSF_SOLVER_RANK_REVEALING = "rank-revealing-gelsy"
+EPSF_SOLVER_FAST_NORMAL_EQUATIONS = "fast-normal-equations-v1"
+EPSF_SOLVERS = {EPSF_SOLVER_RANK_REVEALING, EPSF_SOLVER_FAST_NORMAL_EQUATIONS}
 
 GAIA_COLUMNS = [
     "DESIGNATION",
@@ -178,13 +182,70 @@ def make_source(fits_path, gaia_cache=None, bin_hours=3.0):
     return source, wcs, meta
 
 
-def subtract_gaia_model(source, psf_size=11, factor=2, power=1.4, progress=None):
+def fit_psf_fast_normal_equations(A, source, over_size, power=0.8, time=0,
+                                  saturation_limit=80000.0, saturation_dilation=1,
+                                  extra_pixel_mask=None, refinement_steps=1):
+    """Fast full-rank least-squares solve used for large mining scans.
+
+    This solves the same weighted linear system as TGLC's rank-revealing fit,
+    but uses normal equations plus iterative refinement.  It is intended for
+    scan/injection-consistent mining triage, while the strict rank-revealing
+    solver remains the default regression baseline.  Numerically failed systems
+    fall back to the strict fit.
+    """
+    saturated_index = _source_pixel_mask(
+        source, time, saturation_limit, saturation_dilation, extra_pixel_mask,
+    ).flatten()
+    flux = source.flux[time].flatten()
+    usable = ~saturated_index
+    failed = np.full(A.shape[1], np.nan)
+    if not np.any(usable):
+        return failed
+    saturated_index |= flux < 0.8 * np.median(flux[usable])
+    b = np.delete(flux, saturated_index)
+    scaler = np.abs(b) ** power
+    b = np.append(b, np.zeros(over_size ** 2))
+    scaler = np.append(scaler, np.ones(over_size ** 2))
+    matrix = np.delete(A, np.where(saturated_index), 0) / scaler[:, np.newaxis]
+    values = b / scaler
+    valid = np.isfinite(values) & np.isfinite(matrix).all(axis=1)
+    if np.count_nonzero(valid) < matrix.shape[1]:
+        return failed
+    matrix = matrix[valid]
+    values = values[valid]
+    try:
+        normal_matrix = matrix.T @ matrix
+        normal_values = matrix.T @ values
+        factorized = cho_factor(normal_matrix, check_finite=False)
+        fit = cho_solve(factorized, normal_values, check_finite=False)
+        for _ in range(int(refinement_steps)):
+            residual = values - matrix @ fit
+            correction = cho_solve(factorized, matrix.T @ residual, check_finite=False)
+            fit = fit + correction
+            if not np.isfinite(fit).all():
+                raise np.linalg.LinAlgError("nonfinite fast least-squares fit")
+            scale = max(1.0, float(np.max(np.abs(fit))))
+            if float(np.max(np.abs(correction))) <= 1e-11 * scale:
+                break
+    except (ValueError, np.linalg.LinAlgError, FloatingPointError):
+        return fit_psf(
+            A, source, over_size, power=power, time=time,
+            saturation_limit=saturation_limit, saturation_dilation=saturation_dilation,
+            extra_pixel_mask=extra_pixel_mask,
+        )
+    return fit
+
+
+def subtract_gaia_model(source, psf_size=11, factor=2, power=1.4, progress=None,
+                        epsf_solver=EPSF_SOLVER_RANK_REVEALING):
     """Fit the Gaia+ePSF linear model to each binned frame and subtract it.
 
     Returns residuals, models, ePSF coefficients, and diagnostics. The first
     ``size**2`` rows of TGLC's design matrix are the detector pixels; later rows
     are edge-compression regularization, not data.
     """
+    if epsf_solver not in EPSF_SOLVERS:
+        raise ValueError(f"unknown ePSF solver {epsf_solver!r}")
     a, _, over_size, _, _ = get_psf(source, psf_size=psf_size, factor=factor)
     pixel_rows = source.size**2
     pixel_a = a[:pixel_rows]
@@ -194,7 +255,10 @@ def subtract_gaia_model(source, psf_size=11, factor=2, power=1.4, progress=None)
     coefficients = np.full((len(source.time), a.shape[1]), np.nan, dtype="f8")
     failures = []
     for j in range(len(source.time)):
-        fit = fit_psf(a, source, over_size, power=power, time=j)
+        if epsf_solver == EPSF_SOLVER_FAST_NORMAL_EQUATIONS:
+            fit = fit_psf_fast_normal_equations(a, source, over_size, power=power, time=j)
+        else:
+            fit = fit_psf(a, source, over_size, power=power, time=j)
         coefficients[j] = fit
         if not np.isfinite(fit).all():
             failures.append(j)
@@ -212,6 +276,7 @@ def subtract_gaia_model(source, psf_size=11, factor=2, power=1.4, progress=None)
         "psf_size": int(psf_size),
         "oversampling_factor": int(factor),
         "fit_power": float(power),
+        "epsf_solver": str(epsf_solver),
         "median_abs_input_minus_static_median": float(input_median),
         "median_abs_residual_minus_static_median": float(residual_median),
     }

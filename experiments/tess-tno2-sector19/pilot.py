@@ -29,17 +29,29 @@ def mad(x,axis=None):
     return 1.4826*np.nanmedian(np.abs(x-np.nanmedian(x,axis=axis,keepdims=True)),axis=axis)
 def clean(f,tm):
     # Temporal subtraction excludes frames within 1.5 days to limit self-subtraction.
-    f=f-np.median(f,axis=(1,2))[:,None,None]
-    out=np.array([p-np.median(f[(abs(tm-t)>=1.5)&(abs(tm-t)<=3.3)],axis=0)
-                  if np.count_nonzero((abs(tm-t)>=1.5)&(abs(tm-t)<=3.3))>4 else p-np.median(f,axis=0)
+    # TESScut footprints can extend outside a camera edge, leaving a static
+    # partial-coverage mask. Ignore those pixels in medians and normalized
+    # smoothing instead of letting NaNs consume the entire frame.
+    f=f-np.nanmedian(f,axis=(1,2))[:,None,None]
+    out=np.array([p-np.nanmedian(f[(abs(tm-t)>=1.5)&(abs(tm-t)<=3.3)],axis=0)
+                  if np.count_nonzero((abs(tm-t)>=1.5)&(abs(tm-t)<=3.3))>4 else p-np.nanmedian(f,axis=0)
                   for t,p in zip(tm,f)])
-    out-=np.median(out,axis=1)[:,None,:]
-    out-=gaussian_filter(out,(0,3,3))
+    out-=np.nanmedian(out,axis=1)[:,None,:]
+    valid=np.isfinite(out)
+    if valid.all():
+        out-=gaussian_filter(out,(0,3,3))
+    else:
+        filled=np.where(valid,out,0.0)
+        weight=valid.astype(float)
+        smooth_weight=gaussian_filter(weight,(0,3,3))
+        smooth=np.divide(gaussian_filter(filled,(0,3,3)),smooth_weight,
+                         out=np.zeros_like(filled),where=smooth_weight>0)
+        out=np.where(valid,out-smooth,np.nan)
     # Downweight pixels with unstable residuals and time bins with scattered light.
     temporal=mad(out,axis=0)
     noise=mad(out,axis=(1,2))
-    scale=np.maximum(temporal,np.median(temporal)*.7)
-    den=np.clip(noise/np.median(noise),.8,8)
+    scale=np.maximum(temporal,np.nanmedian(temporal)*.7)
+    den=np.clip(noise/np.nanmedian(noise),.8,8)
     return out,scale,1/den**2
 def stack(data,weight,dxdy,interp=1):
     sy,sx=data.shape[1:]

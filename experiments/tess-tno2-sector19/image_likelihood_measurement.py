@@ -17,6 +17,7 @@ from astropy.io import fits
 
 import blind_search
 from gaia_pilot import load_residuals, quality_bins
+from gaia_starfield import EPSF_SOLVER_RANK_REVEALING
 from matched_filter_scan import (
     fixed_positions_exact_matched_values_gpu,
     prepare_matched_filter_frames,
@@ -119,6 +120,7 @@ def scan_reconstruction_settings(scan_metrics, ephemeris_step_hours=3.0):
         "max_speed": float(speed_range[1]),
         "parallactic_cone_deg": float(domain.get("parallactic_cone_deg", 30.0)),
         "ephemeris_step_hours": float(scan_metrics.get("ephemeris_step_hours", ephemeris_step_hours)),
+        "epsf_solver": str(scan_metrics.get("epsf_solver", EPSF_SOLVER_RANK_REVEALING)),
     }
 
 
@@ -126,7 +128,8 @@ def scan_reconstruction_settings(scan_metrics, ephemeris_step_hours=3.0):
 def prepare_context(fits_path, gaia_cache, residual_cache, ephemeris_cache, ephemeris_cache_only=True, settings=None):
     settings = dict(settings or {})
     source, wcs, meta, residuals, coefficients = load_residuals(
-        fits_path, gaia_cache, residual_cache, bin_hours=settings.get("bin_hours", 3.0)
+        fits_path, gaia_cache, residual_cache, bin_hours=settings.get("bin_hours", 3.0),
+        epsf_solver=settings.get("epsf_solver", EPSF_SOLVER_RANK_REVEALING),
     )
     use_bins, rejection_meta = quality_bins(
         residuals, coefficients,

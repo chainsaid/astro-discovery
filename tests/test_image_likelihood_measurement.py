@@ -46,6 +46,7 @@ class ImageLikelihoodMeasurement(unittest.TestCase):
             "ephemeris_step_hours": 1.5,
             "scattered_light_rejection": {"sigma": 4.0},
             "matched_filter": {"filter_sigma_px": 1.1},
+            "epsf_solver": "fast-normal-equations-v1",
             "search_domain": {
                 "speed_range_px_day": [0.5, 8.0],
                 "parallactic_cone_deg": 20.0,
@@ -60,6 +61,7 @@ class ImageLikelihoodMeasurement(unittest.TestCase):
         self.assertEqual(settings["max_speed"], 8.0)
         self.assertEqual(settings["parallactic_cone_deg"], 20.0)
         self.assertEqual(settings["ephemeris_step_hours"], 1.5)
+        self.assertEqual(settings["epsf_solver"], "fast-normal-equations-v1")
 
 
     def test_measurement_velocity_paths_are_continuous_not_scan_grid_snapped(self):

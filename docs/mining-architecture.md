@@ -60,9 +60,15 @@ Artifact screening uses candidate-specific scan diagnostics rather than whole-sc
 
 High stationary or reversed-time fractions, or weak candidate-specific controls, mark `static-or-time-asymmetric-artifact-risk`. These are heuristic triage aids, not trained classifiers or calibrated false-alarm probabilities.
 
+## Scan preprocessing contract
+
+TESScut footprints are not always fully covered by the requested camera/CCD. Static partial-coverage masks are therefore valid scan inputs: quality selection retains bins with at least half finite pixels, temporal cleaning ignores missing pixels in medians and normalized smoothing, and the matched filter gives those pixels zero inverse variance rather than treating them as zero flux. Bins with nonfinite ePSF coefficients remain rejected. This is coverage-aware scanning, not interpolation of missing data.
+
+The strict ePSF baseline is `epsf_solver=rank-revealing-gelsy`; it remains the default and the TNO-2 regression reference. Batch mining may opt into `fast-normal-equations-v1`, which solves the same weighted linear system by normal equations with iterative refinement and strict-solver fallback on numerical failure. The solver identity is part of the residual-cache key, is written into scan metrics, and is propagated into scan-matched injection and measurement contexts. The fast solver is for throughput-oriented lead triage, not a replacement for strict final evidence reanalysis.
+
 ## Injection calibration contract
 
-`curve_injection_recovery.py` now accepts `--scan-metrics` and reconstructs binning, quality-rejection sigma, matched-filter sigma, velocity step/range/plane, parallactic cone, ephemeris step, scan margin, and the scan noise-scale factor from the authoritative production scan artifact. `--random-injection-count` selects deterministic paired position/velocity trials inside the usable cutout and the production scan domain, rejecting geometrically unobservable tracks below the scan coverage threshold; this avoids benchmark truth, hard-coded TNO motion, and flux-sensitivity bias from tracks the scan cannot observe. Flux levels are configurable.
+`curve_injection_recovery.py` now accepts `--scan-metrics` and reconstructs binning, quality-rejection sigma, matched-filter sigma, velocity step/range/plane, parallactic cone, ephemeris step, scan margin, ePSF solver, and the scan noise-scale factor from the authoritative production scan artifact. `--random-injection-count` selects deterministic paired position/velocity trials inside the usable cutout and the production scan domain, rejecting geometrically unobservable tracks below the scan coverage threshold; this avoids benchmark truth, hard-coded TNO motion, and flux-sensitivity bias from tracks the scan cannot observe. Flux levels are configurable.
 
 This stage calibrates pipeline sensitivity for each mined epoch. It does not score individual candidates and must not be confused with candidate false-alarm control.
 
@@ -225,6 +231,8 @@ Solved now:
 - repeatable field/epoch configuration instead of copied shell commands;
 - batch field selection from cached TESScut sector coverage with explicit sky/sector/budget constraints;
 - deterministic acquisition output paths;
+- coverage-aware scanning of partially covered TESScut footprints;
+- explicit strict/fast ePSF solver selection with scan-consistent cache and downstream propagation;
 - production truth-free command construction;
 - field-centric batching with independent cross-epoch chains;
 - scan-matched configurable injection calibration without hard-coded TNO truth;

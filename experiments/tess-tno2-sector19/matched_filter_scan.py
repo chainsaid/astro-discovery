@@ -18,6 +18,7 @@ from scipy.ndimage import correlate1d
 import blind_search
 import pilot
 from gaia_pilot import load_residuals, quality_bins
+from gaia_starfield import EPSF_SOLVER_RANK_REVEALING, EPSF_SOLVERS
 from tess_ephemeris import TessEphemeris
 
 
@@ -980,7 +981,8 @@ def run_exact_scan(numerator, inverse_variance, weights, tau, vxs, vys, dx_offse
 
 def scan_file(args):
     source, wcs, meta, residuals, coefficients = load_residuals(
-        args.fits, args.gaia_cache, args.residual_cache, bin_hours=args.bin_hours
+        args.fits, args.gaia_cache, args.residual_cache, bin_hours=args.bin_hours,
+        epsf_solver=args.epsf_solver,
     )
     use_bins, rejection_meta = quality_bins(
         residuals, coefficients, background_sigma=args.background_outlier_sigma
@@ -1157,6 +1159,7 @@ def main():
     parser.add_argument("--out", type=Path, default=Path("."))
     parser.add_argument("--metrics-name", default="matched-filter-scan-metrics.json")
     parser.add_argument("--bin-hours", type=float, default=3.0)
+    parser.add_argument("--epsf-solver", choices=sorted(EPSF_SOLVERS), default=EPSF_SOLVER_RANK_REVEALING)
     parser.add_argument("--background-outlier-sigma", type=float, default=3.0)
     parser.add_argument("--filter-sigma", type=float, default=0.8)
     parser.add_argument("--velocity-step", type=float, default=0.04)

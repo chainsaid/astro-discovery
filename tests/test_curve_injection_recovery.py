@@ -53,6 +53,7 @@ class CurveInjectionRecovery(unittest.TestCase):
                 "scattered_light_rejection": {"sigma": 2.5},
                 "matched_filter": {"filter_sigma_px": 0.7},
                 "noise_calibration": {"noise_scale_factor": 1.7, "positions": [{}] * 25},
+                "epsf_solver": "fast-normal-equations-v1",
             }))
             row = settings(path)
         self.assertEqual(row["bin_hours"], 4.0)
@@ -66,6 +67,7 @@ class CurveInjectionRecovery(unittest.TestCase):
         self.assertEqual(row["noise_grid_count"], 5)
         self.assertEqual(row["noise_scale_factor"], 1.7)
         self.assertTrue(row["oriented_velocity_grid"])
+        self.assertEqual(row["epsf_solver"], "fast-normal-equations-v1")
 
 
     def test_random_injection_count_selects_paired_trials_not_cross_product(self):

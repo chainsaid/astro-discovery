@@ -17,6 +17,7 @@ from tglc.effective_psf import get_psf
 
 import blind_search
 from gaia_pilot import load_residuals, quality_bins
+from gaia_starfield import EPSF_SOLVER_RANK_REVEALING
 from matched_filter_scan import (
     estimate_random_path_noise_scale,
     prepare_matched_filter_frames,
@@ -154,6 +155,7 @@ def reconstruction_settings(scan_metrics_path=None):
             "noise_grid_count": 5,
             "noise_scale_factor": None,
             "oriented_velocity_grid": False,
+            "epsf_solver": EPSF_SOLVER_RANK_REVEALING,
         }
     metrics = json.loads(Path(scan_metrics_path).read_text(encoding="utf-8"))
     domain = metrics.get("search_domain", {}) or {}
@@ -176,6 +178,7 @@ def reconstruction_settings(scan_metrics_path=None):
         "noise_grid_count": int(noise_calibration.get("grid_count", inferred_noise_grid)),
         "noise_scale_factor": None if noise_calibration.get("noise_scale_factor") is None else float(noise_calibration["noise_scale_factor"]),
         "oriented_velocity_grid": domain.get("velocity_plane", "legacy-westward") == "oriented-parallax",
+        "epsf_solver": str(metrics.get("epsf_solver", EPSF_SOLVER_RANK_REVEALING)),
     }
 
 
@@ -260,7 +263,8 @@ def main():
 
     started = time.time()
     source, wcs, meta, residuals, coefficients = load_residuals(
-        args.fits, args.gaia_cache, args.residual_cache, bin_hours=settings["bin_hours"]
+        args.fits, args.gaia_cache, args.residual_cache, bin_hours=settings["bin_hours"],
+        epsf_solver=settings["epsf_solver"],
     )
     use_bins, rejection_meta = quality_bins(residuals, coefficients, background_sigma=settings["background_outlier_sigma"])
     tm = source.time[use_bins]

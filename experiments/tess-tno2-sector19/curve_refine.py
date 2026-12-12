@@ -367,6 +367,7 @@ def refine_from_metrics(fits_path, metrics_path, rank=None, production_chain_met
     refined["time_offset_range_days"] = [float(np.min(tau)), float(np.max(tau))]
     refined["rate_half_step_day"] = float((np.max(tau) - np.min(tau)) / 2.0)
     refined["sky"] = sky_position_and_rate(wcs, refined, slope_offset=slope_offset)
+    refined["schema"] = "tno2-curve-refine-v2-lineage" if candidate.get("selection") == "blind-production-chain-position" else "tno2-curve-refine-v1"
     refined["input_candidate"] = candidate
     if candidate.get("selection") == "blind-production-chain-position":
         refined["candidate_lineage"] = {

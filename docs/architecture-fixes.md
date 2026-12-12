@@ -25,8 +25,9 @@ This document records what was changed after `docs/architecture-review.md`, what
 - ZTF `obsjd` is treated as UTC for metadata windows/night grouping and converted to TDB for ephemeris evaluation. Regenerated archive/scan artifacts record both scales and input manifests.
 - CPU/GPU equivalence regression now covers a small curved-path production-like cube, not only tiny linear algebra examples.
 - Scan/archive/subset/injection/cross-filter/coverage artifacts now include schema versions, time-scale declarations, and SHA256 input manifests.
-- `run_lineage_downstream.py` is the replayable downstream driver. It regenerates archives, scans, persistence/injection/cross-filter checks, PS1/IGAPS/MPEC diagnostics, independent-chain convergence, manifests, and the lineage audit in dependency order.
-- IGAPS catalog and population-control census cones are pinned to the same canonical center. The moving posterior prediction is used for association, while the fixed cone is used only for byte-reproducible HTTP catalog caching when the prediction is inside it.
+- `run_lineage_downstream.py` is the replayable downstream driver. It regenerates archives, scans, persistence/injection/cross-filter checks, PS1/IGAPS/MPEC diagnostics, independent-chain convergence, manifests, and the lineage audit in dependency order; artifact paths are resolved relative to the experiment directory so replay does not depend on the caller cwd.
+- IGAPS catalog and population-control census cones are pinned to the same canonical center. The moving posterior prediction is used for association and for the nearest-neighbor chance-alignment radius, while the fixed cone is used only for byte-reproducible HTTP catalog caching when the prediction is inside it.
+- `lineage_audit.py` now compares the actual downstream astrometry/covariance inputs against each measurement artifact and exits nonzero when any lineage check fails. `false_alarm_ensemble.py` can consume truth sidecars even without a legacy scan-metrics file, and independent-chain convergence metrics can be written without a production-reference posterior rather than crashing after the chains finish.
 
 ## Numerical impact of the lineage correction
 
@@ -81,7 +82,7 @@ The 2023 zr result remains positive, but the conservative scan-family control is
 
 ## End-to-end audit status
 
-`lineage-audit-metrics.json` currently passes all 37 checked downstream posterior-input artifacts. The audit verifies exact production-chain positions/ranks into the TESS measurements, confirms production scan/chain artifacts are truth-free, and matches the regenerated posterior SHA256 plus TDB ephemeris declarations across ZTF archives, scans, persistence/injection/cross-filter/coverage artifacts, IGAPS validation artifacts, and independent-chain convergence. This is an artifact-lineage audit, not proof that no out-of-band human inspection ever occurred.
+`lineage-audit-metrics.json` currently passes all 37 checked downstream posterior-input artifacts. The audit verifies exact production-chain positions/ranks into the TESS measurements, requires the downstream orbital inputs to carry the same measurement astrometry and covariance as those artifacts, confirms production scan/chain artifacts are truth-free, and matches the regenerated posterior SHA256 plus TDB ephemeris declarations across ZTF archives, scans, persistence/injection/cross-filter/coverage artifacts, IGAPS validation artifacts, and independent-chain convergence. This is an artifact-lineage audit, not proof that no out-of-band human inspection ever occurred.
 
 ## Deliberately not closed in this fix round
 

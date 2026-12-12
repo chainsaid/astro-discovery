@@ -1092,6 +1092,7 @@ def scan_file(args):
     ])
     consistent_candidates = [row for row in calibrations if row["paper_consistency"]["passed"]]
     result = blind_search.json_ready({
+        "schema": "tno2-matched-filter-scan-v2-truthfree",
         "mode": "blind curve-aware Gaussian matched-filter scan; benchmark truth scoring is a separate post-selection artifact",
         "path_model": "exact tabulated TESS-spacecraft parallax path residuals scaled in inverse distance, plus trial-linear motion",
         "matched_filter": filter_meta,

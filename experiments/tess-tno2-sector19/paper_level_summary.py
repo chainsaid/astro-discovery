@@ -590,6 +590,8 @@ def main():
                     row["semimajor_axis_au"] for row in ztf_2023_extended_posterior["planetary_state_posterior"]["sampling_diagnostics"]["walker_element_medians"]
                 ),
                 "max_rank_normalized_split_rhat": ztf_2023_extended_posterior["planetary_state_posterior"]["sampling_diagnostics"]["max_rank_normalized_split_rhat"],
+                "max_folded_split_rhat": ztf_2023_extended_posterior["planetary_state_posterior"]["sampling_diagnostics"]["max_folded_split_rhat"],
+                "max_reference_split_rhat": ztf_2023_extended_posterior["planetary_state_posterior"]["sampling_diagnostics"]["max_reference_split_rhat"],
                 "min_effective_sample_size": ztf_2023_extended_posterior["planetary_state_posterior"]["sampling_diagnostics"]["min_effective_sample_size"],
                 "autocorrelation_estimates_reliable": ztf_2023_extended_posterior["planetary_state_posterior"]["sampling_diagnostics"]["autocorrelation_estimates_reliable"],
                 "passes_reference_convergence_thresholds": ztf_2023_extended_posterior["planetary_state_posterior"]["sampling_diagnostics"]["passes_reference_convergence_thresholds"],

@@ -246,9 +246,12 @@ def autocorrelation_summary(values):
 
 
 def convergence_entry(values):
+    values = np.asarray(values, dtype=float)
     tau, ess, reliable = autocorrelation_summary(values)
+    folded = np.abs(values - np.median(values))
     return {
         "rank_normalized_split_rhat": split_rhat_1d(rank_normalized(values)),
+        "folded_split_rhat": split_rhat_1d(rank_normalized(folded)),
         "raw_split_rhat": split_rhat_1d(values),
         "integrated_autocorrelation_steps": float(np.max(tau)),
         "effective_sample_size": float(np.min(ess)),
@@ -312,8 +315,11 @@ def sampling_diagnostics_from_chain(chain_by_step, log_prob_by_step):
     }
     all_entries = list(parameter_diagnostics.values()) + list(element_diagnostics.values())
     finite_rhat = [entry["rank_normalized_split_rhat"] for entry in all_entries if np.isfinite(entry["rank_normalized_split_rhat"])]
+    finite_folded_rhat = [entry["folded_split_rhat"] for entry in all_entries if np.isfinite(entry["folded_split_rhat"])]
     finite_ess = [entry["effective_sample_size"] for entry in all_entries if np.isfinite(entry["effective_sample_size"])]
     max_rhat = max(finite_rhat) if finite_rhat else float("nan")
+    max_folded_rhat = max(finite_folded_rhat) if finite_folded_rhat else float("nan")
+    max_reference_rhat = max(max_rhat, max_folded_rhat)
     min_ess = min(finite_ess) if finite_ess else 0.0
     reliable = all(entry["autocorrelation_estimate_reliable"] for entry in all_entries)
     return {
@@ -322,15 +328,17 @@ def sampling_diagnostics_from_chain(chain_by_step, log_prob_by_step):
         "parameter_convergence": parameter_diagnostics,
         "orbital_element_convergence": element_diagnostics,
         "max_rank_normalized_split_rhat": float(max_rhat),
+        "max_folded_split_rhat": float(max_folded_rhat),
+        "max_reference_split_rhat": float(max_reference_rhat),
         "min_effective_sample_size": float(min_ess),
         "autocorrelation_estimates_reliable": bool(reliable),
-        "passes_reference_convergence_thresholds": bool(reliable and max_rhat < 1.01 and min_ess >= 400.0),
+        "passes_reference_convergence_thresholds": bool(reliable and max_reference_rhat < 1.01 and min_ess >= 400.0),
         "reference_thresholds": {
-            "max_rank_normalized_split_rhat": 1.01,
+            "max_reference_split_rhat": 1.01,
             "min_effective_sample_size": 400,
             "autocorrelation_minimum_length_per_tau": 50,
         },
-        "note": "Rank-normalized split-Rhat and Sokal integrated-autocorrelation estimates are formal MCMC diagnostics, not a proof of convergence. Orbital-element diagnostics use nonlinear transformations of the Cartesian chain.",
+        "note": "Rank-normalized split-Rhat, folded split-Rhat, and Sokal integrated-autocorrelation estimates are formal MCMC diagnostics, not a proof of convergence. Folded split-Rhat diagnoses disagreement about posterior scale. Orbital-element diagnostics use nonlinear transformations of the Cartesian chain.",
     }
 
 

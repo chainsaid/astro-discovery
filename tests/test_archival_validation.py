@@ -1451,6 +1451,16 @@ class ArchivalValidationHelpers(unittest.TestCase):
         self.assertLess(stationary_rhat, 1.1)
         self.assertGreater(offset_rhat, stationary_rhat + 0.1)
 
+    def test_folded_split_rhat_detects_walker_scale_offsets(self):
+        rng = np.random.default_rng(4)
+        values = np.column_stack([
+            rng.normal(scale=scale, size=200)
+            for scale in (1.0, 1.0, 0.2, 0.2)
+        ])
+        entry = orbit_state_posterior.convergence_entry(values)
+        self.assertLess(entry["rank_normalized_split_rhat"], 1.01)
+        self.assertGreater(entry["folded_split_rhat"], 1.2)
+
     def test_posterior_sampling_diagnostics_keep_walker_and_step_axes(self):
         chain = np.zeros((4, 2, 6))
         for step in range(4):

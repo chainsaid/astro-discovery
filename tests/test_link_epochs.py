@@ -8,7 +8,7 @@ sys.path.insert(0, str(EXPERIMENT))
 try:
     import numpy as np
 
-    from link_epochs import fit_chain
+    from link_epochs import fit_chain, forward_candidate_rows
 except ImportError as exc:  # experiment dependencies are optional for the stdlib framework tests
     np = None
     IMPORT_ERROR = exc
@@ -58,6 +58,30 @@ class LinkEpochs(unittest.TestCase):
         self.assertAlmostEqual(fit["heliocentric_rate_eta_deg_day"], expected[3], places=10)
         self.assertAlmostEqual(fit["parallax_deg"], expected[4], places=10)
         self.assertAlmostEqual(fit["distance_au"], 57.29577951308232 / expected[4], places=7)
+
+    def test_forward_candidates_prefer_current_consistency_filtered_rows(self):
+        rows, source = forward_candidate_rows({
+            "post_selection_consistency_filtered_candidates": [{"rank": 3}],
+            "consistent_candidates": [{"rank": 2}],
+            "forward_time": {"clustered_candidates": [{"rank": 1}]},
+        })
+        self.assertEqual(rows, [{"rank": 3}])
+        self.assertEqual(source, "consistency-filtered")
+
+    def test_forward_candidates_accept_legacy_consistency_rows_before_raw_clusters(self):
+        rows, source = forward_candidate_rows({
+            "consistent_candidates": [{"rank": 2}],
+            "forward_time": {"clustered_candidates": [{"rank": 1}]},
+        })
+        self.assertEqual(rows, [{"rank": 2}])
+        self.assertEqual(source, "consistency-filtered")
+
+        rows, source = forward_candidate_rows({
+            "forward_time": {"clustered_candidates": [{"rank": 1}]},
+        })
+        self.assertEqual(rows, [{"rank": 1}])
+        self.assertEqual(source, "raw-forward-clusters")
+
 
 
 if __name__ == "__main__":

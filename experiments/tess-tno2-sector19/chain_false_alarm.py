@@ -4,7 +4,7 @@ import heapq
 import itertools
 import json
 import math
-from concurrent.futures import ProcessPoolExecutor
+import multiprocessing
 from pathlib import Path
 
 import numpy as np
@@ -300,12 +300,12 @@ def summarize_chain_bootstrap(prepared, templates, jobs, expected_count, ra_ref,
         }
 
     if int(workers) > 1 and int(expected_count) > 1:
-        with ProcessPoolExecutor(
-            max_workers=int(workers),
+        with multiprocessing.Pool(
+            processes=int(workers),
             initializer=_initialize_chain_bootstrap,
             initargs=initargs,
-        ) as executor:
-            return consume(executor.map(_scan_chain_bootstrap, jobs, chunksize=int(chunksize)))
+        ) as pool:
+            return consume(pool.imap(_scan_chain_bootstrap, jobs, chunksize=int(chunksize)))
     _initialize_chain_bootstrap(*initargs)
     return consume(map(_scan_chain_bootstrap, jobs))
 

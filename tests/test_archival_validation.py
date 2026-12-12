@@ -894,7 +894,20 @@ class ArchivalValidationHelpers(unittest.TestCase):
         self.assertAlmostEqual(value, 21.038461538461537)
         self.assertAlmostEqual(error, 0.09805806760209324)
 
+    def test_igaps_posterior_cloud_note_distinguishes_inside_and_outside(self):
+        outside_note, outside_within, outside_fraction = igaps_catalog_validation.posterior_cloud_note(
+            1.5, [0.1, 0.2, 0.3]
+        )
+        self.assertFalse(outside_within)
+        self.assertEqual(outside_fraction, 0.0)
+        self.assertIn("does not include", outside_note)
 
+        inside_note, inside_within, inside_fraction = igaps_catalog_validation.posterior_cloud_note(
+            0.2, [0.1, 0.2, 0.3, 0.4]
+        )
+        self.assertTrue(inside_within)
+        self.assertEqual(inside_fraction, 0.75)
+        self.assertIn("lies within", inside_note)
 
     def test_igaps_multi_detection_positions_use_catalog_offsets(self):
         association = {

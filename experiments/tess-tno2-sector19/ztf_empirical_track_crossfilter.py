@@ -297,8 +297,11 @@ def main():
             ]
             omitted_rows = [reference["rows"][index] for index in indices]
             omitted_time = np.array([float(row["jd"]) for row in omitted_rows], dtype=float) - anchor_jd
+            omitted_clipped, omitted_inverse_variance, _ = masked_local_inverse_variance(
+                reference["raw_cube"][indices], omitted_rows
+            )
             omitted_fit = scan_correction_family(
-                reference["clipped"][indices], reference["inverse_variance"][indices],
+                omitted_clipped, omitted_inverse_variance,
                 reference["dx"][indices], reference["dy"][indices],
                 omitted_time, grid, workers=args.workers, include_controls=False,
             )

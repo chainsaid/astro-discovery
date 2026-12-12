@@ -12,6 +12,21 @@ from blind_search import json_ready
 SECTORS = ("s19", "s59", "s73")
 
 
+ASTROMETRY_KEYS = ("jd", "ra_deg", "dec_deg", "dra_deg_day", "ddec_deg_day")
+
+
+def measurement_inputs_match(measurement, row):
+    observation = measurement["observation"]
+    covariance_equal = np.array_equal(
+        np.asarray(observation["measurement_covariance"], dtype=float),
+        np.asarray(row.get("measurement_covariance"), dtype=float),
+    )
+    return covariance_equal and all(
+        float(row.get(key, np.nan)) == float(observation[key])
+        for key in ASTROMETRY_KEYS
+    )
+
+
 def load_json(path):
     return json.loads(Path(path).read_text(encoding="utf-8"))
 
@@ -130,6 +145,10 @@ def audit_lineage(root=Path(".")):
             "ps1_input_lineage_matches": int(ps1_lineage.get("epoch_rank", -1)) == expected_rank,
             "extended_refit_lineage_matches": int(extended_lineage.get("epoch_rank", -1)) == expected_rank,
             "posterior_input_lineage_matches": int(posterior_lineage.get("epoch_rank", -1)) == expected_rank,
+            "observation_astrometry_matches_measurement": measurement_inputs_match(measurement, tess_rows[sector]),
+            "ps1_input_astrometry_matches_measurement": measurement_inputs_match(measurement, ps1_rows[sector]),
+            "extended_refit_astrometry_matches_measurement": measurement_inputs_match(measurement, extended_rows[sector]),
+            "posterior_input_astrometry_matches_measurement": measurement_inputs_match(measurement, posterior_rows[sector]),
             "production_chain_artifact_is_truth_free": "post_selection_position_errors_px" not in chain,
             "production_scan_artifact_is_truth_free": not any(
                 key in scan_metrics for key in (

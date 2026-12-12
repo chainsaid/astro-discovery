@@ -1038,6 +1038,22 @@ class ArchivalValidationHelpers(unittest.TestCase):
         absolute = Path("/tmp/example-output.json")
         self.assertEqual(run_lineage_downstream.experiment_path(absolute), absolute)
 
+    def test_lineage_measurement_input_match_detects_stale_astrometry(self):
+        measurement = {
+            "observation": {
+                "jd": 2459000.5,
+                "ra_deg": 10.0,
+                "dec_deg": 20.0,
+                "dra_deg_day": -0.01,
+                "ddec_deg_day": 0.002,
+                "measurement_covariance": [[1.0, 0.0], [0.0, 2.0]],
+            }
+        }
+        row = dict(measurement["observation"])
+        self.assertTrue(lineage_audit.measurement_inputs_match(measurement, row))
+        row["ra_deg"] += 1e-10
+        self.assertFalse(lineage_audit.measurement_inputs_match(measurement, row))
+
     def test_lineage_audit_cli_fails_when_audit_fails(self):
         failed = {
             "all_passed": False,

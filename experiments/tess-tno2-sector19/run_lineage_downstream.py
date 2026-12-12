@@ -18,6 +18,14 @@ def experiment_path(path):
     return path if path.is_absolute() else ROOT / path
 
 
+def experiment_relative_path(path):
+    path = Path(path)
+    try:
+        return path.relative_to(ROOT)
+    except ValueError:
+        return path
+
+
 def archive_cmd(seasons, out, cache, metadata_cache, filtercode="zr", tap=False, jd_range=None, one_per_night=False, min_maglimit=20.0):
     cmd = [
         PY, "ztf_extended_archive.py",
@@ -243,10 +251,12 @@ def main():
         elapsed = time.time() - started
         if completed.returncode != 0:
             raise SystemExit(f"stage {name} failed with exit code {completed.returncode}")
-        out = experiment_path(cmd[cmd.index("--out") + 1])
+        raw_out = Path(cmd[cmd.index("--out") + 1])
+        out = experiment_path(raw_out)
         artifact = out / "ztf-extended-validation-metrics.json" if out.is_dir() else out
+        artifact = experiment_relative_path(artifact)
         artifacts.append(artifact)
-        results.append({"name": name, "command": cmd, "elapsed_seconds": elapsed, "output": str(out), "manifest_artifact": str(artifact)})
+        results.append({"name": name, "command": cmd, "elapsed_seconds": elapsed, "output": str(raw_out), "manifest_artifact": str(artifact)})
         print(json.dumps({"stage": name, "status": "finished", "elapsed_seconds": elapsed}), flush=True)
     manifest_out = experiment_path(args.manifest_out)
     write_manifest(

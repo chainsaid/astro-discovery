@@ -1059,6 +1059,11 @@ class ArchivalValidationHelpers(unittest.TestCase):
         )
         absolute = Path("/tmp/example-output.json")
         self.assertEqual(run_lineage_downstream.experiment_path(absolute), absolute)
+        self.assertEqual(
+            run_lineage_downstream.experiment_relative_path(run_lineage_downstream.ROOT / "x.json"),
+            Path("x.json"),
+        )
+        self.assertEqual(run_lineage_downstream.experiment_relative_path(absolute), absolute)
 
     def test_lineage_measurement_input_match_detects_stale_astrometry(self):
         measurement = {

@@ -80,6 +80,19 @@ The adapter writes schema `astro-mining-ztf-archive-validation-v1` for completed
 
 ZTF peak/center scores remain empirical spatial-noise diagnostics. They are posterior-free and chain-guided, but they are not independent blind archive discovery and not formal false-alarm probabilities.
 
+## Batch field-selection contract
+
+Schema `astro-mining-field-selection-v1` is the pre-acquisition gate for batch pilots. The selector samples a configurable ecliptic longitude/latitude grid, converts each point to ICRS, filters low Galactic-latitude crowding risk and future/unwanted sectors, queries TESScut sector coverage with optional retry/delay/cache, and ranks candidate fields by epoch count, sector-number span, and proximity to the ecliptic plane. A greedy minimum-separation filter prevents nearly duplicate grid points from consuming the field budget.
+
+The generator writes two artifacts:
+
+- a frozen `astro-mining-pilot-config-v1` containing explicit field/epoch RA/Dec/sector acquisition entries, with template-relative paths rebased to the output config directory;
+- an `astro-mining-field-selection-result-v1` evidence artifact with constraints, coverage errors, evaluated/rejected grid points, selected sectors, budget, and stop criteria.
+
+This separation matters scientifically and operationally: the live coverage service is used only during selection, while the mining run consumes immutable coordinates. Sector coverage is geometric coverage only; it is not proof that a cutout is uncrowded, downloadable, or scientifically useful. Budget and stop criteria are explicit selection-policy metadata, but the sequential runner does not yet enforce GPU-hour or archive-count counters.
+
+`experiments/tess-tno2-sector19/mining-field-selection-ecliptic-pilot.json` is the first controlled selection configuration. It samples the ecliptic plane region on a 15 degree longitude grid at ecliptic latitudes -15/-5/0/+5/+15 degrees, requires at least two public mature sectors (`max_sector=96`), selects at most ten fields and three spaced epochs per field, and enables scan-matched injection, screening, measurement, and ZTF archive validation in the generated pilot. The generated v0 artifact selects ten fields and thirty acquisition/scan epochs; the frozen pilot config is `mining-pilot-ecliptic-multiepoch-v0.json`, and `mining-field-selection-ecliptic-pilot-result.json` records the grid-level reasons and coverage evidence.
+
 ## Configuration schema
 
 Mining pilots use schema `astro-mining-pilot-config-v1`. A production-oriented config has:
@@ -210,6 +223,7 @@ This regression protects the adapter boundary: changing orchestration must not c
 Solved now:
 
 - repeatable field/epoch configuration instead of copied shell commands;
+- batch field selection from cached TESScut sector coverage with explicit sky/sector/budget constraints;
 - deterministic acquisition output paths;
 - production truth-free command construction;
 - field-centric batching with independent cross-epoch chains;
@@ -224,7 +238,7 @@ Solved now:
 
 Still open before scale-up:
 
-1. **Batch acquisition.** TESScut acquisition is sequential and unthrottled; a real pilot needs retry, rate-limit, checksum, and partial-failure handling.
+1. **Batch acquisition.** TESScut acquisition is sequential and unthrottled; a real pilot needs stronger checksum and partial-failure handling. Field-selection coverage queries have retry/delay/cache controls, but image acquisition does not yet enforce them.
 2. **Scan kernel extraction.** CPU/GPU kernels remain inside experiment scripts. Extract them only after pilot throughput measurements show which interface is actually needed.
 3. **Additional archives.** PS1/IGAPS validation remains expert-driven and posterior-guided; only ZTF has a generalized adapter.
 4. **Formal coverage and false-alarm semantics.** Mining-pilot scan/control/injection statistics remain conditional empirical diagnostics, not all-sky probabilities.
@@ -233,4 +247,4 @@ Still open before scale-up:
 
 ## Next implementation gate
 
-Do not start a 30-50-cutout pilot merely because the runner exists. First define the pilot selection configuration: sky regions, sectors, maximum epochs per field, scan/injection budget, archive budget, and stop criteria. The screening and archive gates are now present, but field selection still decides whether GPU time produces reviewable leads.
+Do not start a 30-50-cutout pilot merely because the runner and selector exist. First run the small ten-field selection as a controlled pilot, measure acquisition/scan throughput and false-lead composition, and enforce budget counters in the runner before expanding. The screening and archive gates are present, but field quality and GPU cost still decide whether batch mining produces reviewable leads.

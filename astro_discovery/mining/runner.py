@@ -24,11 +24,15 @@ def sha256_file(path: str | Path, chunk_size: int = 1024 * 1024) -> str:
 
 def artifact_info(path: str | Path) -> dict:
     path = Path(path)
-    return {
+    stat = path.stat()
+    row = {
         "path": str(path),
-        "sha256": sha256_file(path),
-        "bytes": path.stat().st_size,
+        "bytes": stat.st_size,
+        "mtime_ns": stat.st_mtime_ns,
     }
+    if stat.st_size <= 100 * 1024 * 1024:
+        row["sha256"] = sha256_file(path)
+    return row
 
 
 def input_state(path_value: str) -> dict:

@@ -6,6 +6,7 @@ covariance in reference-pixel position and rate, including their shared error
 covariance, rather than assigning independent ad hoc position/rate sigmas.
 """
 import argparse
+import hashlib
 import json
 import time
 from pathlib import Path
@@ -22,6 +23,7 @@ from matched_filter_scan import (
 )
 from tess_ephemeris import TessEphemeris
 from orbit_fit import SkyObservation, json_ready
+from production_chain_validation import CHAIN_SCHEMA, SCAN_SCHEMA, validate_scan_fits_identity
 
 
 def quadratic_design(step_xy=0.5, step_v=0.04):
@@ -434,7 +436,10 @@ def main():
     parser.add_argument("--step-v", type=float, default=0.04)
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
-    scan_metrics = json.loads(args.scan_metrics.read_text(encoding="utf-8"))
+    scan_bytes = args.scan_metrics.read_bytes()
+    scan_metrics = json.loads(scan_bytes)
+    fits_hash = validate_scan_fits_identity(scan_metrics, args.fits, args.scan_metrics)
+    scan_hash = hashlib.sha256(scan_bytes).hexdigest()
     if args.benchmark_truth_selected:
         if args.benchmark_truth_score is None:
             raise ValueError("--benchmark-truth-selected requires --benchmark-truth-score")
@@ -442,7 +447,21 @@ def main():
         candidate = candidate_near_truth(truth_score_metrics)
         candidate["selection"] = "benchmark-truth-nearest-match"
     else:
-        production_chain_metrics = json.loads(args.production_chain_metrics.read_text(encoding="utf-8"))
+        if scan_metrics.get("schema") != SCAN_SCHEMA:
+            raise ValueError("production measurement requires truth-free scan metrics")
+        chain_bytes = args.production_chain_metrics.read_bytes()
+        production_chain_metrics = json.loads(chain_bytes)
+        if production_chain_metrics.get("schema") != CHAIN_SCHEMA:
+            raise ValueError("production measurement requires a truth-free chain")
+        sector = scan_metrics.get("sector")
+        epoch = args.chain_epoch_label or (None if sector is None else f"s{int(sector)}")
+        binding = production_chain_metrics.get("epoch_inputs", {}).get(epoch)
+        if not isinstance(binding, dict):
+            raise ValueError(f"production chain lacks a verified input binding for {epoch}; regenerate the chain")
+        if binding.get("fits_sha256") != fits_hash:
+            raise ValueError(f"production chain FITS hash does not match epoch {epoch}")
+        if binding.get("scan_metrics_sha256") != scan_hash:
+            raise ValueError(f"production chain scan metrics hash does not match epoch {epoch}")
         try:
             candidate = candidate_from_production_chain(
                 scan_metrics, production_chain_metrics,
@@ -461,7 +480,10 @@ def main():
                     "scan_metrics": str(args.scan_metrics),
                     "production_chain_metrics": str(args.production_chain_metrics),
                     "selection": "blind-production-chain",
-                    "epoch": args.chain_epoch_label,
+                    "epoch": epoch,
+                    "fits_sha256": fits_hash,
+                    "scan_metrics_sha256": scan_hash,
+                    "production_chain_sha256": hashlib.sha256(chain_bytes).hexdigest(),
                     "physical_chain_rank": int(args.physical_chain_rank),
                 },
             }
@@ -503,6 +525,9 @@ def main():
             "selection": candidate["selection"],
             "epoch": candidate.get("epoch"),
             "epoch_rank": candidate.get("rank"),
+            "fits_sha256": fits_hash,
+            "scan_metrics_sha256": scan_hash,
+            "production_chain_sha256": None if args.benchmark_truth_selected else hashlib.sha256(chain_bytes).hexdigest(),
             "physical_chain_rank": candidate.get("physical_chain_rank"),
         },
         "measurement": measurement,

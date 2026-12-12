@@ -6,10 +6,15 @@ import json
 from pathlib import Path
 
 import numpy as np
+from astropy.io import fits
 
 import chain_false_alarm as cf
 import link_epochs as le
 from blind_search import json_ready
+
+SCAN_SCHEMA = "tno2-matched-filter-scan-v2-truthfree"
+CHAIN_SCHEMA = "tno2-production-chain-validation-v2-truthfree"
+
 
 def file_sha256(path):
     digest = hashlib.sha256()
@@ -30,14 +35,53 @@ def circular_mean_ra_deg(values):
 
 def validate_scan_fits_identity(metrics, fits_path, metrics_path):
     expected = metrics.get("fits_sha256")
-    if expected is None:
-        return
+    if not isinstance(expected, str) or len(expected) != 64 or any(c not in "0123456789abcdef" for c in expected):
+        raise ValueError(f"{metrics_path}: scan metrics lack a valid fits_sha256; regenerate the scan")
     actual = file_sha256(fits_path)
     if actual != expected:
         raise ValueError(
             f"{metrics_path}: scan metrics were produced for FITS sha256 {expected}, "
             f"but {fits_path} has sha256 {actual}"
         )
+    return actual
+
+
+def observation_window(fits_path):
+    """Use the raw cutout's corrected TESS cadence times, not its configured label."""
+    with fits.open(fits_path) as hdul:
+        primary, pixels = hdul[0].header, hdul[1]
+        def header(key, default=None):
+            return pixels.header.get(key, primary.get(key, default))
+
+        sector = int(header("SECTOR", 0))
+        if sector < 1 or header("BJDREFI") != 2457000 or header("BJDREFF", 0) != 0 or header("TIMESYS") != "TDB":
+            raise ValueError(f"{fits_path}: expected a sector and TESS BTJD/TDB cadence metadata")
+        times = np.asarray(pixels.data["TIME"], dtype=float)
+        if "TIMECORR" in pixels.columns.names:
+            times = times - np.asarray(pixels.data["TIMECORR"], dtype=float)
+        times = times[np.isfinite(times)]
+        if times.size < 2 or times.min() == times.max():
+            raise ValueError(f"{fits_path}: fewer than two distinct finite cadences")
+        return {"sector": sector, "start_btjd": float(times.min()), "end_btjd": float(times.max())}
+
+
+def validate_epoch_isolation(prepared):
+    seen_labels, seen_fits, seen_scans = set(), set(), set()
+    for epoch in prepared:
+        label, source = epoch["label"], epoch["epoch_input"]
+        if label in seen_labels:
+            raise ValueError(f"duplicate epoch label {label}")
+        if source["fits_sha256"] in seen_fits or source["scan_metrics_sha256"] in seen_scans:
+            raise ValueError(f"epoch {label} reuses an earlier epoch's FITS or scan metrics")
+        seen_labels.add(label)
+        seen_fits.add(source["fits_sha256"])
+        seen_scans.add(source["scan_metrics_sha256"])
+    previous = None
+    for epoch in sorted(prepared, key=lambda item: item["epoch_input"]["start_btjd"]):
+        if previous and epoch["epoch_input"]["start_btjd"] <= previous["epoch_input"]["end_btjd"]:
+            raise ValueError(f"observation windows overlap: {previous['label']} and {epoch['label']}")
+        previous = epoch
+
 
 
 
@@ -58,15 +102,30 @@ def production_consistency_candidates(metrics):
     return rows
 
 
-def prepare_production_epoch(label, fits_path, metrics_path):
-    metrics = json.loads(Path(metrics_path).read_text(encoding="utf-8"))
-    validate_scan_fits_identity(metrics, fits_path, metrics_path)
+def prepare_production_epoch(label, fits_path, metrics_path, expected_sector=None):
+    scan_bytes = Path(metrics_path).read_bytes()
+    metrics = json.loads(scan_bytes)
+    if metrics.get("schema") != SCAN_SCHEMA:
+        raise ValueError(f"{metrics_path}: production linking requires truth-free scan metrics")
+    fits_hash = validate_scan_fits_identity(metrics, fits_path, metrics_path)
+    observation = observation_window(fits_path)
+    if metrics.get("sector") != observation["sector"] or (
+        expected_sector is not None and expected_sector != observation["sector"]
+    ):
+        raise ValueError(f"epoch {label}: configured, scan and FITS sectors do not agree")
+    reference_epoch = float(metrics["reference_epoch_btjd"])
+    if not observation["start_btjd"] <= reference_epoch <= observation["end_btjd"]:
+        raise ValueError(f"epoch {label}: scan reference time is outside the FITS observation window")
     candidates = production_consistency_candidates(metrics)
     converted, crval = cf.convert_candidates(fits_path, candidates, slope_offset=0.0)
     return {
         "label": label,
         "metrics": metrics,
-        "reference_epoch_btjd": float(metrics["reference_epoch_btjd"]),
+        "reference_epoch_btjd": reference_epoch,
+        "epoch_input": {
+            **observation, "fits_sha256": fits_hash,
+            "scan_metrics_sha256": hashlib.sha256(scan_bytes).hexdigest(),
+        },
         "time_offset_range_days": metrics.get("time_offset_range_days", [-12.5, 12.5]),
         "crval": crval,
         "candidates": converted,
@@ -75,6 +134,7 @@ def prepare_production_epoch(label, fits_path, metrics_path):
 
 
 def link_production_epochs(prepared, use_tess=True, ephemeris_cache="tess-ephemeris-cache", ephemeris_step_hours=3.0, ephemeris_cache_only=False, position_sigma_deg=0.003, velocity_sigma_deg_day=0.0002):
+    validate_epoch_isolation(prepared)
     ra_ref = circular_mean_ra_deg([item["crval"][0] for item in prepared])
     dec_ref = float(np.mean([item["crval"][1] for item in prepared]))
     templates = [{
@@ -124,6 +184,7 @@ def annotate_benchmark(linked, truth_scores):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--epoch", nargs=3, action="append", required=True, metavar=("LABEL", "FITS", "MATCHED_METRICS"))
+    parser.add_argument("--expected-sector", nargs=2, action="append", default=[], metavar=("LABEL", "SECTOR"))
     parser.add_argument("--out", type=Path, default=Path("production-chain-validation-metrics.json"))
     parser.add_argument("--position-sigma-deg", type=float, default=0.003)
     parser.add_argument("--velocity-sigma-deg-day", type=float, default=0.0002)
@@ -138,8 +199,11 @@ def main():
     if len(args.epoch) < 2:
         parser.error("production chain validation requires at least two epochs")
 
+    expected_sectors = {label: int(sector) for label, sector in args.expected_sector}
+    if len(expected_sectors) != len(args.expected_sector) or set(expected_sectors) - {item[0] for item in args.epoch}:
+        parser.error("--expected-sector must name a unique configured epoch")
     prepared = [
-        prepare_production_epoch(label, fits_path, metrics_path)
+        prepare_production_epoch(label, fits_path, metrics_path, expected_sector=expected_sectors.get(label))
         for label, fits_path, metrics_path in args.epoch
     ]
     linked, tangent_reference = link_production_epochs(
@@ -158,10 +222,11 @@ def main():
     physical = [row for row in linked if row["physical_distance"]]
     top = physical[0] if physical else None
     result = json_ready({
-        "schema": "tno2-production-chain-validation-v2-truthfree",
+        "schema": CHAIN_SCHEMA,
         "mode": "production consistency-filtered matched-filter cross-epoch chain validation; benchmark truth is absent from this production artifact",
         "candidate_selection": "raw-scan clustered candidates passing Han-style calibrated-S/N and segment-consistency cuts",
         "candidate_counts": {item["label"]: item["candidate_count"] for item in prepared},
+        "epoch_inputs": {item["label"]: item["epoch_input"] for item in prepared},
         "chain_count": int(len(linked)),
         "physical_chain_count": int(len(physical)),
         "tangent_reference": tangent_reference,

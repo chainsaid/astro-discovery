@@ -210,6 +210,26 @@ class MiningPlannerTest(unittest.TestCase):
             self.assertFalse(any("gaia-dr3-cache" in path for path in measurement.inputs))
             self.assertFalse(any("gaia-residual-cache" in path for path in measurement.inputs))
 
+
+    def test_scanless_shared_metric_directories_use_per_epoch_cache_paths(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            overrides = {
+                "stages": {"scan": False, "chain": True, "triage": False, "measurement": True},
+                "epochs": [
+                    {"label": "s19", "sector": 19, "fits": "a.fits", "scan_metrics": "scan-a.json"},
+                    {"label": "s59", "sector": 59, "fits": "b.fits", "scan_metrics": "scan-b.json"},
+                ],
+            }
+            config = load_config(write_config(Path(tmp), overrides=overrides))
+            plan = build_plan(config, python="python-test")
+            commands = {
+                stage.metadata["epoch"]: " ".join(stage.command)
+                for stage in plan.stages if stage.name.startswith("measurement")
+            }
+            self.assertIn("scans/s19/gaia-residual-cache.npz", commands["s19"])
+            self.assertIn("scans/s59/gaia-residual-cache.npz", commands["s59"])
+            self.assertNotIn("scan-a.json", commands["s59"])
+
     def test_benchmark_plan_isolated_to_post_selection_sidecars(self):
         with tempfile.TemporaryDirectory() as tmp:
             overrides = {
@@ -221,8 +241,10 @@ class MiningPlannerTest(unittest.TestCase):
                 ],
             }
             config = load_config(write_config(Path(tmp), overrides=overrides))
-            (Path(tmp) / "gaia-dr3-cache.ecsv").write_text("cache", encoding="utf-8")
-            (Path(tmp) / "gaia-residual-cache.npz").write_bytes(b"cache")
+            cache_dir = Path(tmp) / "work" / "fields" / "default" / "scans" / "s19"
+            cache_dir.mkdir(parents=True, exist_ok=True)
+            (cache_dir / "gaia-dr3-cache.ecsv").write_text("cache", encoding="utf-8")
+            (cache_dir / "gaia-residual-cache.npz").write_bytes(b"cache")
             plan = build_plan(config, python="python-test")
             names = [stage.name for stage in plan.stages]
             self.assertEqual(names[0], "chain")

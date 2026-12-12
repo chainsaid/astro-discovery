@@ -6,6 +6,7 @@ import json
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
+from collections import Counter
 from typing import Any
 
 from .config import FieldConfig, MiningPilotConfig
@@ -114,6 +115,13 @@ def scan_metrics_path(config: MiningPilotConfig, field: FieldConfig, epoch) -> P
         return scan_dir(config, field, epoch.label) / f"matched-filter-scan-metrics-{epoch.label}.json"
     return epoch.scan_metrics
 
+def measurement_cache_dir(config: MiningPilotConfig, field: FieldConfig, epoch, shared_metrics_parents: set[Path]) -> Path:
+    metrics_parent = scan_metrics_path(config, field, epoch).parent
+    if metrics_parent in shared_metrics_parents:
+        return scan_dir(config, field, epoch.label)
+    return metrics_parent
+
+
 
 def acquired_fits_path(config: MiningPilotConfig, field: FieldConfig, epoch) -> Path:
     return epoch.fits or (field_root(config, field) / "raw" / f"{epoch.label}.fits")
@@ -209,6 +217,9 @@ def build_plan(config: MiningPilotConfig, python: str | None = None) -> PilotPla
                 metadata={"kind": "production-scan", "field": field.label, "epoch": epoch.label, "truth_free": True},
             ))
 
+    metrics_parent_counts = Counter(path.parent for path in scan_outputs.values())
+    shared_metrics_parents = {path for path, count in metrics_parent_counts.items() if count > 1}
+
     triage_outputs: list[Path] = []
     for field in config.fields:
         if config.stage_enabled("chain"):
@@ -297,7 +308,7 @@ def build_plan(config: MiningPilotConfig, python: str | None = None) -> PilotPla
                     fits_path = acquired_fits_path(config, field, epoch)
                     metrics = scan_outputs[(field.label, epoch.label)]
                     out = measurement_path(config, field, epoch.label, physical_chain_rank)
-                    output_dir = scan_dir(config, field, epoch.label)
+                    cache_dir = measurement_cache_dir(config, field, epoch, shared_metrics_parents)
                     command = (
                         python, _script(config, "image_likelihood_measurement.py"), str(fits_path),
                         "--scan-metrics", str(metrics),
@@ -305,16 +316,16 @@ def build_plan(config: MiningPilotConfig, python: str | None = None) -> PilotPla
                         "--physical-chain-rank", str(physical_chain_rank),
                         "--chain-epoch-label", epoch.label,
                         "--allow-missing-chain",
-                        "--gaia-cache", str(metrics.parent / "gaia-dr3-cache.ecsv"),
-                        "--residual-cache", str(metrics.parent / "gaia-residual-cache.npz"),
+                        "--gaia-cache", str(cache_dir / "gaia-dr3-cache.ecsv"),
+                        "--residual-cache", str(cache_dir / "gaia-residual-cache.npz"),
                         "--ephemeris-cache", str(config.ephemeris_cache),
                         "--ephemeris-step-hours", str(config.scan_options.get("ephemeris_step_hours", 3.0)),
                         "--label", epoch.label,
                         "--out", str(out),
                     )
                     cache_paths = (
-                        metrics.parent / "gaia-dr3-cache.ecsv",
-                        metrics.parent / "gaia-residual-cache.npz",
+                        cache_dir / "gaia-dr3-cache.ecsv",
+                        cache_dir / "gaia-residual-cache.npz",
                     )
                     inputs = [
                         str(fits_path),

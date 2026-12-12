@@ -14,3 +14,4 @@ experiments/tess-tno2-sector19/mining-field-selection-*-result.json linguist-gen
 experiments/tess-tno2-sector19/tesscut-sector-coverage-cache-*.json linguist-generated
 experiments/tess-tno2-sector19/mining-pilot-*-summary.json linguist-generated
 experiments/tess-tno2-sector19/mining-pilot-*-diagnostic.json linguist-generated
+experiments/tess-tno2-sector19/moving-followup-*-validation.json linguist-generated

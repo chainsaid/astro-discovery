@@ -19,9 +19,10 @@ class MiningPilotSummaryTest(unittest.TestCase):
                 "schema": "astro-mining-pilot-config-v1",
                 "name": "unit-pilot",
                 "paths": {"experiment_dir": ".", "work_root": "work"},
-                "stages": {"acquire": False, "scan": True, "truth_score": False, "chain": True, "triage": True, "measurement": True},
+                "stages": {"acquire": False, "scan": True, "truth_score": False, "injection": True, "chain": True, "triage": True, "screen": True, "archive": True, "measurement": True},
                 "scan_options": {"velocity_step": 0.08, "margin": 8},
                 "scan_flags": {"no_time_controls": True},
+                "archive": {"ztf_physical_chain_ranks": [2]},
                 "epochs": [
                     {"label": "s19", "sector": 19, "fits": "a.fits", "size": 85},
                     {"label": "s59", "sector": 59, "fits": "b.fits", "size": 85},
@@ -75,7 +76,7 @@ class MiningPilotSummaryTest(unittest.TestCase):
             for label in ["s19", "s59"]:
                 (measurement_dir / f"image-measurement-r1-{label}.json").write_text(json.dumps({"status": "measured"}), encoding="utf-8")
             for label in ["s19", "s59"]:
-                archive_dir = root / "work" / "fields" / "default" / "archive" / "ztf" / "r1" / label
+                archive_dir = root / "work" / "fields" / "default" / "archive" / "ztf" / "r2" / label
                 archive_dir.mkdir(parents=True)
                 (archive_dir / "archive-validation.json").write_text(json.dumps({"status": "skipped"}), encoding="utf-8")
 

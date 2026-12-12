@@ -157,6 +157,7 @@ def build_summary(config_path):
                 measurement = read_json(measurement_path(config, field, epoch.label, rank))
                 if measurement is not None:
                     measurement_statuses[str(measurement.get("status", "present"))] += 1
+            for rank in config.archive.ztf_physical_chain_ranks:
                 archive = read_json(ztf_archive_summary_path(config, field, rank, epoch.label))
                 if archive is not None:
                     archive_statuses[str(archive.get("status", "present"))] += 1

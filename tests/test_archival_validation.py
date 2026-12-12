@@ -1017,6 +1017,14 @@ class ArchivalValidationHelpers(unittest.TestCase):
         self.assertFalse(canonical)
         self.assertNotEqual(ra, igaps_catalog_validation.CANONICAL_QUERY_RA_DEG)
 
+    def test_lineage_downstream_paths_are_relative_to_experiment_root(self):
+        self.assertEqual(
+            run_lineage_downstream.experiment_path("lineage-audit-metrics.json"),
+            run_lineage_downstream.ROOT / "lineage-audit-metrics.json",
+        )
+        absolute = Path("/tmp/example-output.json")
+        self.assertEqual(run_lineage_downstream.experiment_path(absolute), absolute)
+
     def test_lineage_audit_cli_fails_when_audit_fails(self):
         failed = {
             "all_passed": False,

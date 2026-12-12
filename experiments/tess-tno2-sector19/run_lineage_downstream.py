@@ -13,6 +13,11 @@ POSTERIOR = "orbit-state-posterior-joint-extendedps1-imagelevel.json"
 PY = sys.executable
 
 
+def experiment_path(path):
+    path = Path(path)
+    return path if path.is_absolute() else ROOT / path
+
+
 def archive_cmd(seasons, out, cache, metadata_cache, filtercode="zr", tap=False, jd_range=None, one_per_night=False, min_maglimit=20.0):
     cmd = [
         PY, "ztf_extended_archive.py",
@@ -238,19 +243,20 @@ def main():
         elapsed = time.time() - started
         if completed.returncode != 0:
             raise SystemExit(f"stage {name} failed with exit code {completed.returncode}")
-        out = Path(cmd[cmd.index("--out") + 1])
+        out = experiment_path(cmd[cmd.index("--out") + 1])
         artifact = out / "ztf-extended-validation-metrics.json" if out.is_dir() else out
         artifacts.append(artifact)
         results.append({"name": name, "command": cmd, "elapsed_seconds": elapsed, "output": str(out), "manifest_artifact": str(artifact)})
         print(json.dumps({"stage": name, "status": "finished", "elapsed_seconds": elapsed}), flush=True)
+    manifest_out = experiment_path(args.manifest_out)
     write_manifest(
-        args.manifest_out,
+        manifest_out,
         results,
         artifacts,
         root=ROOT,
         notes=["posterior-dependent downstream validation cascade after blind-chain lineage repair"],
     )
-    print(json.dumps({"stages": len(results), "manifest": str(args.manifest_out)}), flush=True)
+    print(json.dumps({"stages": len(results), "manifest": str(manifest_out)}), flush=True)
 
 
 if __name__ == "__main__":

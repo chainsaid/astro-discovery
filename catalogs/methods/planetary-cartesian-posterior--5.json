@@ -1,0 +1,41 @@
+{
+  "capabilities": [
+    "multi-epoch-moving-source-astrometry",
+    "tess-spacecraft-observer-states",
+    "topocentric-ground-astrometry",
+    "correlated-position-rate-measurements",
+    "compressed-extended-panstarrs-track-inputs",
+    "formal-mcmc-convergence-diagnostics",
+    "checkpointed-mcmc-resume",
+    "independent-metropolis-convergence-validation",
+    "randomwalk-algorithmic-crosscheck"
+  ],
+  "controls": [
+    "bound prograde orbit prior",
+    "retarded-light-time consistency",
+    "planetary force model shared by optimization and posterior sampling",
+    "posterior walker and temporal-half diagnostics",
+    "rank-normalized and folded split-Rhat diagnostics",
+    "integrated-autocorrelation and effective-sample-size diagnostics",
+    "seeded MCMC initialization and proposal random state",
+    "checkpointed exact MCMC continuation",
+    "independently seeded overdispersed single-state chains",
+    "posterior median width and covariance comparison across sampling algorithms",
+    "leave-one-ground-night-out validation",
+    "leave-one-extension-night-out validation",
+    "posterior-guided archival displacement controls"
+  ],
+  "entrypoint": "experiments/tess-tno2-sector19/joint_state_posterior.py",
+  "id": "planetary-cartesian-posterior",
+  "kind": "methods",
+  "limitations": "Cartesian-state posterior with major-planet perturbations, retarded light time, and correlated position/mean-motion covariance from Gaussian matched-filter scan Hessians. Version 5 uses the independently recovered extended Pan-STARRS seasonal tracks through ps1_extended_orbit_refit.py; those extension rows are compressed linear within-night measurements rather than raw image-level astrometry. The covariance is a local Gaussian approximation and does not yet include all TESS systematic errors. The 8500-step interacting-ensemble posterior still has a marginal strict ensemble split-Rhat reference maximum of 1.0108, but eight independently seeded overdispersed independence-Metropolis chains pass strict reference thresholds (maximum reference split-Rhat 1.00024, minimum ESS 36531) with stable posterior medians, widths, and correlations. A random-walk-Metropolis cross-check corroborates the same posterior medians and widths but remains marginally above the strict threshold at reference split-Rhat 1.0103 because of slower local mixing. The independence proposal is Gaussian and tuned from the covariance initializer, so these diagnostics validate sampling of the same target but remain formal convergence diagnostics rather than proof against isolated posterior modes.",
+  "sources": [
+    "https://arxiv.org/abs/2611.18452v1"
+  ],
+  "title": "Planetary-perturbed Cartesian-state orbit posterior",
+  "version": 5,
+  "speed_px_day": [
+    0.0,
+    10.0
+  ]
+}

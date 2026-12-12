@@ -910,6 +910,14 @@ class ArchivalValidationHelpers(unittest.TestCase):
         self.assertEqual(inside_fraction, 0.75)
         self.assertIn("lies within", inside_note)
 
+    def test_paper_summary_rejects_recentered_population_control(self):
+        reference = {"catalog_query": {"center_ra_deg": 75.25, "center_dec_deg": 38.66}}
+        matching = {"catalog_query": {"center_ra_deg": 75.25, "center_dec_deg": 38.66}}
+        paper_level_summary.require_matching_catalog_centers(matching, reference)
+        shifted = {"catalog_query": {"center_ra_deg": 75.251, "center_dec_deg": 38.66}}
+        with self.assertRaisesRegex(ValueError, "does not match"):
+            paper_level_summary.require_matching_catalog_centers(shifted, reference)
+
     def test_igaps_population_control_density_uses_one_sided_upper_count(self):
         control = igaps_population_control.density_control(0, 1000.0, 1.0)
         self.assertEqual(control["background_count"], 0)

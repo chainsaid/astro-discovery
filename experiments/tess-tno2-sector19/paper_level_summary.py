@@ -45,6 +45,18 @@ def independent_chain_summary(metrics):
     }
 
 
+def require_matching_catalog_centers(population_metrics, reference_metrics, tolerance_deg=1e-9):
+    population_center = population_metrics["catalog_query"]
+    reference_center = reference_metrics["catalog_query"]
+    delta_ra = abs(float(population_center["center_ra_deg"]) - float(reference_center["center_ra_deg"]))
+    delta_dec = abs(float(population_center["center_dec_deg"]) - float(reference_center["center_dec_deg"]))
+    if delta_ra > float(tolerance_deg) or delta_dec > float(tolerance_deg):
+        raise ValueError(
+            "IGAPS population-control center does not match the extended-posterior validation center; "
+            "regenerate the census at the posterior prediction before summarizing it as target validation"
+        )
+
+
 def jpl_identity_summary(jpl_ident):
     best = jpl_ident.get("best_match") or {}
     return {
@@ -146,6 +158,7 @@ def main():
     igaps_posterior_spread = igaps_catalog.get("posterior_predictive_spread_at_first_r_exposure") or {}
     igaps_extended_spread = igaps_extended_catalog.get("posterior_predictive_spread_at_first_r_exposure") or {}
     igaps_extended_strong = igaps_extended_orbit.get("strong_ps1_prediction_sensitivity") or {}
+    require_matching_catalog_centers(igaps_population, igaps_extended_catalog)
     igaps_population_broad = igaps_population["broad_duplicate_control"]
 
     def posterior_state(scan, name):

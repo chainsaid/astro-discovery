@@ -37,7 +37,21 @@ SEASON_WINDOWS = {
     2023: (2460250.0, 2460348.0),
     2024: (2460615.0, 2460713.0),
     2025: (2460980.0, 2461078.0),
+    2026: (2461345.0, 2461443.0),
 }
+
+
+def requested_season_windows(season_values, jd_range=None):
+    seasons = {int(value): SEASON_WINDOWS[int(value)] for value in season_values}
+    if jd_range is None:
+        return seasons
+    if len(seasons) != 1:
+        raise ValueError("--jd-range can only be used with exactly one season")
+    start, end = (float(value) for value in jd_range)
+    if not end > start:
+        raise ValueError("--jd-range end must be after its start")
+    season = next(iter(seasons))
+    return {season: (start, end)}
 
 
 class PosteriorPositionPredictor:
@@ -71,12 +85,22 @@ class PosteriorPositionPredictor:
         return float(ra), float(dec), float(distance)
 
 
+def palomar_night_key(jd):
+    """Group exposures by Palomar observing night rather than integer Julian date.
+
+    ZTF observations often straddle 12:00 UTC, where the integer JD changes in
+    the middle/end of the same local night. A 20:00 UTC boundary falls in
+    Palomar daytime, outside the observing nights relevant to these validations.
+    """
+    return int(np.floor(float(jd) - 8.0 / 24.0))
+
+
 def temporally_balanced_rows(rows, max_exposures):
     """Prefer the best exposure from each night before adding repeat exposures."""
     rows = sorted(rows, key=lambda row: (row["seeing"], -row["maglimit"], row["obsjd"]))
     best_by_night = {}
     for row in rows:
-        night = int(np.floor(row["obsjd"]))
+        night = palomar_night_key(row["obsjd"])
         best_by_night.setdefault(night, row)
     chosen = sorted(best_by_night.values(), key=lambda row: (row["seeing"], -row["maglimit"], row["obsjd"]))
     if len(chosen) >= int(max_exposures):
@@ -92,7 +116,15 @@ def temporally_balanced_rows(rows, max_exposures):
     return sorted(chosen, key=lambda row: row["obsjd"])
 
 
-def choose_season_rows(predictor, rows, jd_min, jd_max, filtercode, max_seeing, min_maglimit, max_exposures):
+def best_rows_by_night(rows, max_exposures):
+    quality_ordered = sorted(rows, key=lambda row: (row["seeing"], -row["maglimit"], row["obsjd"]))
+    best_by_night = {}
+    for row in quality_ordered:
+        best_by_night.setdefault(palomar_night_key(row["obsjd"]), row)
+    return sorted(best_by_night.values(), key=lambda row: row["obsjd"])[:int(max_exposures)]
+
+
+def choose_season_rows(predictor, rows, jd_min, jd_max, filtercode, max_seeing, min_maglimit, max_exposures, one_per_night=False):
     selected = select_rows(
         rows, filtercode, jd_min, jd_max,
         max_seeing=max_seeing, min_maglimit=min_maglimit,
@@ -103,7 +135,11 @@ def choose_season_rows(predictor, rows, jd_min, jd_max, filtercode, max_seeing, 
         row for row in selected
         if footprint_contains(row, row["ra_pred"], row["dec_pred"])
     ]
-    return temporally_balanced_rows(in_footprint, max_exposures), len(selected), len(in_footprint)
+    if one_per_night:
+        chosen = best_rows_by_night(in_footprint, max_exposures)
+    else:
+        chosen = temporally_balanced_rows(in_footprint, max_exposures)
+    return chosen, len(selected), len(in_footprint)
 
 
 def write_stack_file(path, outputs):
@@ -163,7 +199,7 @@ def download_and_align(rows, cache_dir, size_arcsec, product, workers=2):
 
 
 def build_archive(args):
-    seasons = {int(x): SEASON_WINDOWS[int(x)] for x in args.seasons}
+    seasons = requested_season_windows(args.seasons, args.jd_range)
     jd_min = min(start for start, _ in seasons.values())
     jd_max = max(end for _, end in seasons.values())
     print("building planetary posterior predictor", flush=True)
@@ -195,6 +231,7 @@ def build_archive(args):
         chosen, selected_count, footprint_count = choose_season_rows(
             predictor, rows, start, end, args.filtercode,
             args.max_seeing, args.min_maglimit, args.max_exposures_per_season,
+            one_per_night=args.one_per_night,
         )
         print(
             f"season {season}: metadata={len(rows)} selected={selected_count} "
@@ -233,6 +270,7 @@ def build_archive(args):
             "max_seeing": float(args.max_seeing),
             "min_maglimit": float(args.min_maglimit),
             "max_exposures_per_season": int(args.max_exposures_per_season),
+            "one_exposure_per_palomar_night": bool(args.one_per_night),
         },
         "size_arcsec": int(args.size_arcsec),
         "metadata_size_deg": float(args.metadata_size_deg),
@@ -265,7 +303,8 @@ def build_archive(args):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--posterior", type=Path, default=Path("orbit-state-posterior-joint-imagelevel.json"))
-    parser.add_argument("--seasons", type=int, nargs="+", default=sorted(SEASON_WINDOWS))
+    parser.add_argument("--seasons", type=int, nargs="+", default=list(range(2020, 2026)))
+    parser.add_argument("--jd-range", type=float, nargs=2, default=None, metavar=("START_JD", "END_JD"), help="override the observing window when requesting exactly one season")
     parser.add_argument("--out", type=Path, default=Path("ztf-extended-validation"))
     parser.add_argument("--cache", type=Path, default=Path("ztf-ext-cache"))
     parser.add_argument("--metadata-cache", type=Path, default=Path("ztf-ext-cache/metadata"))
@@ -279,6 +318,7 @@ def main():
     parser.add_argument("--min-exposures-per-season", type=int, default=2)
     parser.add_argument("--max-seeing", type=float, default=2.5)
     parser.add_argument("--min-maglimit", type=float, default=20.0)
+    parser.add_argument("--one-per-night", action="store_true", help="keep only the best-quality exposure from each Palomar observing night")
     parser.add_argument("--download-workers", type=int, default=2)
     args = parser.parse_args()
     started = time.time()

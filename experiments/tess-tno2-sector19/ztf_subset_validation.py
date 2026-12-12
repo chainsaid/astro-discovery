@@ -12,6 +12,7 @@ from pathlib import Path
 import numpy as np
 
 from orbit_fit import json_ready
+from ztf_extended_archive import palomar_night_key
 from ztf_orbit_refine import prepare_cube
 from ztf_posterior_scan import (
     load_exposures,
@@ -31,7 +32,7 @@ def subset_indices(count, name, jds=None):
     else:
         if len(jds) != len(indices):
             raise ValueError("jds must match the exposure count")
-        unit_for_index = {index: int(np.floor(float(jds[index]))) for index in indices}
+        unit_for_index = {index: palomar_night_key(jds[index]) for index in indices}
         units = sorted(set(unit_for_index.values()))
     if name == "first-half":
         selected = set(units[: len(units) // 2])
@@ -93,12 +94,12 @@ def scan_subset(cube, rows, states, light_time, planetary, indices, workers=1, l
 
 
 def leave_one_night_index_sets(rows):
-    nights = sorted({int(np.floor(float(row["jd"]))) for row in rows})
+    nights = sorted({palomar_night_key(row["jd"]) for row in rows})
     index_sets = {}
     for night in nights:
         retained = [
             index for index, row in enumerate(rows)
-            if int(np.floor(float(row["jd"]))) != night
+            if palomar_night_key(row["jd"]) != night
         ]
         if retained:
             index_sets[night] = retained
@@ -147,7 +148,7 @@ def leave_one_night_out_scan(cube, rows, state, light_time, planetary, workers=1
     target_zs = [result["target_z"] for result in scans.values() if result["target_z"] is not None]
     return {
         "state": state[0],
-        "nights_total": int(len({int(np.floor(float(row["jd"]))) for row in rows})),
+        "nights_total": int(len({palomar_night_key(row["jd"]) for row in rows})),
         "nights_tested": int(len(scans)),
         "scans": scans,
         "min_target_z": float(min(target_zs)) if target_zs else None,

@@ -131,6 +131,18 @@ def main():
     ztf_2025_loo = {band: load(f"ztf-2025{'g' if band == 'zg' else ''}-scan-loo-metrics.json") for band in ("zr", "zg")}
     ztf_2025_injections = {band: load(f"ztf-2025{'g' if band == 'zg' else ''}-injection-metrics.json") for band in ("zr", "zg")}
     ztf_2025_ablations = {band: load(f"ztf-2025{'g' if band == 'zg' else ''}-ablation-metrics.json") for band in ("zr", "zg")}
+    ztf_2026pre_archive = load("ztf-2026pre-archive-zr-metrics.json")
+    ztf_2026pre_nightly_archive = load("ztf-2026pre-nightly-archive-zr-metrics.json")
+    ztf_2026pre_scan = load("ztf-extendedps1-scan-2026pre-s160-metrics.json")
+    ztf_2026pre_scalar_scan = load("ztf-extendedps1-scan-2026pre-scalar-metrics.json")
+    ztf_2026pre_nomask_scan = load("ztf-extendedps1-scan-2026pre-nomask-metrics.json")
+    ztf_2026pre_nightly_scan = load("ztf-extendedps1-scan-2026pre-nightly-s160-metrics.json")
+    ztf_2026pre_loo = load("ztf-extendedps1-2026pre-leave-one-night-out-metrics.json")
+    ztf_2026pre_nightly_loo = load("ztf-extendedps1-2026pre-nightly-leave-one-night-out-metrics.json")
+    ztf_2026pre_injection = load("ztf-extendedps1-2026pre-injection-metrics.json")
+    ztf_2026pre_nightly_injection = load("ztf-extendedps1-2026pre-nightly-injection-metrics.json")
+    ztf_2026pre_subsets = load("ztf-extendedps1-2026pre-subsets-metrics.json")
+    ztf_2026pre_track_coverage = load("ztf-extendedps1-posterior-track-coverage-2026pre-metrics.json")
     subaru = load("subaru-archive-access-metrics.json")
     ps1_false_match = load("ps1-false-match-expanded-metrics.json")
     igaps = load("igaps-archive-audit-metrics.json")
@@ -250,10 +262,11 @@ def main():
             "best_target_peak_xy": [row["best_target_peak_xy"] for row in rows],
         }
 
-    def ztf2025_archive_summary(metrics):
-        group = metrics["groups"]["2025"]
+    def ztf_archive_summary(metrics, group_name):
+        group = metrics["groups"][str(group_name)]
         return {
             "metadata_service": metrics.get("metadata_service"),
+            "one_exposure_per_palomar_night": metrics.get("quality_cuts", {}).get("one_exposure_per_palomar_night", False),
             "metadata_rows": group["metadata_rows"],
             "quality_selected_rows": group["quality_selected_rows"],
             "predicted_positions_in_footprints": group["predicted_positions_in_footprints"],
@@ -266,6 +279,9 @@ def main():
             "seeing_arcsec": [row["seeing"] for row in group["used"]],
             "maglimits": [row["maglimit"] for row in group["used"]],
         }
+
+    def ztf2025_archive_summary(metrics):
+        return ztf_archive_summary(metrics, "2025")
 
     def ztf2025_scan_summary(metrics):
         return {
@@ -289,6 +305,8 @@ def main():
             ),
             "state_result_count_including_least_squares": len(metrics["state_results"]),
             "artifact_masked_entry_fraction": metrics["artifact_masked_entry_fraction"],
+            "posterior_track_radius_q90_arcsec": (metrics.get("posterior_track_spread") or {}).get("radius_q90_arcsec"),
+            "posterior_track_radius_max_arcsec": (metrics.get("posterior_track_spread") or {}).get("radius_max_arcsec"),
         }
 
     def ztf2025_ablation_summary(metrics):
@@ -765,6 +783,50 @@ def main():
             },
             "interpretation": "The 2025 opposition-season zr scan is counted as positive independent archival evidence: the fixed pre-2025 least-squares orbit and most posterior states exceed displaced-track controls, all six leave-one-night-out scans remain positive, and reference-flux injections are recoverable. The zg scan independently peaks at the same fixed-orbit position but is lower significance and less uniform in sparse subsets/leave-one-night-out tests, so it is counted as supporting cross-filter consistency rather than a stand-alone robust season. These remain narrow posterior-guided archival validations with empirical controls, not an all-sky archival search.",
         },
+        "ztf_2026_preopposition_validation": {
+            "archive_availability": {
+                "primary_deep_quality_zr": ztf_archive_summary(ztf_2026pre_archive, "2026"),
+                "one_per_local_night_sensitivity_zr": ztf_archive_summary(ztf_2026pre_nightly_archive, "2026"),
+            },
+            "posterior_scan": ztf2025_scan_summary(ztf_2026pre_scan),
+            "preprocessing_sensitivity": {
+                "scalar_inverse_variance": {
+                    "target_z": ztf_2026pre_scalar_scan["best"]["target"]["z"],
+                    "scan_control_max_z": ztf_2026pre_scalar_scan["scan_control_max_z"],
+                    "above_control": bool(ztf_2026pre_scalar_scan["best"]["target"]["z"] > ztf_2026pre_scalar_scan["scan_control_max_z"]),
+                },
+                "no_artifact_mask": {
+                    "target_z": ztf_2026pre_nomask_scan["best"]["target"]["z"],
+                    "scan_control_max_z": ztf_2026pre_nomask_scan["scan_control_max_z"],
+                    "above_control": bool(ztf_2026pre_nomask_scan["best"]["target"]["z"] > ztf_2026pre_nomask_scan["scan_control_max_z"]),
+                },
+            },
+            "one_per_local_night_sensitivity_scan": ztf2025_scan_summary(ztf_2026pre_nightly_scan) | {
+                "same_state_control_pass_count": sum(
+                    row["target"]["z"] is not None
+                    and row["control_max_z"] is not None
+                    and row["target"]["z"] > row["control_max_z"]
+                    for row in ztf_2026pre_nightly_scan["state_results"]
+                ),
+                "same_state_control_test_count": len(ztf_2026pre_nightly_scan["state_results"]),
+            },
+            "leave_one_night_out": {
+                "primary_deep_quality": loo_summary(ztf_2026pre_loo),
+                "one_per_local_night_sensitivity": loo_summary(ztf_2026pre_nightly_loo),
+            },
+            "injection_recovery": {
+                "primary_deep_quality": injection_summary(ztf_2026pre_injection),
+                "one_per_local_night_sensitivity": injection_summary(ztf_2026pre_nightly_injection),
+            },
+            "two_exposure_night_disjoint_subsets": subset_summary(ztf_2026pre_subsets),
+            "post_designation_track_coverage": {
+                "best_state": ztf_2026pre_track_coverage["coverage"]["best_state"]["state_name"],
+                "best_rms_separation_pixel": ztf_2026pre_track_coverage["coverage"]["best_state"]["rms_separation_pixel"],
+                "best_max_separation_pixel": ztf_2026pre_track_coverage["coverage"]["best_state"]["max_separation_pixel"],
+                "independent_validation_counted": False,
+            },
+            "interpretation": "Newly public pre-opposition 2026 zr data provide a positive posterior-guided ZTF consistency test. The four primary deep-quality exposures give a strong scan detection that remains positive under scalar inverse-variance and no-artifact-mask sensitivity scans, but two-exposure subsets are underpowered and one leave-one-night-out margin is nearly zero, so this small primary archive alone is not yet a uniform persistence demonstration. The expanded one-exposure-per-Palomar-night sensitivity archive (eleven distinct Palomar nights) is strongly positive and every leave-one-night-out scan remains positive; because it includes many shallower exposures and was added as a sensitivity extension, it strengthens but does not replace the primary deep-quality result. Reference-flux injections are recoverable while half-flux injections are not, so non-detections at lower flux would not be constraining. This is independent ZTF image evidence conditional on the TESS+extended-PS1 arc, not a TESS-only prediction, precision orbit refit, or all-sky archival search.",
+        },
         "late_ztf_injection_recovery": {
             "injection_offset_pixels": ztf_inj.get("injection_offset_pixels"),
             "candidate_mask_radius_pixels": ztf_inj.get("candidate_mask_radius_pixels"),
@@ -941,7 +1003,7 @@ def main():
             "smoka_reachable": subaru["smoka_https_probe"]["reachable"],
             "hsc_das_status": subaru["hsc_pdr3_das_probe"].get("status"),
         },
-        "limitations": "Summary of benchmark-scale validation. The all-sky scan is an extrapolation rather than an executed survey; Subaru validation is access-blocked; the extended-posterior IGAPS/INT sequence is posterior-guided independent positional and photometric evidence, but it remains a single approximately eight-minute sequence that cannot measure the slow rate or provide a multi-night orbit confirmation, and its moving-population false-alarm model remains incomplete despite the strengthened empirical strict-duplicate control; post-designation JPL/MPEC checks confirm identity and astrometric consistency but are not counted as additional independent validation; the extended scan recovers all eight official MPEC PS1 nights but remains a narrow posterior-guided benchmark rather than an all-sky archival search; single-sector scan false alarms remain contaminated by artifacts/asteroids; scan z values are empirical maxima rather than calibrated global false-alarm probabilities; production-chain circular-shift and block-permutation controls still reuse the same finite noise realizations rather than unlimited independent fresh-scramble trials, so their zero-exceedance bootstrap/exhaustive-mixture rates remain benchmark-scale diagnostics rather than a formal global false-alarm budget; ZTF spatial inverse-variance weighting is an interpolated empirical approximation; the extended-posterior 2023 zr assessment is positive under conservative controls, but uniform persistence in the sparse late-season subset and an independent zg detection remain missing; zg fixed-position cross-filter consistency is supporting same-survey evidence rather than an independent detection, and post-designation official-track audits explain residual systematics without counting as independent validation.",
+        "limitations": "Summary of benchmark-scale validation. The all-sky scan is an extrapolation rather than an executed survey; Subaru validation is access-blocked; the extended-posterior IGAPS/INT sequence is posterior-guided independent positional and photometric evidence, but it remains a single approximately eight-minute sequence that cannot measure the slow rate or provide a multi-night orbit confirmation, and its moving-population false-alarm model remains incomplete despite the strengthened empirical strict-duplicate control; post-designation JPL/MPEC checks confirm identity and astrometric consistency but are not counted as additional independent validation; the extended scan recovers all eight official MPEC PS1 nights but remains a narrow posterior-guided benchmark rather than an all-sky archival search; the August 2026 pre-opposition ZTF scan is positive but remains posterior-guided, flux/sensitivity limited below reference scale, and dependent on the one-per-night sensitivity archive for uniform night-omission persistence; single-sector scan false alarms remain contaminated by artifacts/asteroids; scan z values are empirical maxima rather than calibrated global false-alarm probabilities; production-chain circular-shift and block-permutation controls still reuse the same finite noise realizations rather than unlimited independent fresh-scramble trials, so their zero-exceedance bootstrap/exhaustive-mixture rates remain benchmark-scale diagnostics rather than a formal global false-alarm budget; ZTF spatial inverse-variance weighting is an interpolated empirical approximation; the extended-posterior 2023 zr assessment is positive under conservative controls, but uniform persistence in the sparse late-season subset and an independent zg detection remain missing; zg fixed-position cross-filter consistency is supporting same-survey evidence rather than an independent detection, and post-designation official-track audits explain residual systematics without counting as independent validation.",
     }
     out = ROOT / "paper-level-validation-summary.json"
     out.write_text(json.dumps(json_ready(output), separators=(",", ":"), allow_nan=False) + "\n", encoding="utf-8")

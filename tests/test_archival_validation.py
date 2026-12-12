@@ -17,6 +17,7 @@ try:
     import igaps_archive_probe
     import igaps_catalog_validation
     import igaps_orbit_consistency
+    import igaps_population_control
     import ztf_extended_archive
     import ztf_orbit_refine
     import ztf_posterior_scan
@@ -908,6 +909,72 @@ class ArchivalValidationHelpers(unittest.TestCase):
         self.assertTrue(inside_within)
         self.assertEqual(inside_fraction, 0.75)
         self.assertIn("lies within", inside_note)
+
+    def test_paper_summary_rejects_recentered_population_control(self):
+        reference = {"catalog_query": {"center_ra_deg": 75.25, "center_dec_deg": 38.66}}
+        matching = {"catalog_query": {"center_ra_deg": 75.25, "center_dec_deg": 38.66}}
+        paper_level_summary.require_matching_catalog_centers(matching, reference)
+        shifted = {"catalog_query": {"center_ra_deg": 75.251, "center_dec_deg": 38.66}}
+        with self.assertRaisesRegex(ValueError, "does not match"):
+            paper_level_summary.require_matching_catalog_centers(shifted, reference)
+
+    def test_igaps_population_control_density_uses_one_sided_upper_count(self):
+        control = igaps_population_control.density_control(0, 1000.0, 1.0)
+        self.assertEqual(control["background_count"], 0)
+        self.assertAlmostEqual(control["surface_density_upper95_per_arcsec2"], 0.0029957322735539895)
+        self.assertAlmostEqual(control["poisson_upper_at_observed_separation"], 0.009367222162698141)
+
+    def test_igaps_broad_duplicate_requires_uniform_detection_frames(self):
+        from astropy.table import Table
+
+        data = {
+            "DetIDrU": ["1083939-4-1"],
+            "DetIDrU2": ["1083942-2-2"],
+            "DetIDg": ["1083941-4-3"],
+            "DetIDg2": ["1083944-2-4"],
+            "errBits": [0.0],
+            "ErrBits2": [0.0],
+            "Class": [-1.0],
+        }
+        for column in igaps_population_control.STATIC_DETECTION_COLUMNS:
+            data[column] = [""]
+        row = Table(data)[0]
+        lookup = {
+            (1083939, 4, "r_u"): (1, "A++"),
+            (1083942, 2, "r_u"): (1, "A++"),
+            (1083941, 4, "g"): (1, "A++"),
+            (1083944, 2, "g"): (1, "A++"),
+        }
+        self.assertTrue(igaps_population_control.broad_nonrecurring_duplicate(row, lookup))
+        lookup[(1083944, 2, "g")] = (1, "B")
+        self.assertFalse(igaps_population_control.broad_nonrecurring_duplicate(row, lookup))
+
+        same_run_data = dict(data)
+        same_run_data["DetIDg2"] = ["1083941-3-4"]
+        same_run_row = Table(same_run_data)[0]
+        lookup[(1083944, 2, "g")] = (1, "A++")
+        lookup[(1083941, 3, "g")] = (1, "A++")
+        self.assertFalse(igaps_population_control.broad_nonrecurring_duplicate(same_run_row, lookup))
+
+    def test_igaps_duplicate_coverage_requires_one_common_time_window(self):
+        frames = [
+            {"run": 1, "midpoint_jd": 0.0},
+            {"run": 1, "midpoint_jd": 0.0},
+        ]
+        grouped = igaps_population_control.collapse_coverages_by_run(frames, [[True], [True]])
+        self.assertEqual(len(grouped), 1)
+
+        r_cover = [[True], [True]]
+        g_cover = [[True], [True]]
+        span = 0.01
+        separate = igaps_population_control.simultaneous_duplicate_coverage(
+            r_cover, [0.0, 0.009], g_cover, [0.011, 0.020], span
+        )
+        self.assertFalse(bool(separate[0]))
+        common = igaps_population_control.simultaneous_duplicate_coverage(
+            r_cover, [0.0, 0.009], g_cover, [0.008, 0.0095], span
+        )
+        self.assertTrue(bool(common[0]))
 
     def test_igaps_multi_detection_positions_use_catalog_offsets(self):
         association = {

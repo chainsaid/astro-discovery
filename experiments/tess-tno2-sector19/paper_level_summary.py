@@ -45,6 +45,18 @@ def independent_chain_summary(metrics):
     }
 
 
+def require_matching_catalog_centers(population_metrics, reference_metrics, tolerance_deg=1e-9):
+    population_center = population_metrics["catalog_query"]
+    reference_center = reference_metrics["catalog_query"]
+    delta_ra = abs(float(population_center["center_ra_deg"]) - float(reference_center["center_ra_deg"]))
+    delta_dec = abs(float(population_center["center_dec_deg"]) - float(reference_center["center_dec_deg"]))
+    if delta_ra > float(tolerance_deg) or delta_dec > float(tolerance_deg):
+        raise ValueError(
+            "IGAPS population-control center does not match the extended-posterior validation center; "
+            "regenerate the census at the posterior prediction before summarizing it as target validation"
+        )
+
+
 def jpl_identity_summary(jpl_ident):
     best = jpl_ident.get("best_match") or {}
     return {
@@ -126,6 +138,7 @@ def main():
     igaps_orbit = load("igaps-orbit-consistency-metrics.json")
     igaps_extended_catalog = load("igaps-extendedps1-catalog-validation-metrics.json")
     igaps_extended_orbit = load("igaps-extendedps1-orbit-consistency-metrics.json")
+    igaps_population = load("igaps-population-control-metrics.json")
     jpl_ident = load("jpl-smallbody-identification-metrics.json")
     mpec_crosscheck = load("mpec-crosscheck-metrics.json")
     ps1_extended = load("ps1-extended-validation-metrics.json")
@@ -145,6 +158,8 @@ def main():
     igaps_posterior_spread = igaps_catalog.get("posterior_predictive_spread_at_first_r_exposure") or {}
     igaps_extended_spread = igaps_extended_catalog.get("posterior_predictive_spread_at_first_r_exposure") or {}
     igaps_extended_strong = igaps_extended_orbit.get("strong_ps1_prediction_sensitivity") or {}
+    require_matching_catalog_centers(igaps_population, igaps_extended_catalog)
+    igaps_population_broad = igaps_population["broad_duplicate_control"]
 
     def posterior_state(scan, name):
         row = next((item for item in scan.get("state_results", []) if item["state_name"] == name), None)
@@ -812,6 +827,17 @@ def main():
                     "same_radius_actual_chi2_rank_lowest_first": igaps_extended_orbit["same_radius_direction_controls"]["actual_chi2_rank_lowest_first"],
                     "direction_controls_discriminative": False,
                     "independent_position_photometry_evidence": True,
+                    "empirical_duplicate_population_control": {
+                        "cone_radius_deg": igaps_population["catalog_query"]["radius_deg"],
+                        "duplicate_coverage_area_arcsec2": igaps_population["coverage"]["duplicate_area_arcsec2"],
+                        "duplicate_coverage_time_span_minutes": igaps_population["coverage"]["time_span_minutes"],
+                        "strict_source_count_including_target": igaps_population_broad["strict_source_count_including_target"],
+                        "all_brightness_background_count": igaps_population_broad["all_brightness"]["background_count"],
+                        "all_brightness_poisson_upper": igaps_population_broad["all_brightness"]["poisson_upper_at_observed_separation"],
+                        "magnitude_matched_background_count": igaps_population_broad["magnitude_matched"]["background_count"],
+                        "magnitude_matched_poisson_upper": igaps_population_broad["magnitude_matched"]["poisson_upper_at_observed_separation"],
+                        "exact_target_frame_poisson_upper": igaps_population["exact_target_frame_control"]["poisson_upper_at_observed_separation"],
+                    },
                     "moving_population_false_alarm_model_complete": False,
                     "complete_multi_night_orbit_confirmation": False,
                 },
@@ -915,7 +941,7 @@ def main():
             "smoka_reachable": subaru["smoka_https_probe"]["reachable"],
             "hsc_das_status": subaru["hsc_pdr3_das_probe"].get("status"),
         },
-        "limitations": "Summary of benchmark-scale validation. The all-sky scan is an extrapolation rather than an executed survey; Subaru validation is access-blocked; the extended-posterior IGAPS/INT sequence is posterior-guided independent positional and photometric evidence, but it remains a single approximately eight-minute sequence that cannot measure the slow rate or provide a multi-night orbit confirmation, and its moving-population false-alarm model remains incomplete; post-designation JPL/MPEC checks confirm identity and astrometric consistency but are not counted as additional independent validation; the extended scan recovers all eight official MPEC PS1 nights but remains a narrow posterior-guided benchmark rather than an all-sky archival search; single-sector scan false alarms remain contaminated by artifacts/asteroids; scan z values are empirical maxima rather than calibrated global false-alarm probabilities; production-chain circular-shift and block-permutation controls still reuse the same finite noise realizations rather than unlimited independent fresh-scramble trials, so their zero-exceedance bootstrap/exhaustive-mixture rates remain benchmark-scale diagnostics rather than a formal global false-alarm budget; ZTF spatial inverse-variance weighting is an interpolated empirical approximation; the extended-posterior 2023 zr assessment is positive under conservative controls, but uniform persistence in the sparse late-season subset and an independent zg detection remain missing; zg fixed-position cross-filter consistency is supporting same-survey evidence rather than an independent detection, and post-designation official-track audits explain residual systematics without counting as independent validation.",
+        "limitations": "Summary of benchmark-scale validation. The all-sky scan is an extrapolation rather than an executed survey; Subaru validation is access-blocked; the extended-posterior IGAPS/INT sequence is posterior-guided independent positional and photometric evidence, but it remains a single approximately eight-minute sequence that cannot measure the slow rate or provide a multi-night orbit confirmation, and its moving-population false-alarm model remains incomplete despite the strengthened empirical strict-duplicate control; post-designation JPL/MPEC checks confirm identity and astrometric consistency but are not counted as additional independent validation; the extended scan recovers all eight official MPEC PS1 nights but remains a narrow posterior-guided benchmark rather than an all-sky archival search; single-sector scan false alarms remain contaminated by artifacts/asteroids; scan z values are empirical maxima rather than calibrated global false-alarm probabilities; production-chain circular-shift and block-permutation controls still reuse the same finite noise realizations rather than unlimited independent fresh-scramble trials, so their zero-exceedance bootstrap/exhaustive-mixture rates remain benchmark-scale diagnostics rather than a formal global false-alarm budget; ZTF spatial inverse-variance weighting is an interpolated empirical approximation; the extended-posterior 2023 zr assessment is positive under conservative controls, but uniform persistence in the sparse late-season subset and an independent zg detection remain missing; zg fixed-position cross-filter consistency is supporting same-survey evidence rather than an independent detection, and post-designation official-track audits explain residual systematics without counting as independent validation.",
     }
     out = ROOT / "paper-level-validation-summary.json"
     out.write_text(json.dumps(json_ready(output), separators=(",", ":"), allow_nan=False) + "\n", encoding="utf-8")

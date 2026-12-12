@@ -89,7 +89,8 @@ def official_pixel_track(rows, topocentric=True):
 
 def scan_fixed_track(cube, inverse_variance, dx, dy):
     target = centered_detection_score(
-        moving_frame_stack(cube, inverse_variance, dx, dy, subpixel=True)
+        moving_frame_stack(cube, inverse_variance, dx, dy, subpixel=True),
+        subpixel_center=True,
     )
     controls = []
     for control in control_offsets_pixel():
@@ -98,7 +99,8 @@ def scan_fixed_track(cube, inverse_variance, dx, dy):
                 cube, inverse_variance,
                 dx + control["dx"], dy + control["dy"],
                 subpixel=True,
-            )
+            ),
+            subpixel_center=True,
         )
         score.update(control)
         controls.append(score)

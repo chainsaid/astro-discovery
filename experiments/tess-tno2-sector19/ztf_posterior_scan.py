@@ -256,7 +256,30 @@ def sky_aligned_static_mask(cube, noise, rows, repeated_sigma=3.0, min_count=2, 
     return mask
 
 
-def centered_detection_score(stacked, noise_radius=60.0, peak_radius=6.0):
+def interpolated_map_value(image, y, x):
+    """Bilinearly interpolate one finite image position, requiring all contributing pixels."""
+    y0 = int(np.floor(float(y)))
+    x0 = int(np.floor(float(x)))
+    wy = float(y) - y0
+    wx = float(x) - x0
+    total = 0.0
+    weight_sum = 0.0
+    for yy, yweight in ((y0, 1.0 - wy), (y0 + 1, wy)):
+        for xx, xweight in ((x0, 1.0 - wx), (x0 + 1, wx)):
+            weight = yweight * xweight
+            if weight <= 0.0:
+                continue
+            if not (0 <= yy < image.shape[0] and 0 <= xx < image.shape[1]):
+                return None
+            value = image[yy, xx]
+            if not np.isfinite(value):
+                return None
+            total += weight * float(value)
+            weight_sum += weight
+    return float(total / weight_sum) if weight_sum > 0.0 else None
+
+
+def centered_detection_score(stacked, noise_radius=60.0, peak_radius=6.0, subpixel_center=False):
     weight = gaussian_filter(np.isfinite(stacked).astype(float), 0.8)
     smoothed = gaussian_filter(np.nan_to_num(stacked, nan=0.0), 0.8)
     with np.errstate(invalid="ignore", divide="ignore"):
@@ -278,7 +301,10 @@ def centered_detection_score(stacked, noise_radius=60.0, peak_radius=6.0):
     if not np.any(np.isfinite(zmap)):
         return {"z": None, "x": None, "y": None, "center_z": None, "noise_mad": float(sigma)}
     peak_index = np.unravel_index(np.nanargmax(zmap), zmap.shape)
-    center_z = float(zmap[int(round(cy)), int(round(cx))]) if np.isfinite(zmap[int(round(cy)), int(round(cx))]) else None
+    if subpixel_center:
+        center_z = interpolated_map_value(zmap, cy, cx)
+    else:
+        center_z = float(zmap[int(round(cy)), int(round(cx))]) if np.isfinite(zmap[int(round(cy)), int(round(cx))]) else None
     return {
         "z": float(zmap[peak_index]),
         "x": float(peak_index[1] - cx),

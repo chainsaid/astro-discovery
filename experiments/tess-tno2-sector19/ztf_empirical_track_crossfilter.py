@@ -59,7 +59,8 @@ def _score_correction(task):
     score = centered_detection_score(
         moving_frame_stack(
             _SCAN_CONTEXT["cube"], _SCAN_CONTEXT["inverse_variance"], cx, cy, subpixel=True
-        )
+        ),
+        subpixel_center=True,
     )
     return {
         "ox": float(ox),
@@ -127,13 +128,13 @@ def scan_correction_family(cube, inverse_variance, dx, dy, time_days, params_gri
 
 def evaluate_fixed_track(cube, inverse_variance, cx, cy):
     target_stack = moving_frame_stack(cube, inverse_variance, cx, cy, subpixel=True)
-    target = centered_detection_score(target_stack)
+    target = centered_detection_score(target_stack, subpixel_center=True)
     controls = []
     for control in control_offsets_pixel():
         control_stack = moving_frame_stack(
             cube, inverse_variance, cx + control["dx"], cy + control["dy"], subpixel=True
         )
-        score = centered_detection_score(control_stack)
+        score = centered_detection_score(control_stack, subpixel_center=True)
         score.update(control)
         controls.append(score)
     center_values = [row["center_z"] for row in controls if row["center_z"] is not None]

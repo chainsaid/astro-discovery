@@ -74,7 +74,7 @@ def aperture_flux_profile(stack, radii=(2, 3, 4, 5, 6, 8), background_inner=10.0
 def score_fixed_offset(cube, inverse_variance, dx, dy, offset_xy):
     ox, oy = (float(offset_xy[0]), float(offset_xy[1]))
     target_stack = moving_frame_stack(cube, inverse_variance, dx + ox, dy + oy, subpixel=True)
-    target = centered_detection_score(target_stack)
+    target = centered_detection_score(target_stack, subpixel_center=True)
     controls = []
     for control in control_offsets_pixel():
         control_stack = moving_frame_stack(
@@ -82,7 +82,7 @@ def score_fixed_offset(cube, inverse_variance, dx, dy, offset_xy):
             dx + ox + control["dx"], dy + oy + control["dy"],
             subpixel=True,
         )
-        score = centered_detection_score(control_stack)
+        score = centered_detection_score(control_stack, subpixel_center=True)
         aperture = aperture_flux_profile(control_stack)
         score["aperture_flux_radius3"] = aperture["flux_by_radius"]["3"]
         score["aperture_flux_radius5"] = aperture["flux_by_radius"]["5"]

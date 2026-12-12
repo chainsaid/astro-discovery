@@ -180,6 +180,20 @@ class ArchivalValidationHelpers(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "backend unavailable"):
                 ztf_validate.query_ztf_metadata(80.0, 38.0, 0.1, 1.0, 2.0, Path("unused-cache.csv"))
 
+    def test_interpolated_map_value_uses_exact_subpixel_center(self):
+        image = np.array([[1.0, 2.0], [3.0, 4.0]])
+        self.assertAlmostEqual(
+            ztf_posterior_scan.interpolated_map_value(image, 0.5, 0.5),
+            2.5,
+        )
+        self.assertAlmostEqual(
+            ztf_posterior_scan.interpolated_map_value(image, 0.0, 0.0),
+            1.0,
+        )
+        self.assertIsNone(
+            ztf_posterior_scan.interpolated_map_value(np.array([[1.0, np.nan], [3.0, 4.0]]), 0.5, 0.5)
+        )
+
     def test_ztf_posterior_scan_defaults_to_imagelevel_cartesian_posterior(self):
         self.assertEqual(
             ztf_posterior_scan.DEFAULT_POSTERIOR.name,

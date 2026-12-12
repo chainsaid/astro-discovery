@@ -56,7 +56,7 @@ class MiningPilotSummaryTest(unittest.TestCase):
             injection_dir.mkdir(parents=True)
             for label, recovered in [("s19", 2), ("s59", 1)]:
                 injection = {"flux_summary": {
-                    "0.8": {"count": 2, "recovered": recovered, "recovery_fraction": recovered / 2},
+                    "0.8": {"count": 2, "recovered": recovered, "recovery_fraction": recovered / 2, "consistency_filtered_recovered": recovered - 1, "consistency_filtered_recovery_fraction": (recovered - 1) / 2},
                     "1.5": {"count": 2, "recovered": 2, "recovery_fraction": 1.0},
                     "3.0": {"count": 2, "recovered": 2, "recovery_fraction": 1.0},
                 }}
@@ -87,6 +87,8 @@ class MiningPilotSummaryTest(unittest.TestCase):
             self.assertEqual(summary["scan"]["consistency_failure_counts"], {"calibrated_snr": 1, "flux_chi2_per_dof": 1})
             self.assertEqual(summary["injection"]["by_flux"]["0.8"]["injection_count"], 4)
             self.assertEqual(summary["injection"]["by_flux"]["0.8"]["recovered_count"], 3)
+            self.assertEqual(summary["injection"]["by_flux"]["0.8"]["consistency_filtered_recovered_count"], 1)
+            self.assertEqual(summary["injection"]["by_flux"]["0.8"]["consistency_filtered_injection_count"], 4)
             self.assertEqual(summary["chain"]["physical_chain_count"], 1)
             self.assertEqual(summary["measurement_status_counts"], {"measured": 2})
             self.assertEqual(summary["archive_status_counts"], {"skipped": 2})

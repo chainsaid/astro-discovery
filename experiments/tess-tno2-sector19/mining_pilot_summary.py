@@ -92,7 +92,9 @@ def summarize_injections(rows, fluxes):
     missing_epoch_count = 0
     for flux in fluxes:
         count = recovered = 0
+        consistency_count = consistency_recovered = 0
         incomplete_epochs = []
+        consistency_incomplete_epochs = []
         for field_label, epoch_label, metrics in rows:
             summary = (metrics.get("flux_summary") or {}).get(str(flux))
             if summary is None:
@@ -107,11 +109,25 @@ def summarize_injections(rows, fluxes):
                     "recovered": summary.get("recovered"),
                     "count": summary.get("count"),
                 })
+            if "consistency_filtered_recovered" in summary:
+                consistency_count += int(summary.get("count") or 0)
+                consistency_recovered += int(summary.get("consistency_filtered_recovered") or 0)
+                if summary.get("consistency_filtered_recovery_fraction") != 1.0:
+                    consistency_incomplete_epochs.append({
+                        "field": field_label,
+                        "epoch": epoch_label,
+                        "recovered": summary.get("consistency_filtered_recovered"),
+                        "count": summary.get("count"),
+                    })
         by_flux[str(flux)] = {
             "injection_count": count,
             "recovered_count": recovered,
             "recovery_fraction": recovered / count if count else None,
+            "consistency_filtered_injection_count": consistency_count,
+            "consistency_filtered_recovered_count": consistency_recovered,
+            "consistency_filtered_recovery_fraction": consistency_recovered / consistency_count if consistency_count else None,
             "incomplete_epochs": incomplete_epochs,
+            "consistency_incomplete_epochs": consistency_incomplete_epochs,
         }
     return {"by_flux": by_flux, "missing_flux_summary_count": int(missing_epoch_count)}
 

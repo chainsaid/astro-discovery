@@ -175,6 +175,7 @@ def prepare_context(fits_path, gaia_cache, residual_cache, ephemeris_cache, ephe
         "weights": weights,
         "tau": tau,
         "reference_epoch": reference_epoch,
+        "pixel_scale_deg": scale,
         "vxs": vxs,
         "vys": vys,
         "dx_offsets": dx_offsets,
@@ -257,6 +258,18 @@ def candidate_from_production_chain(scan_metrics, production_chain_metrics, phys
         "physical_chain_rank": int(chain.get("physical_chain_rank", 0)),
     }
 
+def measurement_velocity_paths(context, velocities):
+    """Build exact nonlinear observer-path offsets for continuous measurement velocities."""
+    velocities = np.asarray(velocities, dtype=float).reshape(-1, 2)
+    speeds = np.hypot(velocities[:, 0], velocities[:, 1])
+    distances = np.array([
+        blind_search.circular_distance_from_speed(speed, context["pixel_scale_deg"])
+        for speed in speeds
+    ])
+    dx_offsets, dy_offsets = context["observer_path"].trial_offsets(context["tau"], distances)
+    return velocities[:, 0], velocities[:, 1], dx_offsets, dy_offsets, distances
+
+
 
 def nonlinear_endpoint_rate_correction(context, vx, vy, rate_half_step_day=None):
     velocity_index = int(np.argmin((context["vxs"] - float(vx)) ** 2 + (context["vys"] - float(vy)) ** 2))
@@ -273,9 +286,12 @@ def nonlinear_endpoint_rate_correction(context, vx, vy, rate_half_step_day=None)
     dt = plus_tau - minus_tau
     if dt <= 0.0:
         return np.zeros(2)
-    if rate_half_step_day is not None and "observer_path" in context and "distances_au" in context:
+    if "observer_path" in context and "pixel_scale_deg" in context:
+        distance = blind_search.circular_distance_from_speed(
+            float(np.hypot(vx, vy)), context["pixel_scale_deg"]
+        )
         dx_endpoints, dy_endpoints = context["observer_path"].trial_offsets(
-            np.array([minus_tau, plus_tau]), np.array([context["distances_au"][velocity_index]])
+            np.array([minus_tau, plus_tau]), np.array([distance])
         )
         dx_minus, dx_plus = float(dx_endpoints[0, 0]), float(dx_endpoints[1, 0])
         dy_minus, dy_plus = float(dy_endpoints[0, 0]), float(dy_endpoints[1, 0])
@@ -293,23 +309,23 @@ def measure_candidate(context, candidate, noise_scale_factor, step_xy=0.5, step_
     offsets = quadratic_design(step_xy=step_xy, step_v=step_v)
 
     def evaluate_center(center):
-        positions = np.array([
+        position_rows = np.array([
             [center[0] + row[0], center[1] + row[1]]
             for row in offsets
         ])
+        velocity_rows = np.array([
+            [center[2] + row[2], center[3] + row[3]]
+            for row in offsets
+        ])
+        positions, position_inverse = np.unique(position_rows, axis=0, return_inverse=True)
+        velocities, velocity_inverse = np.unique(velocity_rows, axis=0, return_inverse=True)
+        vxs, vys, dx_offsets, dy_offsets, _ = measurement_velocity_paths(context, velocities)
         values = fixed_positions_exact_matched_values_gpu(
             context["numerator"], context["inverse_variance"], context["weights"], context["tau"],
-            positions, context["vxs"], context["vys"], context["dx_offsets"], context["dy_offsets"],
+            positions, vxs, vys, dx_offsets, dy_offsets,
         )[:, :, 0]
-        scores = []
-        velocity_indices = []
-        for row_index, row in enumerate(offsets):
-            vx = center[2] + row[2]
-            vy = center[3] + row[3]
-            velocity_index = int(np.argmin((context["vxs"] - vx) ** 2 + (context["vys"] - vy) ** 2))
-            velocity_indices.append(velocity_index)
-            scores.append(float(values[row_index, velocity_index] / noise_scale_factor))
-        return np.array(scores), velocity_indices
+        scores = values[position_inverse, velocity_inverse] / noise_scale_factor
+        return np.array(scores, dtype=float), [int(x) for x in velocity_inverse]
 
     started = time.time()
     center = np.array([float(candidate["x"]), float(candidate["y"]), float(candidate["vx"]), float(candidate["vy"])])

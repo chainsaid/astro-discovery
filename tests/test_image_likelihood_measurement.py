@@ -9,7 +9,7 @@ try:
     import numpy as np
 
     from curve_refine import candidate_from_production_chain as curve_candidate_from_production_chain
-    from image_likelihood_measurement import candidate_from_production_chain, candidate_near_truth, fit_score_quadratic, nonlinear_endpoint_rate_correction, quadratic_design, scan_reconstruction_settings
+    from image_likelihood_measurement import candidate_from_production_chain, candidate_near_truth, fit_score_quadratic, nonlinear_endpoint_rate_correction, quadratic_design, scan_reconstruction_settings, measurement_velocity_paths
 except ImportError as exc:
     np = None
     IMPORT_ERROR = exc
@@ -60,6 +60,31 @@ class ImageLikelihoodMeasurement(unittest.TestCase):
         self.assertEqual(settings["max_speed"], 8.0)
         self.assertEqual(settings["parallactic_cone_deg"], 20.0)
         self.assertEqual(settings["ephemeris_step_hours"], 1.5)
+
+
+    def test_measurement_velocity_paths_are_continuous_not_scan_grid_snapped(self):
+        class FakeObserverPath:
+            def trial_offsets(self, times, distances):
+                self.distances = np.asarray(distances, dtype=float)
+                return (
+                    np.zeros((len(times), len(distances))),
+                    np.zeros((len(times), len(distances))),
+                )
+
+        observer = FakeObserverPath()
+        context = {
+            "tau": np.array([-1.0, 0.0, 1.0]),
+            "observer_path": observer,
+            # Approximate TESS pixel scale in degrees; only monotonic distance
+            # inference matters for this regression test.
+            "pixel_scale_deg": 0.0058,
+        }
+        velocities = np.array([[-2.68, -0.04], [-2.56, -0.04]])
+        vxs, vys, dx, dy, distances = measurement_velocity_paths(context, velocities)
+        np.testing.assert_allclose(vxs, velocities[:, 0])
+        np.testing.assert_allclose(vys, velocities[:, 1])
+        self.assertEqual(dx.shape, (3, 2))
+        self.assertNotAlmostEqual(float(distances[0]), float(distances[1]))
 
     def test_candidate_near_truth_reads_separate_score_artifact(self):
         candidate = candidate_near_truth({

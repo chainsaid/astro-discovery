@@ -421,15 +421,15 @@ def validate(args):
         args.posterior_samples,
         measurement_sigma_arcsec=INT_POSITION_SIGMA_ARCSEC,
     )
+    if predictive_spread is None:
+        raise RuntimeError("IGAPS validation requires at least two posterior samples for the predictive-cloud assessment")
+
     photometric = photometric_consistency(exact, candidate)
     static_coverage = static_position_coverage(sqlite_path, candidate["RAJ2000"], candidate["DEJ2000"])
 
     posterior_data = json.loads(args.posterior.read_text(encoding="utf-8"))
     posterior_label = "extended TESS+PS1" if posterior_data.get("extended_refit") is not None else "TESS+PS1-only"
-    within_cloud = bool(
-        predictive_spread is not None
-        and predictive_spread.get("candidate_within_central90_posterior_cloud")
-    )
+    within_cloud = bool(predictive_spread.get("candidate_within_central90_posterior_cloud"))
     if within_cloud:
         conclusion = (
             "The public IGAPS catalog contains a stellar, zero-error-bit source detected independently in both r_U frames and both g frames "

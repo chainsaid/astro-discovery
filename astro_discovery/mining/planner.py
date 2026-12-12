@@ -309,13 +309,19 @@ def build_plan(config: MiningPilotConfig, python: str | None = None) -> PilotPla
                         "--label", epoch.label,
                         "--out", str(out),
                     )
+                    cache_paths = (
+                        metrics.parent / "gaia-dr3-cache.ecsv",
+                        metrics.parent / "gaia-residual-cache.npz",
+                    )
                     inputs = [
                         str(fits_path),
                         str(metrics),
                         str(chain_metrics_path(config, field)),
-                        str(metrics.parent / "gaia-dr3-cache.ecsv"),
-                        str(metrics.parent / "gaia-residual-cache.npz"),
                     ]
+                    inputs.extend(
+                        str(path) for path in cache_paths
+                        if config.stage_enabled("scan") or path.exists()
+                    )
                     stages.append(PlannedStage(
                         name=named(field, "measurement", f"r{physical_chain_rank}:{epoch.label}"),
                         command=command,

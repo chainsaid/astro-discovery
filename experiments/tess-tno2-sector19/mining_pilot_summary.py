@@ -129,9 +129,14 @@ def build_summary(config_path):
     screened_candidate_total = 0
     archive_statuses = Counter()
     measurement_statuses = Counter()
+    chain_enabled = config.stage_enabled("chain")
+    screen_enabled = config.stage_enabled("screen")
+    injection_enabled = config.stage_enabled("injection")
+    measurement_enabled = config.stage_enabled("measurement")
+    archive_enabled = config.stage_enabled("archive")
     for field in config.fields:
-        chain = read_json(chain_metrics_path(config, field)) or {}
-        screened = read_json(screened_triage_path(config, field)) or {}
+        chain = (read_json(chain_metrics_path(config, field)) or {}) if chain_enabled else {}
+        screened = (read_json(screened_triage_path(config, field)) or {}) if screen_enabled else {}
         chain_count = int(chain.get("chain_count") or 0)
         physical_count = int(chain.get("physical_chain_count") or 0)
         chain_total += chain_count
@@ -139,28 +144,32 @@ def build_summary(config_path):
         screened_candidate_total += int(screened.get("candidate_count") or 0)
         epoch_rows = []
         for epoch in field.epochs:
-            scan_path = scan_metrics_path(config, field, epoch)
-            scan = read_json(scan_path)
-            if scan is None:
+            scan_expected = config.stage_enabled("scan") or epoch.scan_metrics is not None
+            scan = read_json(scan_metrics_path(config, field, epoch)) if scan_expected else None
+            if scan_expected and scan is None:
                 missing_scans.append(f"{field.label}:{epoch.label}")
-            else:
+            elif scan is not None:
                 scan_rows.append((field.label, epoch.label, scan))
                 if finite(scan.get("pixel_scale_deg")):
                     pixel_scales.append(float(scan["pixel_scale_deg"]))
-            injection_path = injection_metrics_path(config, field, epoch.label)
-            injection = read_json(injection_path)
-            if injection is None:
-                missing_injections.append(f"{field.label}:{epoch.label}")
-            else:
-                injection_rows.append((field.label, epoch.label, injection))
-            for rank in config.measurement_ranks:
-                measurement = read_json(measurement_path(config, field, epoch.label, rank))
-                if measurement is not None:
-                    measurement_statuses[str(measurement.get("status", "present"))] += 1
-            for rank in config.archive.ztf_physical_chain_ranks:
-                archive = read_json(ztf_archive_summary_path(config, field, rank, epoch.label))
-                if archive is not None:
-                    archive_statuses[str(archive.get("status", "present"))] += 1
+            injection = None
+            if injection_enabled:
+                injection_path = injection_metrics_path(config, field, epoch.label)
+                injection = read_json(injection_path)
+                if injection is None:
+                    missing_injections.append(f"{field.label}:{epoch.label}")
+                else:
+                    injection_rows.append((field.label, epoch.label, injection))
+            if measurement_enabled:
+                for rank in config.measurement_ranks:
+                    measurement = read_json(measurement_path(config, field, epoch.label, rank))
+                    if measurement is not None:
+                        measurement_statuses[str(measurement.get("status", "present"))] += 1
+            if archive_enabled:
+                for rank in config.archive.ztf_physical_chain_ranks:
+                    archive = read_json(ztf_archive_summary_path(config, field, rank, epoch.label))
+                    if archive is not None:
+                        archive_statuses[str(archive.get("status", "present"))] += 1
             epoch_rows.append({
                 "label": epoch.label,
                 "sector": epoch.sector,
@@ -184,12 +193,20 @@ def build_summary(config_path):
         side = (max(sizes) if sizes else 85.0) * pixel_scale
         approximate_field_areas.append(side * side)
     scan_summary = summarize_scan_metrics(scan_rows)
-    injection_summary = summarize_injections(injection_rows, config.injection.fluxes)
+    injection_summary = summarize_injections(injection_rows, config.injection.fluxes) if injection_enabled else {"by_flux": {}, "missing_flux_summary_count": 0}
     return {
         "schema": SUMMARY_SCHEMA,
         "config_name": config.name,
         "field_count": len(config.fields),
         "configured_epoch_count": sum(len(field.epochs) for field in config.fields),
+        "stage_enabled": {
+            "scan": config.stage_enabled("scan"),
+            "injection": injection_enabled,
+            "chain": chain_enabled,
+            "screen": screen_enabled,
+            "measurement": measurement_enabled,
+            "archive": archive_enabled,
+        },
         "approximate_nonoverlapping_unique_area_deg2": float(sum(approximate_field_areas)),
         "scan": {
             **scan_summary,

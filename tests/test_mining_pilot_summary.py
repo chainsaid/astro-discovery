@@ -92,6 +92,41 @@ class MiningPilotSummaryTest(unittest.TestCase):
             self.assertEqual(summary["archive_status_counts"], {"skipped": 2})
             self.assertAlmostEqual(summary["approximate_nonoverlapping_unique_area_deg2"], (85 * 0.005) ** 2)
 
+    def test_disabled_injection_stage_ignores_stale_outputs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            payload = {
+                "schema": "astro-mining-pilot-config-v1",
+                "name": "unit-pilot",
+                "paths": {"experiment_dir": ".", "work_root": "work"},
+                "stages": {"acquire": False, "scan": True, "injection": False, "truth_score": False, "chain": False, "triage": False, "measurement": False},
+                "scan_options": {"velocity_step": 0.08, "margin": 8},
+                "epochs": [
+                    {"label": "s19", "sector": 19, "fits": "a.fits", "size": 85},
+                    {"label": "s59", "sector": 59, "fits": "b.fits", "size": 85},
+                ],
+            }
+            config_path = root / "pilot.json"
+            config_path.write_text(json.dumps(payload), encoding="utf-8")
+            scan_dir = root / "work" / "fields" / "default" / "scans" / "s19"
+            scan_dir.mkdir(parents=True)
+            (scan_dir / "matched-filter-scan-metrics-s19.json").write_text(json.dumps({
+                "input_bins": 1,
+                "retained_bins": 1,
+                "pixel_scale_deg": 0.005,
+                "post_selection_candidate_matched_calibrations": [],
+            }), encoding="utf-8")
+            injection_dir = root / "work" / "fields" / "default" / "injections"
+            injection_dir.mkdir(parents=True)
+            (injection_dir / "curve-injection-metrics-s19.json").write_text(json.dumps({
+                "flux_summary": {"0.8": {"count": 99, "recovered": 99, "recovery_fraction": 1.0}},
+            }), encoding="utf-8")
+            summary = mining_pilot_summary.build_summary(config_path)
+            self.assertFalse(summary["stage_enabled"]["injection"])
+            self.assertEqual(summary["injection"]["missing_epochs"], [])
+            self.assertEqual(summary["injection"]["by_flux"], {})
+
+
 
 if __name__ == "__main__":
     unittest.main()

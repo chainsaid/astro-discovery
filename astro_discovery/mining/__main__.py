@@ -24,6 +24,11 @@ def main(argv=None):
     acquire.add_argument("--sector", type=int, required=True)
     acquire.add_argument("--out", type=Path, required=True)
 
+    select_fields = subparsers.add_parser("select-fields", help="generate a batch mining pilot config from TESS sector coverage")
+    select_fields.add_argument("selection", type=Path)
+    select_fields.add_argument("--out", type=Path, required=True)
+    select_fields.add_argument("--metrics-out", type=Path, required=True)
+
     plan = subparsers.add_parser("plan", help="print the dependency-ordered mining plan")
     plan.add_argument("config", type=Path)
     plan.add_argument("--python", default=sys.executable)
@@ -87,6 +92,18 @@ def main(argv=None):
     if args.command == "acquire":
         out = acquire_tess_cutout(args.ra, args.dec, args.size, args.sector, args.out)
         print(json.dumps({"out": str(out), "bytes": out.stat().st_size}, separators=(",", ":")))
+        return 0
+
+    if args.command == "select-fields":
+        from .field_selection import generate_pilot
+
+        result = generate_pilot(args.selection, args.out, args.metrics_out)
+        print(json.dumps({
+            "out": None if result["pilot_config"] is None else str(args.out),
+            "metrics_out": str(args.metrics_out),
+            "selected_field_count": result["selection_result"]["selected_field_count"],
+            "selected_epoch_count": result["selection_result"]["selected_epoch_count"],
+        }, separators=(",", ":")))
         return 0
 
     if args.command == "triage":

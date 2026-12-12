@@ -224,14 +224,14 @@ def parse_ztf_metadata_rows(text):
     return rows
 
 
-def query_ztf_metadata_tap(ra, dec, size_deg, jd_min, jd_max, cache_path, fields=(703, 704, 1701, 1702), timeout=240):
+def query_ztf_metadata_tap(ra, dec, size_deg, jd_min, jd_max, cache_path, fields=None, timeout=240):
     """Query current ZTF image metadata through IRSA TAP using fixed target fields.
 
     The TAP cone/center search is slow for month-scale moving-object windows, so
     this experiment queries the small set of ZTF fields covering the TNO-2
     opposition track and filters exact quadrant footprints locally.
     """
-    fields = tuple(int(field) for field in fields)
+    fields = None if fields is None else tuple(int(field) for field in fields)
     query = {
         "service": "tap",
         "ra": round(float(ra), 6),
@@ -239,7 +239,7 @@ def query_ztf_metadata_tap(ra, dec, size_deg, jd_min, jd_max, cache_path, fields
         "size_deg": round(float(size_deg), 4),
         "jd_min": round(float(jd_min), 5),
         "jd_max": round(float(jd_max), 5),
-        "fields": list(fields),
+        "fields": None if fields is None else list(fields),
     }
     query_path = cache_path.with_name(cache_path.name + ".query.json")
     cache_matches = False
@@ -253,11 +253,32 @@ def query_ztf_metadata_tap(ra, dec, size_deg, jd_min, jd_max, cache_path, fields
         if not text.startswith("infobits,field,"):
             cache_matches = False
     if not cache_matches:
-        field_list = ",".join(str(field) for field in fields)
+        spatial = ""
+        if fields is None:
+            # ZTF quadrant footprints extend about half a degree beyond their centers;
+            # pad the exposure-center box, then filter exact quadrant corners locally.
+            half_width = 0.5 * float(size_deg) + 0.5
+            cosdec = max(abs(np.cos(np.radians(float(dec)))), 0.2)
+            ra_width = min(360.0, 2.0 * half_width / cosdec)
+            ra_min = (float(ra) - 0.5 * ra_width) % 360.0
+            ra_max = (float(ra) + 0.5 * ra_width) % 360.0
+            dec_min = max(-90.0, float(dec) - half_width)
+            dec_max = min(90.0, float(dec) + half_width)
+            if ra_width >= 360.0:
+                spatial = f"and dec between {dec_min:.7f} and {dec_max:.7f} "
+            else:
+                if ra_min <= ra_max:
+                    ra_clause = f"ra between {ra_min:.7f} and {ra_max:.7f}"
+                else:
+                    ra_clause = f"(ra >= {ra_min:.7f} or ra <= {ra_max:.7f})"
+                spatial = f"and {ra_clause} and dec between {dec_min:.7f} and {dec_max:.7f} "
+        else:
+            field_list = ",".join(str(field) for field in fields)
+            spatial = f"and field in ({field_list}) "
         sql = (
             f"select {ZTF_TAP_COLUMNS} from ztf.ztf_current_meta_sci "
             f"where obsjd between {float(jd_min):.5f} and {float(jd_max):.5f} "
-            f"and field in ({field_list}) order by obsjd,field,rcid"
+            f"{spatial}order by obsjd,field,rcid"
         )
         url = TAP_SYNC + "?" + urllib.parse.urlencode({"query": sql, "format": "csv"})
         text = urllib.request.urlopen(url, timeout=int(timeout)).read().decode()
@@ -554,8 +575,8 @@ def main():
     parser.add_argument("--filtercode", default="zr")
     parser.add_argument("--product", default="scimrefdiffimg.fits.fz",
                         choices=["sciimg.fits", "scimrefdiffimg.fits.fz"])
-    parser.add_argument("--jd-min", type=float, default=2458790.0)
-    parser.add_argument("--jd-max", type=float, default=2458825.0)
+    parser.add_argument("--jd-min", type=float, default=None)
+    parser.add_argument("--jd-max", type=float, default=None)
     parser.add_argument("--group-days", type=float, default=14.0)
     parser.add_argument("--size-arcsec", type=int, default=240)
     parser.add_argument("--metadata-size-deg", type=float, default=2.2)
@@ -574,12 +595,18 @@ def main():
     )
     window_metadata = None
     if args.window_epoch_label is not None:
+        if args.jd_min is not None or args.jd_max is not None:
+            raise ValueError("--jd-min/--jd-max cannot be combined with --window-epoch-label")
         args.jd_min, args.jd_max, window_metadata = automatic_jd_window(
             fits_metrics_epochs, args.window_epoch_label, pad_days=args.window_pad_days,
         )
+    elif args.jd_min is None and args.jd_max is None:
+        args.jd_min, args.jd_max = 2458790.0, 2458825.0
+    elif args.jd_min is None or args.jd_max is None:
+        raise ValueError("--jd-min and --jd-max must be supplied together")
     center_jd = 0.5 * (args.jd_min + args.jd_max)
     center_ra, center_dec = predict_position(ephemeris, center_jd)
-    rows = query_ztf_metadata(
+    rows = query_ztf_metadata_tap(
         center_ra, center_dec, args.metadata_size_deg, args.jd_min, args.jd_max, args.metadata_cache
     )
     selected = select_rows(

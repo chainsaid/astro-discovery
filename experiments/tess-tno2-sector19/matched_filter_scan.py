@@ -614,6 +614,7 @@ def estimate_random_path_noise_scale(numerator, inverse_variance, weights, tau, 
     factor = float(np.median(scatters)) if len(scatters) else 1.0
     return {
         "noise_scale_factor": factor,
+        "grid_count": int(grid_count),
         "positions": rows,
         "method": "median random-velocity matched-filter S/N scatter over a spatial grid; empirical temporal-covariance correction",
     }

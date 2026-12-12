@@ -145,12 +145,17 @@ def reconstruction_settings(scan_metrics_path=None):
             "parallactic_cone_deg": 30.0,
             "ephemeris_step_hours": 3.0,
             "margin": 8,
+            "noise_grid_count": 5,
+            "noise_scale_factor": None,
         }
     metrics = json.loads(Path(scan_metrics_path).read_text(encoding="utf-8"))
     domain = metrics.get("search_domain", {}) or {}
     speed_range = domain.get("speed_range_px_day", [1.0, 6.0])
     rejection = metrics.get("scattered_light_rejection", {}) or {}
     matched_filter = metrics.get("matched_filter", {}) or {}
+    noise_calibration = metrics.get("noise_calibration", {}) or {}
+    noise_positions = noise_calibration.get("positions", []) or []
+    inferred_noise_grid = int(round(len(noise_positions) ** 0.5)) if noise_positions else 5
     return {
         "bin_hours": float(metrics.get("bin_hours", 3.0)),
         "background_outlier_sigma": float(rejection.get("sigma", 3.0)),
@@ -161,6 +166,8 @@ def reconstruction_settings(scan_metrics_path=None):
         "parallactic_cone_deg": float(domain.get("parallactic_cone_deg", 30.0)),
         "ephemeris_step_hours": float(metrics.get("ephemeris_step_hours", 3.0)),
         "margin": int(metrics.get("margin_px", 8)),
+        "noise_grid_count": int(noise_calibration.get("grid_count", inferred_noise_grid)),
+        "noise_scale_factor": None if noise_calibration.get("noise_scale_factor") is None else float(noise_calibration["noise_scale_factor"]),
     }
 
 
@@ -230,11 +237,18 @@ def main():
         min_speed=settings["min_speed"], max_speed=settings["max_speed"],
         parallactic_cone_deg=settings["parallactic_cone_deg"], ephemeris_step_hours=settings["ephemeris_step_hours"],
     )
-    noise_calibration = estimate_random_path_noise_scale(
-        null_numerator, null_inverse_variance, null_weights, context["tau"],
-        context["vxs"], context["vys"], context["dx_offsets"], context["dy_offsets"],
-        margin=args.margin, grid_count=5, use_gpu=True,
-    )
+    if settings["noise_scale_factor"] is None:
+        noise_calibration = estimate_random_path_noise_scale(
+            null_numerator, null_inverse_variance, null_weights, context["tau"],
+            context["vxs"], context["vys"], context["dx_offsets"], context["dy_offsets"],
+            margin=margin, grid_count=settings["noise_grid_count"], use_gpu=not args.cpu,
+        )
+    else:
+        noise_calibration = {
+            "noise_scale_factor": settings["noise_scale_factor"],
+            "source": "production scan metrics",
+            "method": "reuse authoritative scan temporal-covariance calibration",
+        }
     noise_scale_factor = float(noise_calibration["noise_scale_factor"])
     null_scan = run_exact_scan(
         null_numerator, null_inverse_variance, null_weights, context["tau"],

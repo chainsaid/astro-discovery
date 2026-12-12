@@ -786,7 +786,7 @@ def main():
                     for band, metrics in sorted(ztf_2025_extended_scans.items())
                 },
                 "ztf_2025_fixed_position_cross_filter": ztf2023_cross_filter_summary(ztf_2025_extended_crossfilter),
-                "interpretation": "Continuity diagnostics using the same extended posterior outside the 2023 systematics window. They are not replacements for the season-specific validation suites already run with the pre-extension posterior.",
+                "interpretation": "Continuity diagnostics using the same extended posterior outside the 2023 systematics window. They use the same lineage-corrected posterior as the regenerated season-specific validation suites below.",
             },
             "interpretation": "Including the independently recovered extended PS1 arc and lineage-valid TESS measurements keeps the 2023 zr assessment positive under the conservative posterior-scan control family: 159/160 sampled states exceed the all-state/all-control maximum, the least-squares orbit also passes, every zr leave-one-night-out scan remains positive, and zg is positive at the zr-frozen position in all shared-date omission tests. The conservative margin is narrower than in the pre-lineage run. This is independent ZTF evidence conditional on the extended TESS+PS1 arc, not a TESS-only prediction and not an all-sky archival search. The sparse chronological second half/even-night subsets remain control-limited, zg does not pass the conservative scan-family test by itself, and the interacting-ensemble posterior does not itself pass strict split-Rhat even though independent-chain validation is strict; therefore zg is supporting cross-filter evidence rather than an independent detection.",
         },
@@ -816,8 +816,8 @@ def main():
                 for band, metrics in sorted(ztf_2025_ablations.items())
             },
             "cross_filter_fixed_orbit_position_agreement_px": {
-                "dx": abs(ztf_2025_extended_scans["zr"]["least_squares"]["target"]["x"] - ztf_2025_scans["zg"]["least_squares"]["target"]["x"]),
-                "dy": abs(ztf_2025_extended_scans["zr"]["least_squares"]["target"]["y"] - ztf_2025_scans["zg"]["least_squares"]["target"]["y"]),
+                "dx": abs(ztf_2025_extended_scans["zr"]["least_squares"]["target"]["x"] - ztf_2025_extended_scans["zg"]["least_squares"]["target"]["x"]),
+                "dy": abs(ztf_2025_extended_scans["zr"]["least_squares"]["target"]["y"] - ztf_2025_extended_scans["zg"]["least_squares"]["target"]["y"]),
             },
             "interpretation": "The lineage-regenerated 2025 opposition-season zr scan is counted as positive independent archival evidence: all posterior states exceed the conservative scan-control family, all six leave-one-night-out scans remain positive, and strict scan-family injections are recoverable at 0.5x/1.0x reference flux. The zg scan is also positive and all six leave-one-night-out scans pass, but sparse subsets remain mixed and one large even-night peak is offset several pixels, so zg is counted as supporting same-survey cross-filter consistency rather than a stand-alone robust season. The preprocessing-ablation subfield is legacy pre-lineage context only. These remain narrow posterior-guided archival validations with empirical controls, not an all-sky archival search.",
         },
@@ -864,7 +864,7 @@ def main():
                 "best_max_separation_pixel": ztf_2026pre_track_coverage["coverage"]["best_state"]["max_separation_pixel"],
                 "independent_validation_counted": False,
             },
-            "interpretation": "Newly public pre-opposition 2026 zr data provide a positive posterior-guided ZTF consistency test. The four primary deep-quality exposures give a strong scan detection that remains positive under scalar inverse-variance and no-artifact-mask sensitivity scans, but two-exposure subsets are underpowered and one leave-one-night-out margin is nearly zero, so this small primary archive alone is not yet a uniform persistence demonstration. The expanded one-exposure-per-Palomar-night sensitivity archive (eleven distinct Palomar nights) is strongly positive and every leave-one-night-out scan remains positive; because it includes many shallower exposures and was added as a sensitivity extension, it strengthens but does not replace the primary deep-quality result. Reference-flux injections are recoverable while half-flux injections are not, so non-detections at lower flux would not be constraining. This is independent ZTF image evidence conditional on the TESS+extended-PS1 arc, not a TESS-only prediction, precision orbit refit, or all-sky archival search. No public zg target-field rows exist in the same pre-opposition metadata window, so 2026 cross-filter validation is presently unavailable.",
+            "interpretation": "Newly public pre-opposition 2026 zr data provide a positive posterior-guided ZTF consistency test. The four primary deep-quality exposures give a strong scan detection that remains positive under scalar inverse-variance and no-artifact-mask sensitivity scans, but two-exposure subsets are underpowered and one leave-one-night-out test fails its control family, so this small primary archive alone is not a uniform persistence demonstration. The expanded one-exposure-per-Palomar-night sensitivity archive (eleven distinct Palomar nights) is strongly positive and every leave-one-night-out scan remains positive; because it includes many shallower exposures and was added as a sensitivity extension, it strengthens but does not replace the primary deep-quality result. Reference-flux injections are recoverable while half-flux injections are not, so non-detections at lower flux would not be constraining. This is independent ZTF image evidence conditional on the TESS+extended-PS1 arc, not a TESS-only prediction, precision orbit refit, or all-sky archival search. No public zg target-field rows exist in the same pre-opposition metadata window, so 2026 cross-filter validation is presently unavailable.",
         },
         "late_ztf_injection_recovery": {
             "injection_offset_pixels": ztf_inj.get("injection_offset_pixels"),
@@ -915,6 +915,7 @@ def main():
                     "posterior_q90_separation_arcsec": igaps_extended_spread.get("posterior_q90_separation_arcsec"),
                     "sample_fraction_at_or_beyond_candidate": igaps_extended_spread.get("sample_fraction_at_or_beyond_candidate"),
                     "candidate_within_central90_posterior_cloud": igaps_extended_spread.get("candidate_within_central90_posterior_cloud"),
+                    "candidate_within_posterior_plus_measurement_90": igaps_extended_spread.get("candidate_within_posterior_plus_measurement_90"),
                     "posterior_plus_measurement_mahalanobis_radius": igaps_extended_spread.get("posterior_plus_measurement_mahalanobis_radius"),
                     "strict_background_count": igaps_extended_catalog["selection"]["background_strict_source_count"],
                     "uniform_poisson_upper_at_observed_separation": igaps_extended_catalog["local_false_match_density"]["uniform_poisson_upper_at_observed_separation"],

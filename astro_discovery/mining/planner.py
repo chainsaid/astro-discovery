@@ -453,6 +453,7 @@ def build_plan(config: MiningPilotConfig, python: str | None = None) -> PilotPla
                         "--metadata-cache", str(config.work_root / "cache" / "ztf-metadata" / f"{field.label}-r{physical_chain_rank}-{epoch.label}.csv"),
                         "--window-pad-days", str(config.archive.ztf_window_pad_days),
                         "--max-exposures-per-group", str(config.archive.ztf_max_exposures_per_group),
+                        "--min-exposures-per-group", str(config.archive.ztf_min_exposures_per_group),
                     )
                     inputs = [
                         str(screened_triage_path(config, field)),

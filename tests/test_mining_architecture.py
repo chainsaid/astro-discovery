@@ -580,6 +580,7 @@ class ArchiveValidationArchitectureTest(unittest.TestCase):
             archive = next(stage for stage in plan.stages if stage.name == "archive-ztf:r1:s19")
             self.assertIn("--window-epoch-label", archive.command)
             self.assertIn("--physical-chain-rank", archive.command)
+            self.assertIn("--min-exposures-per-group", archive.command)
             self.assertTrue(any("candidate-triage-screened.json" in value for value in archive.inputs))
 
 
@@ -594,6 +595,18 @@ class ArchiveValidationArchitectureTest(unittest.TestCase):
             path = Path(tmp) / "bad-archive-rank.json"
             path.write_text(json.dumps(payload), encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "triage.max_chains"):
+                load_config(path)
+
+
+    def test_archive_min_exposures_must_not_exceed_max(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            payload = json.loads(write_config(Path(tmp)).read_text())
+            payload["stages"]["screen"] = True
+            payload["stages"]["archive"] = True
+            payload["archive"] = {"ztf_min_exposures_per_group": 4, "ztf_max_exposures_per_group": 2}
+            path = Path(tmp) / "bad-archive-exposures.json"
+            path.write_text(json.dumps(payload), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "must not exceed"):
                 load_config(path)
 
     def test_planner_adds_scan_metrics_matched_injection_calibration(self):

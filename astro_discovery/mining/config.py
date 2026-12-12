@@ -106,6 +106,7 @@ class ArchiveConfig:
     ztf_physical_chain_ranks: tuple[int, ...] = (1,)
     ztf_window_pad_days: float = 2.0
     ztf_max_exposures_per_group: int = 20
+    ztf_min_exposures_per_group: int = 3
 
 
 @dataclass(frozen=True)
@@ -328,7 +329,7 @@ def load_config(path: str | Path) -> MiningPilotConfig:
         raise ValueError("injection.fluxes must be positive")
 
     archive_raw = _require_mapping(raw.get("archive", {}) or {}, "archive")
-    allowed_archive = {"ztf_physical_chain_ranks", "ztf_window_pad_days", "ztf_max_exposures_per_group"}
+    allowed_archive = {"ztf_physical_chain_ranks", "ztf_window_pad_days", "ztf_max_exposures_per_group", "ztf_min_exposures_per_group"}
     unknown_archive = sorted(set(archive_raw) - allowed_archive)
     if unknown_archive:
         raise ValueError(f"unknown archive options: {unknown_archive}")
@@ -342,11 +343,16 @@ def load_config(path: str | Path) -> MiningPilotConfig:
         ztf_physical_chain_ranks=archive_ranks,
         ztf_window_pad_days=float(archive_raw.get("ztf_window_pad_days", 2.0)),
         ztf_max_exposures_per_group=int(archive_raw.get("ztf_max_exposures_per_group", 20)),
+        ztf_min_exposures_per_group=int(archive_raw.get("ztf_min_exposures_per_group", 3)),
     )
     if archive.ztf_window_pad_days < 0.0:
         raise ValueError("archive.ztf_window_pad_days must be nonnegative")
     if archive.ztf_max_exposures_per_group < 1:
         raise ValueError("archive.ztf_max_exposures_per_group must be positive")
+    if archive.ztf_min_exposures_per_group < 1:
+        raise ValueError("archive.ztf_min_exposures_per_group must be positive")
+    if archive.ztf_min_exposures_per_group > archive.ztf_max_exposures_per_group:
+        raise ValueError("archive.ztf_min_exposures_per_group must not exceed ztf_max_exposures_per_group")
 
     triage_raw = _require_mapping(raw.get("triage", {}) or {}, "triage")
     triage_max_chains = int(triage_raw.get("max_chains", 10))

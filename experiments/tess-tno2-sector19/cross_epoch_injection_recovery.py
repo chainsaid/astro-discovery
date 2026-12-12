@@ -136,6 +136,24 @@ def centers_coverage_fraction(inverse_variance, weights, centers_x, centers_y, s
     return float(np.sum(weights[positive]) / total_weight)
 
 
+def expected_scan_trial(state, truth, tangent_reference):
+    """Fit the scan's linear-plus-tabulated-residual parameterization to an exact injected track."""
+    centers_x, centers_y = exact_track_centers(state, truth, tangent_reference)
+    tau = np.asarray(state["context"]["tau"], dtype=float)
+    weights = np.asarray(state["context"]["weights"], dtype=float)
+    dx, dy = state["context"]["observer_path"].trial_offsets(tau, np.array([truth["distance_au"]], dtype=float))
+    design = np.column_stack([np.ones(len(tau), dtype=float), tau])
+    root_weights = np.sqrt(weights / np.sum(weights))
+    x_residual = centers_x - dx[:, 0]
+    y_residual = centers_y - dy[:, 0]
+    x0, vx = np.linalg.lstsq(design * root_weights[:, None], x_residual * root_weights, rcond=None)[0]
+    y0, vy = np.linalg.lstsq(design * root_weights[:, None], y_residual * root_weights, rcond=None)[0]
+    return {
+        "x": float(x0), "y": float(y0), "vx": float(vx), "vy": float(vy),
+        "model": "weighted linear fit after subtracting the scan tabulated parallax residual at the injected distance",
+    }
+
+
 def inject_physical_track(raw_flux, state, truth, tangent_reference, total_flux):
     centers_x, centers_y = exact_track_centers(state, truth, tangent_reference)
     injection = pixel_integrated_gaussian(raw_flux.shape[1:], centers_x, centers_y, float(total_flux))
@@ -233,19 +251,28 @@ def link_injected_candidates(epoch_rows):
     return le.link_candidates(epochs), {"ra_deg": ra_ref, "dec_deg": dec_ref}
 
 
-def best_chain_match(linked, truth_rows, position_tolerance=2.0):
+def best_chain_match(linked, truth_rows, truth, position_tolerance=2.0, rate_tolerance_deg_day=0.0004):
     matches = []
     for chain in linked:
         errors = {}
-        for truth in truth_rows:
-            position = chain["epoch_positions"].get(truth["label"])
+        for epoch_truth in truth_rows:
+            position = chain["epoch_positions"].get(epoch_truth["label"])
             if position is None:
-                errors[truth["label"]] = np.inf
+                errors[epoch_truth["label"]] = np.inf
                 continue
-            errors[truth["label"]] = float(np.hypot(position["x"] - truth["x"], position["y"] - truth["y"]))
+            errors[epoch_truth["label"]] = float(np.hypot(position["x"] - epoch_truth["x"], position["y"] - epoch_truth["y"]))
         max_error = max(errors.values()) if errors else np.inf
-        if max_error <= float(position_tolerance):
-            matches.append({**chain, "position_errors_px": errors, "max_position_error_px": max_error})
+        rate_error = float(np.hypot(
+            chain["heliocentric_rate_xi_deg_day"] - truth["heliocentric_rate_xi_deg_day"],
+            chain["heliocentric_rate_eta_deg_day"] - truth["heliocentric_rate_eta_deg_day"],
+        ))
+        if max_error <= float(position_tolerance) and rate_error <= float(rate_tolerance_deg_day):
+            matches.append({
+                **chain,
+                "position_errors_px": errors,
+                "max_position_error_px": max_error,
+                "heliocentric_rate_error_deg_day": rate_error,
+            })
     if not matches:
         return None
     return min(matches, key=lambda row: (row.get("physical_chain_rank") or 10**9, row["chain_rank"]))
@@ -454,7 +481,7 @@ def geometric_track_statistics(states, tangent_reference, sample_count, seed, ma
     }
 
 
-def run_cross_epoch_injection(states, tangent_reference, tracks, fluxes, use_gpu=True, max_chain_rank=10):
+def run_cross_epoch_injection(states, tangent_reference, tracks, fluxes, use_gpu=True, max_chain_rank=10, chain_rate_tolerance_deg_day=0.0004):
     flux_rows = []
     started = time.time()
     for flux in fluxes:
@@ -472,7 +499,8 @@ def run_cross_epoch_injection(states, tangent_reference, tracks, fluxes, use_gpu
                     injected_residuals, state["tm"], state["context"], state["noise_scale_factor"],
                     filter_sigma=state["settings"]["filter_sigma"],
                 )
-                match, _ = best_injection_match(summary["clustered_candidates"], truth)
+                scan_truth = expected_scan_trial(state, track, tangent_reference)
+                match, _ = best_injection_match(summary["clustered_candidates"], scan_truth)
                 production_rows = production_consistency_rows(
                     summary, numerator, inverse_variance, weights, state["context"], state["noise_scale_factor"],
                     state["settings"]["calibrate_candidates"], use_gpu,
@@ -480,10 +508,13 @@ def run_cross_epoch_injection(states, tangent_reference, tracks, fluxes, use_gpu
                 per_epoch_matches.append({
                     "label": state["label"],
                     "injection": injection_meta,
+                    "expected_scan_trial": scan_truth,
                     "scan_match": match,
                     "production_candidate_count": len(production_rows),
                     "truth_detected_in_production_candidates": any(
-                        np.hypot(row["x"] - truth["x"], row["y"] - truth["y"]) <= 2.0 for row in production_rows
+                        np.hypot(row["x"] - scan_truth["x"], row["y"] - scan_truth["y"]) <= 2.0
+                        and np.hypot(row["vx"] - scan_truth["vx"], row["vy"] - scan_truth["vy"]) <= 0.1
+                        for row in production_rows
                     ),
                 })
                 epoch_rows.append({
@@ -497,7 +528,9 @@ def run_cross_epoch_injection(states, tangent_reference, tracks, fluxes, use_gpu
                     "ephemeris_cache_only": state["ephemeris_cache_only"],
                 })
             linked, chain_reference = link_injected_candidates(epoch_rows)
-            match = best_chain_match(linked, track["epochs"])
+            match = best_chain_match(
+                linked, track["epochs"], track, rate_tolerance_deg_day=chain_rate_tolerance_deg_day,
+            )
             recovered = bool(
                 match is not None and match.get("physical_chain_rank") is not None
                 and int(match["physical_chain_rank"]) <= int(max_chain_rank)
@@ -542,6 +575,7 @@ def main():
     parser.add_argument("--margin", type=int, default=8)
     parser.add_argument("--min-coverage", type=float, default=0.9)
     parser.add_argument("--max-chain-rank", type=int, default=10)
+    parser.add_argument("--chain-rate-tolerance-deg-day", type=float, default=0.0004)
     parser.add_argument("--geometry-only", action="store_true")
     parser.add_argument("--geometry-samples", type=int, default=100)
     parser.add_argument("--cpu", action="store_true")
@@ -570,6 +604,7 @@ def main():
         fluxes = list(args.flux or config.injection.fluxes)
         result = run_cross_epoch_injection(
             states, tangent_reference, tracks, fluxes, use_gpu=not args.cpu, max_chain_rank=args.max_chain_rank,
+            chain_rate_tolerance_deg_day=args.chain_rate_tolerance_deg_day,
         )
     result = blind_search.json_ready({
         "schema": SCHEMA,
@@ -581,9 +616,11 @@ def main():
         "geometry_samples": int(args.geometry_samples) if args.geometry_only else None,
         "random_seed": int(args.random_seed),
         "max_chain_rank": int(args.max_chain_rank),
+        "chain_rate_tolerance_deg_day": float(args.chain_rate_tolerance_deg_day),
         "limitations": [
             "static Gaia/ePSF coefficients remain frozen at null-image values within each epoch",
             "the chain model uses sector-mean observer derivatives while injected objects follow exact within-sector TESS ephemeris paths, so model mismatch is part of the measured end-to-end completeness",
+            "chain recovery requires agreement in both epoch positions and fitted heliocentric rates within explicit diagnostic tolerances; those tolerances are sensitivity parameters, not calibrated false-alarm probabilities",
             "sampled scan-grid velocity values are interpreted as instantaneous physical reference velocities; scan-fit effective linear velocities can differ, and that mismatch is part of the measured recovery",
             "distances are inferred from scan-domain apparent speeds with the circular-opposition scan approximation; this is a scan-model injection population, not a full physical orbital population",
             "injected scan artifacts are evaluated in memory and are not cryptographic production scan/FITS lineage artifacts",

@@ -16,6 +16,7 @@ try:
     from cross_epoch_injection_recovery import (
         best_chain_match,
         exact_track_centers,
+        expected_scan_trial,
         pixel_from_tangent_position,
         pixel_velocity_from_tangent_rate,
         propagate_truth_to_epochs,
@@ -102,6 +103,25 @@ class CrossEpochInjectionTest(unittest.TestCase):
         self.assertAlmostEqual(row["vxi_deg_day"], 0.001 - 0.008, places=12)
         self.assertAlmostEqual(row["veta_deg_day"], -0.0002 - 0.016, places=12)
 
+    def test_expected_scan_trial_recovers_linear_coefficients_after_residual(self):
+        tau = np.array([-1.0, 0.0, 1.0])
+        residual = np.array([0.5, 0.0, 0.5])
+        centers_x = 10.0 + 2.0 * tau + residual
+        centers_y = 20.0 - 1.0 * tau - residual
+
+        class FakeObserverPath:
+            def trial_offsets(self, times, distances):
+                return residual[:, None], (-residual)[:, None]
+
+        state = {"context": {"tau": tau, "weights": np.ones(3), "observer_path": FakeObserverPath()}}
+        truth = {"distance_au": 50.0}
+        with mock.patch.object(ci, "exact_track_centers", return_value=(centers_x, centers_y)):
+            trial = expected_scan_trial(state, truth, {"ra_deg": 80.0, "dec_deg": 20.0})
+        self.assertAlmostEqual(trial["x"], 10.0, places=10)
+        self.assertAlmostEqual(trial["vx"], 2.0, places=10)
+        self.assertAlmostEqual(trial["y"], 20.0, places=10)
+        self.assertAlmostEqual(trial["vy"], -1.0, places=10)
+
     def test_cross_epoch_scan_restores_each_epoch_margin(self):
         states = []
         for label, margin in (("a", 5), ("b", 9)):
@@ -132,6 +152,7 @@ class CrossEpochInjectionTest(unittest.TestCase):
             return {"clustered_candidates": []}, None, None, None, None
 
         with mock.patch.object(ci, "inject_physical_track", side_effect=lambda raw, *args, **kwargs: (raw, {})), \
+             mock.patch.object(ci, "expected_scan_trial", return_value={"x": 1.0, "y": 1.0, "vx": 1.0, "vy": 1.0}), \
              mock.patch.object(ci, "scan_residuals", side_effect=fake_scan), \
              mock.patch.object(ci, "production_consistency_rows", return_value=[]), \
              mock.patch.object(ci, "link_injected_candidates", return_value=([], {"ra_deg": 80.0, "dec_deg": 20.0})):
@@ -181,19 +202,31 @@ class CrossEpochInjectionTest(unittest.TestCase):
         chain = {
             "chain_rank": 1,
             "physical_chain_rank": 1,
+            "heliocentric_rate_xi_deg_day": 0.001,
+            "heliocentric_rate_eta_deg_day": -0.0002,
             "epoch_positions": {
                 "a": {"x": 10.4, "y": 20.2},
                 "b": {"x": 31.0, "y": 40.0},
             },
         }
-        truth = [
+        epoch_truth = [
             {"label": "a", "x": 10.0, "y": 20.0},
             {"label": "b", "x": 30.5, "y": 40.1},
         ]
-        match = best_chain_match([chain], truth)
+        truth = {
+            "heliocentric_rate_xi_deg_day": 0.0011,
+            "heliocentric_rate_eta_deg_day": -0.0001,
+        }
+        match = best_chain_match([chain], epoch_truth, truth)
         self.assertEqual(match["chain_rank"], 1)
         self.assertAlmostEqual(match["max_position_error_px"], 0.5099019513592785)
-        self.assertIsNone(best_chain_match([chain], truth, position_tolerance=0.4))
+        self.assertAlmostEqual(match["heliocentric_rate_error_deg_day"], 0.00014142135623730964)
+        self.assertIsNone(best_chain_match([chain], epoch_truth, truth, position_tolerance=0.4))
+        wrong_motion = {
+            "heliocentric_rate_xi_deg_day": 0.002,
+            "heliocentric_rate_eta_deg_day": -0.0002,
+        }
+        self.assertIsNone(best_chain_match([chain], epoch_truth, wrong_motion))
 
 
 if __name__ == "__main__":

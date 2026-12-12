@@ -121,7 +121,11 @@ def best_rows_by_night(rows, max_exposures):
     best_by_night = {}
     for row in quality_ordered:
         best_by_night.setdefault(palomar_night_key(row["obsjd"]), row)
-    return sorted(best_by_night.values(), key=lambda row: row["obsjd"])[:int(max_exposures)]
+    best_nights = sorted(
+        best_by_night.values(),
+        key=lambda row: (row["seeing"], -row["maglimit"], row["obsjd"]),
+    )[:int(max_exposures)]
+    return sorted(best_nights, key=lambda row: row["obsjd"])
 
 
 def choose_season_rows(predictor, rows, jd_min, jd_max, filtercode, max_seeing, min_maglimit, max_exposures, one_per_night=False):

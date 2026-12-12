@@ -760,6 +760,15 @@ class ArchivalValidationHelpers(unittest.TestCase):
         chosen = ztf_extended_archive.best_rows_by_night(rows, 10)
         self.assertEqual([row["name"] for row in chosen], ["same-night-best", "next-night"])
 
+    def test_best_rows_by_night_cap_keeps_highest_quality_nights(self):
+        rows = [
+            {"obsjd": 2461255.995, "seeing": 2.2, "maglimit": 19.8, "name": "early-shallow"},
+            {"obsjd": 2461256.995, "seeing": 1.5, "maglimit": 20.5, "name": "best-night"},
+            {"obsjd": 2461257.995, "seeing": 1.7, "maglimit": 20.3, "name": "second-best-night"},
+        ]
+        chosen = ztf_extended_archive.best_rows_by_night(rows, 2)
+        self.assertEqual([row["name"] for row in chosen], ["best-night", "second-best-night"])
+
     def test_requested_season_windows_supports_single_custom_range(self):
         windows = ztf_extended_archive.requested_season_windows([2026], [2461200.0, 2461279.0])
         self.assertEqual(windows, {2026: (2461200.0, 2461279.0)})

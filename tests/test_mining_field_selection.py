@@ -146,6 +146,11 @@ class MiningFieldSelectionTest(unittest.TestCase):
             self.assertFalse(out.exists())
             self.assertEqual(json.loads(metrics.read_text())["pilot_config_status"], "not-generated-no-selected-fields")
 
+    def test_decimal_latitude_endpoint_is_exact_requested_stop(self):
+        values = axis_values({"start": 0.2, "stop": 90.0, "step": 0.2}, "latitude")
+        self.assertEqual(values[-1], 90.0)
+        self.assertEqual(len(values), 450)
+
     def test_full_circle_decimal_step_does_not_create_duplicate_closing_meridian(self):
         values = axis_values({"start": 0, "stop": 360, "step": 7.2}, "longitude", wrap_longitude=True)
         self.assertEqual(len(values), 50)

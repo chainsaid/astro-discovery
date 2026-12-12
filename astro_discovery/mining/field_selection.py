@@ -89,6 +89,8 @@ def axis_values(spec: dict[str, Any], name: str, wrap_longitude: bool = False) -
         else:
             count = nearest_integer if integer_ratio else math.ceil(ratio)
         values = [start + index * step for index in range(int(count))]
+        if include_stop and integer_ratio and values:
+            values[-1] = stop
     if wrap_longitude:
         values = [value % 360.0 for value in values]
     if any(not math.isfinite(value) for value in values):

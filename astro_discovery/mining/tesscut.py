@@ -70,6 +70,7 @@ def acquire_tess_cutout(ra_deg: float, dec_deg: float, size: int, sector: int, o
     if int(sector) not in available:
         raise ValueError(f"TESScut does not report sector {sector} for ({ra_deg}, {dec_deg}); available={available}")
     out = Path(out)
+    out.parent.mkdir(parents=True, exist_ok=True)
     download = Tesscut.download_cutouts(
         coordinates=coordinates,
         size=int(size),

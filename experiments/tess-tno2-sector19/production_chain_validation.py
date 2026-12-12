@@ -169,6 +169,7 @@ def main():
             "Benchmark truth is scored in separate diagnostic artifacts and is not used to rank or select the chain.",
         ],
     })
+    args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(result, separators=(",", ":"), allow_nan=False) + "\n", encoding="utf-8")
     if args.benchmark_diagnostics_out is not None:
         if len(truth_scores) < len(prepared):

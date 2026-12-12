@@ -144,6 +144,10 @@ def ztf_archive_main(argv=None):
     chain_metrics = json.loads(args.chain_metrics.read_text(encoding="utf-8"))
     if chain_metrics.get("schema") != PRODUCTION_CHAIN_SCHEMA:
         raise ValueError("ZTF archive validation requires a truth-free production chain artifact")
+    screened_chain = (triage.get("source_chain_metrics") or {}).get("sha256")
+    actual_chain_sha256 = sha256_file(args.chain_metrics)
+    if screened_chain != actual_chain_sha256:
+        raise ValueError("chain metrics do not match the screened triage source chain; rerun triage and screening before archive validation")
     candidate = candidate_for_rank(triage, args.physical_chain_rank)
     action, reason = screening_decision(candidate)
     result = base_result(args, candidate, "skipped" if action == "skip" else "requested", reason)

@@ -565,6 +565,37 @@ class ArchiveValidationArchitectureTest(unittest.TestCase):
         self.assertEqual(result["status"], "failed")
         self.assertEqual(index["validations"][0]["status"], "failed")
 
+
+    def test_archive_rejects_chain_rewritten_after_screening(self):
+        chain_metrics = json.loads((EXPERIMENT / "production-chain-validation-metrics.json").read_text())
+        triage = build_triage(chain_metrics, EXPERIMENT / "production-chain-validation-metrics.json", max_chains=1)
+        triage["schema"] = SCREENED_TRIAGE_SCHEMA
+        triage["candidates"][0]["screening"] = {
+            "known_objects": "clear",
+            "artifact_classification": "moving-source-consistent",
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            triage_path = root / "triage.json"
+            triage_path.write_text(json.dumps(triage), encoding="utf-8")
+            rewritten_chain = root / "chain.json"
+            rewritten = dict(chain_metrics)
+            rewritten["chain_count"] = int(chain_metrics["chain_count"]) + 1
+            rewritten_chain.write_text(json.dumps(rewritten), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "rerun triage and screening"):
+                ztf_archive_main([
+                    "--screened-triage", str(triage_path),
+                    "--chain-metrics", str(rewritten_chain),
+                    "--physical-chain-rank", "1",
+                    "--window-epoch-label", "s19",
+                    "--epoch", "s19", "unused.fits", str(EXPERIMENT / "matched-filter-scan-metrics-s19.json"),
+                    "--ztf-script", str(EXPERIMENT / "ztf_validate.py"),
+                    "--out", str(root / "ztf"),
+                    "--summary-out", str(root / "archive.json"),
+                    "--cache", str(root / "cache"),
+                    "--metadata-cache", str(root / "metadata.csv"),
+                ])
+
     def test_planner_orders_core_triage_before_archive_validation(self):
         with tempfile.TemporaryDirectory() as tmp:
             payload = json.loads(write_config(Path(tmp)).read_text())

@@ -9,9 +9,23 @@ from orbit_fit import SkyObservation, json_ready
 from orbit_state_posterior import run_state_posterior
 
 
+def load_joint_inputs(validation_path, extended_refit_path=None):
+    validation = json.loads(Path(validation_path).read_text(encoding="utf-8"))
+    if extended_refit_path is not None:
+        extended = json.loads(Path(extended_refit_path).read_text(encoding="utf-8"))
+        observations = [SkyObservation(**row) for row in extended["input_observations"]]
+        least_squares_fit = extended["fit"]
+    else:
+        extended = None
+        observations = [SkyObservation(**row) for row in validation["input_observations"]]
+        least_squares_fit = validation["final_planetary_state_fit"]
+    return validation, extended, observations, least_squares_fit
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--validation", type=Path, default=Path("ps1-validation-exact-metrics.json"))
+    parser.add_argument("--extended-refit", type=Path, default=None)
     parser.add_argument("--out", type=Path, default=Path("orbit-state-posterior-joint-exact-final.json"))
     parser.add_argument("--walkers", type=int, default=18)
     parser.add_argument("--steps", type=int, default=500)
@@ -25,9 +39,8 @@ def main():
     parser.add_argument("--initial-covariance-json", type=Path, default=None)
     args = parser.parse_args()
 
-    validation = json.loads(args.validation.read_text(encoding="utf-8"))
-    observations = [SkyObservation(**row) for row in validation["input_observations"]]
-    initial_state = validation["final_planetary_state_fit"]["initial_state_ecliptic"]
+    validation, extended, observations, least_squares_fit = load_joint_inputs(args.validation, args.extended_refit)
+    initial_state = least_squares_fit["initial_state_ecliptic"]
     center_state = np.concatenate([initial_state["r_au"], initial_state["v_au_day"]]).astype(float)
     initial_covariance = None
     if args.initial_covariance_json is not None:
@@ -59,9 +72,10 @@ def main():
     result = {
         "mode": "joint TESS+Pan-STARRS planetary Cartesian posterior",
         "source_validation": str(args.validation),
-        "planetary_state_least_squares": validation["final_planetary_state_fit"],
+        "planetary_state_least_squares": least_squares_fit,
         "planetary_state_posterior": posterior,
-        "input_observations": validation["input_observations"],
+        "extended_refit": str(args.extended_refit) if extended is not None else None,
+        "input_observations": [observation.__dict__ for observation in observations],
     }
     args.out.write_text(json.dumps(json_ready(result), separators=(",", ":"), allow_nan=False) + "\n", encoding="utf-8")
     print(json.dumps(json_ready({

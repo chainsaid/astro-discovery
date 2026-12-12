@@ -27,3 +27,5 @@ experiments/tess-tno2-sector19/ztf-2025g-validation/
 experiments/tess-tno2-sector19/false-alarm-chain-s*/
 experiments/tess-tno2-sector19/tess-ephemeris-cache/
 experiments/tess-tno2-sector19/igaps-validation/
+experiments/tess-tno2-sector19/orbit-state-posterior-joint-extendedps1-imagelevel-short.json
+experiments/tess-tno2-sector19/orbit-state-posterior-joint-extendedps1-imagelevel-seeded.json

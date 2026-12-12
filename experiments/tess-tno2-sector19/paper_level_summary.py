@@ -59,6 +59,23 @@ def main():
     ztf_2023g_injection = load("ztf-2023g-local-injection-faint-metrics.json")
     ztf_2023g_injection_early = load("ztf-2023g-local-injection-early-metrics.json")
     ztf_2023r_injection = load("ztf-2023r-local-injection-faint-metrics.json")
+    ztf_2023_extended_posterior = load("orbit-state-posterior-joint-extendedps1-imagelevel.json")
+    ps1_extended_strong_refit = load("ps1-extended-orbit-refit-strong-metrics.json")
+    ztf_2023_extended_scan = load("ztf-extendedps1-scan-2023-s160-metrics.json")
+    ztf_2023_extended_coverage = load("ztf-extendedps1-posterior-track-coverage-2023-metrics.json")
+    ztf_2023_extended_loo = load("ztf-extendedps1-2023-leave-one-night-out-metrics.json")
+    ztf_2023_extended_subsets = load("ztf-extendedps1-2023-subsets-metrics.json")
+    ztf_2023_extended_injection = load("ztf-extendedps1-2023r-local-injection-faint-metrics.json")
+    ztf_2023_extended_zg_injection = load("ztf-extendedps1-2023g-local-injection-faint-metrics.json")
+    ztf_2023_extended_zg_scan = load("ztf-extendedps1-2023g-scan-s160-metrics.json")
+    ztf_2023_extended_crossfilter = load("ztf-extendedps1-2023-cross-filter-metrics.json")
+    ztf_2023_strong_scan = load("ztf-strongps1-scan-2023-metrics.json")
+    ztf_pre2025_extended_scan = load("ztf-extendedps1-scan-2020-2024-metrics.json")
+    ztf_2025_extended_scans = {
+        "zr": load("ztf-extendedps1-2025-scan-metrics.json"),
+        "zg": load("ztf-extendedps1-2025g-scan-metrics.json"),
+    }
+    ztf_2025_extended_crossfilter = load("ztf-extendedps1-2025-cross-filter-metrics.json")
     ztf_2025_archives = {band: load(f"ztf-2025-archive-{band}-metrics.json") for band in ("zr", "zg")}
     ztf_2025_scans = {band: load(f"ztf-2025{'g' if band == 'zg' else ''}-scan-metrics.json") for band in ("zr", "zg")}
     ztf_2025_subsets = {band: load(f"ztf-2025{'g' if band == 'zg' else ''}-scan-subsets-metrics.json") for band in ("zr", "zg")}
@@ -199,11 +216,18 @@ def main():
             "best_peak_xy": [metrics["best"]["target"]["x"], metrics["best"]["target"]["y"]],
             "scan_control_max_z": metrics["scan_control_max_z"],
             "least_squares": posterior_state(metrics, "least_squares"),
-            "posterior_states_above_scan_control": sum(
+            "posterior_sample_states_above_scan_control": sum(
                 row["target"]["z"] is not None and row["target"]["z"] > metrics["scan_control_max_z"]
                 for row in metrics["state_results"]
+                if row["state_name"] != "least_squares"
             ),
-            "posterior_state_count": len(metrics["state_results"]),
+            "posterior_sample_state_count": sum(row["state_name"] != "least_squares" for row in metrics["state_results"]),
+            "least_squares_above_scan_control": bool(
+                posterior_state(metrics, "least_squares")
+                and posterior_state(metrics, "least_squares")["target_z"] is not None
+                and posterior_state(metrics, "least_squares")["target_z"] > metrics["scan_control_max_z"]
+            ),
+            "state_result_count_including_least_squares": len(metrics["state_results"]),
             "artifact_masked_entry_fraction": metrics["artifact_masked_entry_fraction"],
         }
 
@@ -506,7 +530,85 @@ def main():
             "zg_local_injection_recovery_full_window": injection_summary(ztf_2023g_injection),
             "zg_local_injection_recovery_early_window": injection_summary(ztf_2023g_injection_early),
             "zr_local_injection_recovery_full_window": injection_summary(ztf_2023r_injection),
-            "interpretation": "The 2023 zr season is best characterized as orbit-extrapolation/systematics limited rather than a simple negative or artifact-only result. A denser 160-sample pre-2023 posterior scan finds broad marginal signal (92/161 states exceed their own same-state controls), but none exceeds the conservative all-state/all-control maximum. Post-designation official-track auditing gives strong zr evidence (z=8.30 versus control 5.96), while the official track moves from +3.7 to -6.4 pixels relative to the frozen predictor across the season and the closest of 160 posterior samples is still 2.90 px RMS (4.76 px maximum) away. Thus fixed-orbit and sparse-posterior scans dilute real signal. The full-window constant-offset zg test is negative because the real track drifts away from that constant position. A reduced linear drift correction fitted only to zr pixels selects ox=+5.5 px and vx=-0.12 px/day; when frozen, zg follows the same drifted track with center z=4.27 versus center-control maximum z=3.56. Fixed-track injections in zg exceed controls even at 0.05x reference flux, all 12 zr-night omission refits leave zg positive, and 8/9 near-best correction parameter sets remain positive. Thus 2023 now has modest same-survey cross-filter support, but it is parameter-sensitive/model-dependent and the season is still not counted as independent validation or a robust positive season. These post-designation audits explain the systematics but are not counted as independent validation.",
+            "interpretation": "Using the superseded three-PS1 posterior, the 2023 zr season was best characterized as orbit-extrapolation/systematics limited rather than a simple negative or artifact-only result. A denser 160-sample pre-2023 posterior scan found broad marginal signal (92/161 states exceed their own same-state controls), but none exceeded the conservative all-state/all-control maximum. Post-designation official-track auditing gave strong zr evidence (z=8.30 versus control 5.96), while the official track moved from +3.7 to -6.4 pixels relative to the frozen predictor across the season and the closest of 160 posterior samples was still 2.90 px RMS (4.76 px maximum) away. Thus fixed-orbit and sparse-posterior scans diluted real signal. The full-window constant-offset zg test was negative because the real track drifts away from that constant position. A reduced linear drift correction fitted only to zr pixels selected ox=+5.5 px and vx=-0.12 px/day; when frozen, zg followed the same drifted track with center z=4.27 versus center-control maximum z=3.56. Fixed-track injections in zg exceeded controls even at 0.05x reference flux, all 12 zr-night omission refits left zg positive, and 8/9 near-best correction parameter sets remained positive. These old-posterior diagnostics explain the systematics but are superseded by ztf_2023_extended_posterior_validation and are not independent validation.",
+        },
+        "ztf_2023_extended_posterior_validation": {
+            "posterior": {
+                "input_observation_count": len(ztf_2023_extended_posterior["input_observations"]),
+                "panstarrs_observation_count": sum(row["label"].startswith("ps1-") for row in ztf_2023_extended_posterior["input_observations"]),
+                "tess_observation_count": sum(row["label"] in {"s19", "s59", "s73"} for row in ztf_2023_extended_posterior["input_observations"]),
+                "sample_count": ztf_2023_extended_posterior["planetary_state_posterior"]["sample_count"],
+                "acceptance_fraction_mean": ztf_2023_extended_posterior["planetary_state_posterior"]["acceptance_fraction_mean"],
+                "orbital_element_summary": ztf_2023_extended_posterior["planetary_state_posterior"]["orbital_element_summary"],
+                "least_squares_chi2": ztf_2023_extended_posterior["planetary_state_least_squares"]["chi2"],
+                "least_squares_dof": ztf_2023_extended_posterior["planetary_state_least_squares"]["dof"],
+                "temporal_half_semimajor_axis_difference_au": abs(
+                    ztf_2023_extended_posterior["planetary_state_posterior"]["sampling_diagnostics"]["temporal_half_element_medians"][1]["semimajor_axis_au"]
+                    - ztf_2023_extended_posterior["planetary_state_posterior"]["sampling_diagnostics"]["temporal_half_element_medians"][0]["semimajor_axis_au"]
+                ),
+                "walker_semimajor_axis_median_range_au": max(
+                    row["semimajor_axis_au"] for row in ztf_2023_extended_posterior["planetary_state_posterior"]["sampling_diagnostics"]["walker_element_medians"]
+                ) - min(
+                    row["semimajor_axis_au"] for row in ztf_2023_extended_posterior["planetary_state_posterior"]["sampling_diagnostics"]["walker_element_medians"]
+                ),
+                "strong_only_extension_refit": {
+                    "extension_dates": ps1_extended_strong_refit["extension_dates"],
+                    "chi2": ps1_extended_strong_refit["fit"]["chi2"],
+                    "dof": ps1_extended_strong_refit["fit"]["dof"],
+                    "elements": ps1_extended_strong_refit["fit"]["elements"],
+                    "extension_max_position_residual_arcsec": ps1_extended_strong_refit["fit"]["extension_max_position_residual_arcsec"],
+                    "leave_one_extension_out_max_position_residual_arcsec": ps1_extended_strong_refit["leave_one_extension_out"]["max_position_residual_arcsec"],
+                },
+            },
+            "strong_track_least_squares_zr_scan": {
+                "posterior": ztf_2023_strong_scan["posterior"],
+                "exposure_count": ztf_2023_strong_scan["exposure_count"],
+                "target_z": ztf_2023_strong_scan["least_squares"]["target"]["z"],
+                "scan_control_max_z": ztf_2023_strong_scan["scan_control_max_z"],
+                "target_above_scan_control": bool(ztf_2023_strong_scan["least_squares"]["target"]["z"] > ztf_2023_strong_scan["scan_control_max_z"]),
+                "interpretation": "Direct 2023 zr scan using the strong-track-only least-squares orbit; it tests whether the relaxed 2013-01-18 association drives the positive result.",
+            },
+            "zr_dense_posterior_scan": ztf2025_scan_summary(ztf_2023_extended_scan) | {
+                "same_state_control_pass_count": sum(
+                    row["target"]["z"] is not None
+                    and row["control_max_z"] is not None
+                    and row["target"]["z"] > row["control_max_z"]
+                    for row in ztf_2023_extended_scan["state_results"]
+                ),
+                "same_state_control_test_count": len(ztf_2023_extended_scan["state_results"]),
+                "scan_control_pass_count": sum(
+                    row["target"]["z"] is not None
+                    and ztf_2023_extended_scan["scan_control_max_z"] is not None
+                    and row["target"]["z"] > ztf_2023_extended_scan["scan_control_max_z"]
+                    for row in ztf_2023_extended_scan["state_results"]
+                ),
+                "minimum_target_z": min(
+                    row["target"]["z"] for row in ztf_2023_extended_scan["state_results"]
+                    if row["target"]["z"] is not None
+                ),
+                "minimum_scan_control_margin_z": min(
+                    row["target"]["z"] - ztf_2023_extended_scan["scan_control_max_z"]
+                    for row in ztf_2023_extended_scan["state_results"]
+                    if row["target"]["z"] is not None and ztf_2023_extended_scan["scan_control_max_z"] is not None
+                ),
+            },
+            "posterior_track_coverage_post_designation": ztf_2023_extended_coverage["coverage"],
+            "leave_one_night_out": loo_summary(ztf_2023_extended_loo),
+            "night_disjoint_subsets": subset_summary(ztf_2023_extended_subsets),
+            "zr_local_injection_recovery": injection_summary(ztf_2023_extended_injection),
+            "zg_dense_posterior_scan": ztf2025_scan_summary(ztf_2023_extended_zg_scan),
+            "zg_local_injection_recovery": injection_summary(ztf_2023_extended_zg_injection),
+            "zg_fixed_position_cross_filter": ztf2023_cross_filter_summary(ztf_2023_extended_crossfilter),
+            "cross_season_continuity": {
+                "ztf_2020_2024_zr_scan": ztf2025_scan_summary(ztf_pre2025_extended_scan),
+                "ztf_2025_scan": {
+                    band: ztf2025_scan_summary(metrics)
+                    for band, metrics in sorted(ztf_2025_extended_scans.items())
+                },
+                "ztf_2025_fixed_position_cross_filter": ztf2023_cross_filter_summary(ztf_2025_extended_crossfilter),
+                "interpretation": "Continuity diagnostics using the same extended posterior outside the 2023 systematics window. They are not replacements for the season-specific validation suites already run with the pre-extension posterior.",
+            },
+            "interpretation": "Including the independently recovered extended PS1 arc in the Cartesian posterior changes the 2023 zr assessment from inconclusive to positive under the conservative posterior-scan control family: all 160 sampled states plus the least-squares orbit exceed the all-state/all-control maximum, every zr leave-one-night-out scan remains positive, and zg is positive at the zr-frozen position in all shared-date omission tests. This is independent ZTF evidence conditional on the extended TESS+PS1 arc, not a TESS-only prediction and not an all-sky archival search. The sparse chronological second half remains control-limited, zg does not pass the conservative scan-family test by itself, and the posterior/MCMC uncertainty model remains approximate; therefore zg is supporting cross-filter evidence rather than an independent detection.",
         },
         "ztf_2025_validation": {
             "archive_availability": {

@@ -23,10 +23,12 @@ def observation_date(track):
     return Time(float(track["center_mjd"]), format="mjd").iso[:10]
 
 
-def select_extension_tracks(scan_metrics, residual_limit_arcsec=20.0):
+def select_extension_tracks(scan_metrics, residual_limit_arcsec=20.0, require_strong=False):
     selected = []
     for result in scan_metrics["accepted_tracks"]:
         if result["residual_arcsec"] >= residual_limit_arcsec:
+            continue
+        if require_strong and not result["strong_accepted"]:
             continue
         track = result["track"]
         selected.append((observation_date(track), result))
@@ -76,6 +78,23 @@ def leave_one_out_worker(payload):
     }
 
 
+def least_squares_scan_posterior_payload(fit, observations):
+    state_jd = float(fit["initial_state_ecliptic"]["jd"])
+    return {
+        "mode": "least-squares-only Cartesian orbit scan input for strong-track sensitivity validation",
+        "planetary_state_least_squares": fit,
+        "planetary_state_posterior": {
+            "best_state_vector": {
+                "jd": state_jd,
+                "r_au": fit["state_vector"]["r_au"],
+                "v_au_day": fit["state_vector"]["v_au_day"],
+            },
+            "thinned_state_samples": [],
+        },
+        "input_observations": [observation.__dict__ for observation in observations],
+    }
+
+
 def refit(args):
     ps1_metrics = json.loads(args.ps1_metrics.read_text(encoding="utf-8"))
     scan_metrics = json.loads(args.scan_metrics.read_text(encoding="utf-8"))
@@ -86,7 +105,7 @@ def refit(args):
         original_dates.update(re.findall(r"20\d\d-\d\d-\d\d", row["label"]))
 
     extension = []
-    for date, result in select_extension_tracks(scan_metrics, args.residual_limit_arcsec):
+    for date, result in select_extension_tracks(scan_metrics, args.residual_limit_arcsec, require_strong=args.require_strong):
         if date in original_dates:
             continue
         extension.append((date, result, track_observation(result["track"], rate_sigma=args.rate_sigma)))
@@ -145,28 +164,26 @@ def refit(args):
         "mode": "post-scan orbit refinement using residual-selected extended PS1 tracks; MPEC not used for selection",
         "scan_metrics": str(args.scan_metrics),
         "residual_selection_limit_arcsec": float(args.residual_limit_arcsec),
-        "input_observation_count": len(original_observations),
+        "require_strong_accepted": bool(args.require_strong),
+        "original_input_observation_count": len(original_observations),
+        "input_observation_count": len(observations),
         "extension_observation_count": len(extension),
         "extension_dates": [row[0] for row in extension],
         "extension_strong_accepted_count": sum(bool(row[1]["strong_accepted"]) for row in extension),
         "fit": {
-            "chi2": fit["chi2"],
-            "dof": fit["dof"],
-            "physical": fit["physical"],
-            "optimizer": fit["optimizer"],
-            "elements": elements,
+            **fit,
             "elements_at_mpec_epoch": common_elements,
             "common_state_vector": {
                 "r_au": [float(x) for x in common_state[:3]],
                 "v_au_day": [float(x) for x in common_state[3:]],
             },
-            "state_vector": fit["state_vector"],
             "epoch_residuals": epoch_rows,
             "extension_max_position_residual_arcsec": max(
                 [row["total_residual_arcsec"] for row in epoch_rows if row["label"] in extension_labels],
                 default=None,
             ),
         },
+        "input_observations": [observation.__dict__ for observation in observations],
         "leave_one_extension_out": {
             "count": len(leave_one_out),
             "success_count": sum(row["optimizer_success"] for row in leave_one_out),
@@ -183,6 +200,9 @@ def refit(args):
         ],
     }
     args.out.write_text(json.dumps(json_ready(output), separators=(",", ":"), allow_nan=False) + "\n", encoding="utf-8")
+    if args.scan_posterior_out is not None:
+        scan_posterior = least_squares_scan_posterior_payload(fit, observations)
+        args.scan_posterior_out.write_text(json.dumps(json_ready(scan_posterior), separators=(",", ":"), allow_nan=False) + "\n", encoding="utf-8")
     print(json.dumps(json_ready({
         "extension_dates": output["extension_dates"],
         "chi2": fit["chi2"],
@@ -201,12 +221,14 @@ def main():
     parser.add_argument("--ps1-metrics", type=Path, default=Path("ps1-validation-imagelevel-metrics.json"))
     parser.add_argument("--scan-metrics", type=Path, default=Path("ps1-extended-validation-metrics.json"))
     parser.add_argument("--residual-limit-arcsec", type=float, default=20.0)
+    parser.add_argument("--require-strong", action="store_true")
     parser.add_argument("--rate-sigma", type=float, default=0.0015)
     parser.add_argument("--max-nfev", type=int, default=300)
     parser.add_argument("--leave-one-out", action=argparse.BooleanOptionalAction, default=True)
     parser.add_argument("--leave-one-out-max-nfev", type=int, default=180)
     parser.add_argument("--leave-one-out-workers", type=int, default=5)
     parser.add_argument("--out", type=Path, default=Path("ps1-extended-orbit-refit-metrics.json"))
+    parser.add_argument("--scan-posterior-out", type=Path, default=None)
     refit(parser.parse_args())
 
 

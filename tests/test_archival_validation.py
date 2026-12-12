@@ -37,6 +37,7 @@ try:
     import joint_state_posterior
     import orbit_state_posterior
     import posterior_initial_covariance
+    import ps1_detection_orbit_crosscheck
     import mpec_orbit_diagnostic
 except ImportError as exc:
     np = None
@@ -1157,6 +1158,74 @@ class ArchivalValidationHelpers(unittest.TestCase):
         selected = ps1_extended_orbit_refit.select_extension_tracks(scan, 20.0, require_strong=True)
         self.assertEqual(len(selected), 1)
         self.assertEqual(selected[0][0], "2010-11-18")
+
+    def test_ps1_detection_crosscheck_selects_only_refit_input_dates(self):
+        scan = {
+            "accepted_tracks": [
+                {"residual_arcsec": 5.0, "track": {"center_mjd": 55517.5}},
+                {"residual_arcsec": 5.0, "track": {"center_mjd": 55518.5}},
+            ]
+        }
+        refit = {
+            "input_observations": [
+                {"label": "ps1-anchor-2010-11-17"},
+                {"label": "s19"},
+            ]
+        }
+        selected = ps1_detection_orbit_crosscheck.target_tracks(scan, refit)
+        self.assertEqual(len(selected), 1)
+        self.assertEqual(selected[0][0], "2010-11-17")
+
+    def test_ps1_detection_observation_is_position_only_with_catalog_sigma(self):
+        detection = {"detectID": "1", "mjd": 55517.5, "ra": 10.0, "dec": 20.0}
+        row = {
+            "jd": 2455518.0,
+            "ra_err": 0.05,
+            "dec_err": 0.04,
+        }
+        observation = ps1_detection_orbit_crosscheck.detection_observation("2010-11-17", detection, row)
+        self.assertFalse(observation.measure_rate)
+        self.assertAlmostEqual(observation.position_sigma_arcsec, 0.05)
+        self.assertIsNotNone(observation.observer_position_ecliptic_au)
+        self.assertEqual(observation.dra_deg_day, 0.0)
+
+    def test_ps1_detection_position_sigma_rejects_invalid_inputs(self):
+        row = {"ra_err": 0.05, "dec_err": 0.05}
+        with self.assertRaisesRegex(ValueError, "positive"):
+            ps1_detection_orbit_crosscheck.detection_position_sigma(row, error_scale=0.0)
+        with self.assertRaisesRegex(ValueError, "positive"):
+            ps1_detection_orbit_crosscheck.detection_position_sigma({"ra_err": -999.0, "dec_err": 0.05})
+        with self.assertRaisesRegex(ValueError, "nonnegative"):
+            ps1_detection_orbit_crosscheck.detection_position_sigma(row, error_floor_arcsec=-0.1)
+
+    def test_ps1_detection_summary_separates_detection_chi2(self):
+        observation = ps1_detection_orbit_crosscheck.detection_observation(
+            "2010-11-17",
+            {"detectID": "1", "mjd": 55517.5, "ra": 10.0, "dec": 20.0},
+            {"jd": 2455518.0, "ra_err": 0.05, "dec_err": 0.05},
+        )
+        fit = {
+            "chi2": 5.0,
+            "dof": 1,
+            "elements": {},
+            "state_vector": {},
+            "optimizer": {"success": True, "message": "", "evaluations": 1},
+            "epochs": [{"label": observation.label, "position_residual_arcsec": [0.1, 0.0]}],
+        }
+        summary = ps1_detection_orbit_crosscheck.summarize_fit(fit, [observation])
+        self.assertEqual(summary["detection_chi2"], 4.0)
+        self.assertEqual(summary["non_detection_chi2"], 1.0)
+        self.assertEqual(summary["detection_measurement_count"], 2)
+
+    def test_ps1_detection_multistart_states_are_deterministic_and_perturbed(self):
+        initial = {"jd": 2450000.5, "r_au": [1.0, 2.0, 3.0], "v_au_day": [0.1, 0.2, 0.3]}
+        covariance = np.eye(6) * 1e-8
+        first = ps1_detection_orbit_crosscheck.multistart_initial_states(initial, covariance, 2, seed=24)
+        second = ps1_detection_orbit_crosscheck.multistart_initial_states(initial, covariance, 2, seed=24)
+        self.assertEqual(len(first), 2)
+        np.testing.assert_allclose(first[0]["r_au"], second[0]["r_au"])
+        self.assertEqual(first[0]["jd"], initial["jd"])
+        self.assertFalse(np.allclose(first[0]["r_au"], initial["r_au"]))
 
     def test_strong_refit_scan_posterior_payload_is_least_squares_only(self):
         fit = {

@@ -1,0 +1,29 @@
+{
+  "capabilities": [
+    "panstarrs-detection-level-astrometry",
+    "compressed-track-covariance-crosscheck",
+    "orbit-initialization-robustness",
+    "leave-one-ground-night-out-validation"
+  ],
+  "controls": [
+    "archived raErr/decErr positional uncertainties",
+    "catalog-error scale sensitivity",
+    "alternate and covariance-perturbed initial-state refits",
+    "leave-one-whole-PS1-night-out prediction",
+    "compressed-track center consistency"
+  ],
+  "entrypoint": "experiments/tess-tno2-sector19/ps1_detection_orbit_crosscheck.py",
+  "id": "ps1-detection-level-orbit-crosscheck",
+  "kind": "methods",
+  "limitations": "Rebuilds accepted Pan-STARRS tracks as individual position-only catalog detections and refits the planetary Cartesian orbit. This tests whether compressed within-night linear track astrometry drives the production orbit, but it is still catalog-level astrometry rather than image-level pixel likelihood. raErr/decErr do not necessarily include shared within-night or systematic covariance; the naive error-inflation diagnostic ignores fitted degrees of freedom. The cross-check does not replace the production posterior.",
+  "sources": [
+    "https://arxiv.org/abs/2611.18452v1",
+    "https://outerspace.stsci.edu/spaces/PANSTARRS/pages/298812397/PS1+Detection+table+fields"
+  ],
+  "speed_px_day": [
+    0.0,
+    10.0
+  ],
+  "title": "Pan-STARRS detection-level orbit cross-check",
+  "version": 1
+}

@@ -61,6 +61,7 @@ def main():
     ztf_2023r_injection = load("ztf-2023r-local-injection-faint-metrics.json")
     ztf_2023_extended_posterior = load("orbit-state-posterior-joint-extendedps1-imagelevel.json")
     ps1_extended_strong_refit = load("ps1-extended-orbit-refit-strong-metrics.json")
+    ps1_detection_crosscheck = load("ps1-detection-orbit-crosscheck-metrics.json")
     ztf_2023_extended_scan = load("ztf-extendedps1-scan-2023-s160-metrics.json")
     ztf_2023_extended_coverage = load("ztf-extendedps1-posterior-track-coverage-2023-metrics.json")
     ztf_2023_extended_loo = load("ztf-extendedps1-2023-leave-one-night-out-metrics.json")
@@ -558,6 +559,34 @@ def main():
                     "elements": ps1_extended_strong_refit["fit"]["elements"],
                     "extension_max_position_residual_arcsec": ps1_extended_strong_refit["fit"]["extension_max_position_residual_arcsec"],
                     "leave_one_extension_out_max_position_residual_arcsec": ps1_extended_strong_refit["leave_one_extension_out"]["max_position_residual_arcsec"],
+                },
+                "detection_level_crosscheck": {
+                    "target_track_count": ps1_detection_crosscheck["target_track_count"],
+                    "detection_count": ps1_detection_crosscheck["detection_count"],
+                    "primary_chi2": ps1_detection_crosscheck["primary_fit"]["chi2"],
+                    "primary_dof": ps1_detection_crosscheck["primary_fit"]["dof"],
+                    "detection_chi2": ps1_detection_crosscheck["primary_fit"]["detection_chi2"],
+                    "detection_measurement_count": ps1_detection_crosscheck["primary_fit"]["detection_measurement_count"],
+                    "non_detection_chi2": ps1_detection_crosscheck["primary_fit"]["non_detection_chi2"],
+                    "elements": ps1_detection_crosscheck["primary_fit"]["elements"],
+                    "element_difference_from_compressed_fit": ps1_detection_crosscheck["element_difference_from_compressed_fit"],
+                    "posterior_sigma68_pass_count": sum(
+                        row["difference_within_sigma68"]
+                        for row in ps1_detection_crosscheck["posterior_sigma68_comparison"].values()
+                    ),
+                    "posterior_sigma68_test_count": len(ps1_detection_crosscheck["posterior_sigma68_comparison"]),
+                    "compressed_track_position_rms_arcsec": ps1_detection_crosscheck["compressed_track_position_check"]["rms_arcsec"],
+                    "compressed_track_position_max_arcsec": ps1_detection_crosscheck["compressed_track_position_check"]["max_arcsec"],
+                    "leave_one_night_out_count": ps1_detection_crosscheck["leave_one_ps1_night_out"]["count"],
+                    "leave_one_night_out_max_center_prediction_arcsec": ps1_detection_crosscheck["leave_one_ps1_night_out"]["max_omitted_center_prediction_arcsec"],
+                    "leave_one_night_out_max_individual_prediction_arcsec": ps1_detection_crosscheck["leave_one_ps1_night_out"]["max_omitted_prediction_arcsec"],
+                    "initial_state_robustness_count": ps1_detection_crosscheck["initial_state_robustness"]["count"],
+                    "initial_state_max_semimajor_axis_difference_au": ps1_detection_crosscheck["initial_state_robustness"]["max_semimajor_axis_difference_from_primary_au"],
+                    "naive_independent_noise_inflation_factor": ps1_detection_crosscheck["naive_independent_noise_inflation_factor"],
+                    "error_scale_semimajor_axis_au": {
+                        str(row["error_scale"]): row["elements"]["semimajor_axis_au"]
+                        for row in ps1_detection_crosscheck["error_scale_sensitivity"]
+                    },
                 },
             },
             "strong_track_least_squares_zr_scan": {

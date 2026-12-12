@@ -35,6 +35,7 @@ try:
     import ps1_orbit_sensitivity
     import ps1_extended_control_summary
     import joint_state_posterior
+    import orbit_fit
     import orbit_state_posterior
     import posterior_initial_covariance
     import ps1_detection_orbit_crosscheck
@@ -1310,6 +1311,88 @@ class ArchivalValidationHelpers(unittest.TestCase):
         np.testing.assert_array_equal(wide.random_state[1], wide_repeat.random_state[1])
         self.assertFalse(np.array_equal(wide.random_state[1], different_wide.random_state[1]))
 
+    def test_sampler_checkpoint_records_chain_state_and_rng(self):
+        sampler = orbit_state_posterior.emcee.EnsembleSampler(
+            4, 2, lambda row: -0.5 * float(np.sum(row * row))
+        )
+        sampler.random_state = orbit_state_posterior.proposal_random_state(9)
+        initial = np.array([[0.1, 0.2], [0.2, 0.1], [-0.1, 0.1], [0.1, -0.1]])
+        with tempfile.TemporaryDirectory() as tmp:
+            checkpoint = Path(tmp) / "chain-checkpoint.npz"
+            orbit_state_posterior.run_sampler_mcmc(
+                sampler, initial, 6, checkpoint_path=checkpoint, checkpoint_interval=4
+            )
+            data = np.load(checkpoint)
+        self.assertEqual(int(data["iteration"][0]), 6)
+        self.assertEqual(data["chain"].shape, (6, 4, 2))
+        self.assertEqual(data["log_prob"].shape, (6, 4))
+        np.testing.assert_array_equal(data["last_coords"], data["chain"][-1])
+        self.assertEqual(str(data["rng_name"][0]), "MT19937")
+        self.assertEqual(data["accepted"].shape, (4,))
+        self.assertGreater(float(data["runtime_seconds"][0]), 0.0)
+
+    def test_sampler_checkpoint_resume_reproduces_continuous_chain(self):
+        def log_probability(row):
+            return -0.5 * float(np.sum(row * row))
+
+        initial = np.array([[0.1, 0.2], [0.2, 0.1], [-0.1, 0.1], [0.1, -0.1]])
+
+        def new_sampler():
+            sampler = orbit_state_posterior.emcee.EnsembleSampler(4, 2, log_probability)
+            sampler.random_state = orbit_state_posterior.proposal_random_state(9)
+            return sampler
+
+        reference_sampler = new_sampler()
+        reference_chain, reference_log_prob, reference_metadata = orbit_state_posterior.run_sampler_mcmc(
+            reference_sampler, initial, 6
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            checkpoint = Path(tmp) / "chain-checkpoint.npz"
+            first_sampler = new_sampler()
+            orbit_state_posterior.run_sampler_mcmc(
+                first_sampler, initial, 4, checkpoint_path=checkpoint, checkpoint_interval=4
+            )
+            resumed_sampler = new_sampler()
+            resumed_chain, resumed_log_prob, resumed_metadata = orbit_state_posterior.run_sampler_mcmc(
+                resumed_sampler, None, 6,
+                checkpoint_path=checkpoint, checkpoint_interval=2, resume=True,
+            )
+        np.testing.assert_array_equal(resumed_chain, reference_chain)
+        np.testing.assert_array_equal(resumed_log_prob, reference_log_prob)
+        np.testing.assert_array_equal(resumed_metadata["accepted_counts"], reference_metadata["accepted_counts"])
+
+    def test_vectorized_planetary_acceleration_matches_direct_sum(self):
+        rng = np.random.default_rng(7)
+        times = np.array([100.0, 101.0, 102.0])
+        positions = rng.normal(scale=30.0, size=(3, 8, 3)) + np.array([20.0, 0.0, 0.0])
+        r = rng.normal(scale=40.0, size=3) + np.array([50.0, 1.0, 2.0])
+        jd = 101.3
+        step = float(times[1] - times[0])
+        coordinate = (jd - float(times[0])) / step
+        lower = int(np.floor(coordinate))
+        fraction = float(coordinate - lower)
+        planet_positions = (1.0 - fraction) * positions[lower] + fraction * positions[lower + 1]
+        expected = np.zeros(3)
+        for mu, planet_position in zip(orbit_fit.PLANET_MU_VECTOR, planet_positions):
+            displacement = r - planet_position
+            expected += -mu * displacement / np.linalg.norm(displacement) ** 3
+            expected += -mu * planet_position / np.linalg.norm(planet_position) ** 3
+        actual = orbit_fit.planetary_acceleration(r, jd, (times, positions))
+        np.testing.assert_allclose(actual, expected, rtol=1e-12, atol=1e-15)
+
+    def test_split_rhat_detects_walker_mean_offsets(self):
+        rng = np.random.default_rng(4)
+        stationary = rng.normal(size=(100, 4))
+        offset = stationary + np.array([0.0, 0.0, 2.0, 2.0])
+        stationary_rhat = orbit_state_posterior.split_rhat_1d(
+            orbit_state_posterior.rank_normalized(stationary)
+        )
+        offset_rhat = orbit_state_posterior.split_rhat_1d(
+            orbit_state_posterior.rank_normalized(offset)
+        )
+        self.assertLess(stationary_rhat, 1.1)
+        self.assertGreater(offset_rhat, stationary_rhat + 0.1)
+
     def test_posterior_sampling_diagnostics_keep_walker_and_step_axes(self):
         chain = np.zeros((4, 2, 6))
         for step in range(4):
@@ -1319,7 +1402,13 @@ class ArchivalValidationHelpers(unittest.TestCase):
         with mock.patch.object(
             orbit_state_posterior,
             "orbit_elements",
-            side_effect=lambda r, v: {"semimajor_axis_au": float(r[0]), "eccentricity": 0.0},
+            side_effect=lambda r, v: {
+                "semimajor_axis_au": float(r[0]),
+                "eccentricity": 0.0,
+                "inclination_deg": 1.0,
+                "perihelion_au": float(r[0]),
+                "heliocentric_distance_au": float(r[0]),
+            },
         ):
             diagnostics = orbit_state_posterior.sampling_diagnostics_from_chain(chain, log_prob)
         np.testing.assert_allclose([row["semimajor_axis_au"] for row in diagnostics["walker_element_medians"]], [1.015, 3.015])
@@ -1327,6 +1416,12 @@ class ArchivalValidationHelpers(unittest.TestCase):
             [row["semimajor_axis_au"] for row in diagnostics["temporal_half_element_medians"]],
             [2.005, 2.025],
         )
+        self.assertIn("r_x_au", diagnostics["parameter_convergence"])
+        self.assertIn("semimajor_axis_au", diagnostics["orbital_element_convergence"])
+        self.assertIn("rank_normalized_split_rhat", diagnostics["parameter_convergence"]["r_x_au"])
+        self.assertIn("effective_sample_size", diagnostics["orbital_element_convergence"]["semimajor_axis_au"])
+        self.assertFalse(diagnostics["autocorrelation_estimates_reliable"])
+        self.assertFalse(diagnostics["passes_reference_convergence_thresholds"])
 
     def test_posterior_initial_covariance_scales_sample_covariance(self):
         rows = [

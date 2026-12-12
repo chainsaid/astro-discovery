@@ -48,6 +48,7 @@ PLANET_MU_AU3_DAY2 = {
     for name, gm in PLANET_GM_KM3_S2.items()
 }
 PLANET_NAMES = tuple(PLANET_GM_KM3_S2)
+PLANET_MU_VECTOR = np.array([PLANET_MU_AU3_DAY2[name] for name in PLANET_NAMES], dtype=float)
 
 # Observatory coordinates used for topocentric archival astrometry.  Heights are
 # approximate geodetic heights; the dominant correction is the rotational
@@ -97,14 +98,11 @@ def planetary_acceleration(r, jd, ephemeris):
         (1.0 - fraction) * positions[lower]
         + fraction * positions[lower + 1]
     )
-    mus = np.array([PLANET_MU_AU3_DAY2[name] for name in PLANET_NAMES], dtype=float)
-    total = np.zeros(3, dtype=float)
-    for mu, planet_position in zip(mus, planet_positions):
-        displacement = np.asarray(r, dtype=float) - planet_position
-        direct = -mu * displacement / np.linalg.norm(displacement)**3
-        indirect = -mu * planet_position / np.linalg.norm(planet_position)**3
-        total += direct + indirect
-    return total
+    r = np.asarray(r, dtype=float)
+    displacement = r - planet_positions
+    direct = -PLANET_MU_VECTOR[:, None] * displacement / np.sum(displacement * displacement, axis=1)[:, None]**1.5
+    indirect = -PLANET_MU_VECTOR[:, None] * planet_positions / np.sum(planet_positions * planet_positions, axis=1)[:, None]**1.5
+    return np.sum(direct + indirect, axis=0)
 
 
 def acceleration(r, jd=None, mu=MU_SUN, ephemeris=None):

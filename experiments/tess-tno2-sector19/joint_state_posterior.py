@@ -43,6 +43,9 @@ def main():
     parser.add_argument("--initial-position-scale-au", type=float, default=2e-5)
     parser.add_argument("--initial-velocity-scale-au-day", type=float, default=2e-8)
     parser.add_argument("--initial-covariance-json", type=Path, default=None)
+    parser.add_argument("--chain-checkpoint", type=Path, default=None)
+    parser.add_argument("--checkpoint-interval", type=int, default=500)
+    parser.add_argument("--resume-chain-checkpoint", action="store_true")
     args = parser.parse_args()
     if args.out is None:
         args.out = default_output_path(args.extended_refit)
@@ -71,6 +74,9 @@ def main():
         initial_position_scale_au=args.initial_position_scale_au,
         initial_velocity_scale_au_day=args.initial_velocity_scale_au_day,
         initial_covariance=initial_covariance,
+        chain_checkpoint_path=args.chain_checkpoint,
+        checkpoint_interval=args.checkpoint_interval,
+        resume_chain_checkpoint=args.resume_chain_checkpoint,
     )
     posterior["model"] = (
         "planetary-perturbed Cartesian-state posterior; retarded light time; "

@@ -1,0 +1,59 @@
+{
+  "alternative": "Residual starlight, detector systematics, subtraction artifacts, or main-belt asteroids line up by chance across epochs and archives.",
+  "discovery": {
+    "dec": 38.94,
+    "end": "2023-12-31",
+    "ra": 79.04,
+    "radius": 0.35,
+    "start": "2019-11-29"
+  },
+  "discovery_capabilities": [
+    "tess-ffi-cutout",
+    "gpu-cupy-scan",
+    "image-level-astrometric-measurement"
+  ],
+  "discovery_note": "Blind curved-path detections in TESS Sectors 19, 59, and 73 must pass segment consistency and link into a physically plausible orbit without benchmark truth. Production Gaussian matched-filter consistency candidates form the correct chain at chi2 40.70 versus 1454.34 for the next physical chain. The exact circular-shift control ensemble covers all 2,755,036 independent index mixtures of the per-sector control trials; none reaches the observed chi2 and the minimum control chi2 is 556.97. The exact block-permutation control ensemble covers all 1,728,000 independent index mixtures; none reaches the observed chi2 and the minimum control chi2 is 158.32.",
+  "holdout_note": "Independent evidence uses posterior-guided ZTF image stacks and Pan-STARRS moving-source tracks. Including all eight independently recovered Pan-STARRS nights in the Cartesian posterior changes the 2023 zr assessment from inconclusive to positive: all 160 sampled posterior states plus the least-squares orbit exceed the conservative scan-control family, all 12 zr leave-one-night-out scans remain positive, and zg confirms the zr-frozen position in all seven shared-date omission tests. The 2023 sparse chronological second half remains control-limited and zg is supporting fixed-position cross-filter evidence rather than an independent detection. The 8500-step checkpoint-resumed posterior has reliable autocorrelation estimates, minimum ESS 1791, walker semimajor-axis median spread 0.0086 AU, and maximum rank-normalized split-Rhat 1.0108; this is marginally above the strict 1.01 reference threshold, so convergence is strong but not exact-proof. A detection-level Pan-STARRS cross-check using 18 individual catalog detections reproduces compressed night centers at 0.060 arcsec RMS, converges within 0.00042 AU in semimajor axis across nine alternate/perturbed initializations, and remains sub-arcsecond in every leave-one-night-out prediction. Inclination and perihelion offsets remain within posterior 68% intervals, while semimajor-axis and eccentricity offsets are marginally outside them (1.09x and 1.13x mean sigma68), so residual shared/systematic detection covariance remains a caveat. Cross-season continuity scans with the extended posterior remain positive across the combined 2020-2024 zr archive and both 2025 filters, including fixed-position zg support in all six shared-date omission tests. The 2025 zr season is independently positive with zg cross-filter support. Earlier combined ZTF evidence remains strong but uses the older posterior and is retained as historical evidence rather than replaced in this version. Post-designation JPL/MPEC checks confirm identity and astrometric consistency but are not independent blind-validation evidence.",
+  "id": "tno2-sector19-guided",
+  "kind": "hypotheses",
+  "last_pilot": "experiments/tess-tno2-sector19/README.md",
+  "prediction": "The same moving source should be recovered blindly in multiple TESS sectors, pass temporal-consistency cuts, link across epochs, and appear in independent ground archives at posterior-predicted positions.",
+  "rejection": "The hypothesis would be weakened if control chains reached the observed cross-epoch chi2, injections showed the pipeline insensitive at the measured flux, independent archival tracks were consistent with displaced controls, or the positive 2023 zr result were shown to depend on post-discovery truth, compressed-PS1 covariance effects larger than the detection-level cross-check tolerance, or subtraction artifacts rather than the target track. The extended-posterior interpretation would be weakened if the additional Pan-STARRS nights were shown to be false associations, if the long-chain posterior were shown not to represent the fit distribution, or if the sparse late-2023 subset and zg scan were shown to falsify rather than merely fail to independently confirm the zr signal. The marginal split-Rhat failure means that posterior-tail-sensitive conclusions should be revisited if longer or independent-ensemble chains change the posterior materially. Failed downloads or inaccessible archives are not evidence against the object.",
+  "sources": [
+    "https://arxiv.org/abs/2611.18452v1",
+    "https://www.anthropic.com/research/new-dwarf-planet-hidden-in-public-data",
+    "https://ssd-api.jpl.nasa.gov/doc/sb_ident.html",
+    "https://minorplanetcenter.net/mpec/K26/K26XG2.html"
+  ],
+  "speed_px_day": [
+    1.0,
+    6.0
+  ],
+  "title": "Blind multi-epoch recovery of the published TESS TNO-2 signal",
+  "validation": {
+    "dec": 38.94,
+    "end": "2026-01-19",
+    "ra": 83.5,
+    "radius": 2.5,
+    "start": "2010-01-01"
+  },
+  "validation_capabilities": [
+    "ground-astrometry",
+    "ztf-public-difference-images",
+    "panstarrs-dr2-detections",
+    "igaps-dr1-catalog",
+    "int-wfc-science-images",
+    "jpl-smallbody-identification",
+    "mpec-official-astrometry",
+    "panstarrs-extended-seasonal-scan",
+    "mpec-orbit-systematics-diagnostic",
+    "ztf-current-tap-metadata",
+    "ztf-cross-filter-fixed-position",
+    "ztf-official-track-systematics-audit",
+    "ztf-posterior-track-coverage",
+    "extended-panstarrs-posterior-ztf-rescan",
+    "panstarrs-detection-level-orbit-crosscheck",
+    "formal-mcmc-convergence-diagnostics"
+  ],
+  "version": 18
+}

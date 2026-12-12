@@ -1,0 +1,37 @@
+{
+  "capabilities": [
+    "multi-epoch-moving-source-astrometry",
+    "tess-spacecraft-observer-states",
+    "topocentric-ground-astrometry",
+    "correlated-position-rate-measurements",
+    "compressed-extended-panstarrs-track-inputs",
+    "formal-mcmc-convergence-diagnostics",
+    "checkpointed-mcmc-resume"
+  ],
+  "controls": [
+    "bound prograde orbit prior",
+    "retarded-light-time consistency",
+    "planetary force model shared by optimization and posterior sampling",
+    "posterior walker and temporal-half diagnostics",
+    "rank-normalized split-Rhat diagnostics",
+    "integrated-autocorrelation and effective-sample-size diagnostics",
+    "seeded MCMC initialization and proposal random state",
+    "checkpointed exact MCMC continuation",
+    "leave-one-ground-night-out validation",
+    "leave-one-extension-night-out validation",
+    "posterior-guided archival displacement controls"
+  ],
+  "entrypoint": "experiments/tess-tno2-sector19/joint_state_posterior.py",
+  "id": "planetary-cartesian-posterior",
+  "kind": "methods",
+  "limitations": "Cartesian-state posterior with major-planet perturbations, retarded light time, and correlated position/mean-motion covariance from Gaussian matched-filter scan Hessians. Version 4 uses the independently recovered extended Pan-STARRS seasonal tracks through ps1_extended_orbit_refit.py; those extension rows are compressed linear within-night measurements rather than raw image-level astrometry. The covariance is a local Gaussian approximation and does not yet include all TESS systematic errors. The 8500-step covariance-initialized chain has reliable autocorrelation estimates and ESS above 1700, but maximum rank-normalized split-Rhat is about 1.0108, marginally above the strict 1.01 reference threshold; convergence diagnostics are therefore strong but not a proof of exact convergence.",
+  "sources": [
+    "https://arxiv.org/abs/2611.18452v1"
+  ],
+  "title": "Planetary-perturbed Cartesian-state orbit posterior",
+  "version": 4,
+  "speed_px_day": [
+    0.0,
+    10.0
+  ]
+}

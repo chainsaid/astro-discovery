@@ -292,14 +292,52 @@ def load_candidate_metrics(fits_path, metrics_path, gaia_cache=None, residual_ca
     return metrics, wcs, data, weights, tau
 
 
-def refine_from_metrics(fits_path, metrics_path, rank=1, gaia_cache=None, residual_cache=None, ephemeris_cache=None, ephemeris_step_hours=3.0, ephemeris_cache_only=False):
+def candidate_from_production_chain(metrics, production_chain_metrics):
+    """Select the exact scan candidate whose position was chosen by the blind production chain."""
+    sector = metrics.get("sector")
+    if sector is None:
+        raise ValueError("scan metrics contain no sector identifier")
+    epoch = f"s{int(sector)}"
+    chain = production_chain_metrics.get("top_physical_chain")
+    if not chain:
+        raise ValueError("production-chain metrics contain no top_physical_chain")
+    try:
+        expected = chain["epoch_positions"][epoch]
+        chain_rank = int(chain["epoch_ranks"][epoch])
+    except KeyError as exc:
+        raise ValueError(f"production chain has no candidate for {epoch}") from exc
+    candidates = metrics.get("forward_time", {}).get("clustered_candidates", [])
+    matches = [
+        row for row in candidates
+        if abs(float(row["x"]) - float(expected["x"])) <= 1e-6
+        and abs(float(row["y"]) - float(expected["y"])) <= 1e-6
+    ]
+    if len(matches) != 1:
+        raise ValueError(f"scan metrics contain {len(matches)} candidates at the production-chain position for {epoch}")
+    candidate = dict(matches[0])
+    candidate["epoch"] = epoch
+    candidate["production_chain_epoch_rank"] = chain_rank
+    candidate["production_chain_physical_rank"] = int(chain.get("physical_chain_rank", 0))
+    candidate["selection"] = "blind-production-chain-position"
+    return candidate
+
+
+def refine_from_metrics(fits_path, metrics_path, rank=None, production_chain_metrics_path=None, gaia_cache=None, residual_cache=None, ephemeris_cache=None, ephemeris_step_hours=3.0, ephemeris_cache_only=False):
     metrics, wcs, data, weights, tau = load_candidate_metrics(
         fits_path, metrics_path, gaia_cache=gaia_cache, residual_cache=residual_cache
     )
-    candidate = next(
-        row for row in metrics["forward_time"]["clustered_candidates"]
-        if int(row["rank"]) == int(rank)
-    )
+    chain_path = None
+    if rank is not None:
+        candidate = next(
+            row for row in metrics["forward_time"]["clustered_candidates"]
+            if int(row["rank"]) == int(rank)
+        )
+        candidate = dict(candidate)
+        candidate["selection"] = "legacy-manual-rank"
+    else:
+        chain_path = Path(production_chain_metrics_path or "production-chain-validation-metrics.json")
+        production_chain_metrics = json.loads(chain_path.read_text(encoding="utf-8"))
+        candidate = candidate_from_production_chain(metrics, production_chain_metrics)
     if metrics.get("exact_observer_path") is not None:
         reference_jd = float(metrics["reference_epoch_btjd"]) + 2457000.0
         ephemeris_half_span = float(np.max(np.abs(tau)) + 1.0)
@@ -329,7 +367,17 @@ def refine_from_metrics(fits_path, metrics_path, rank=1, gaia_cache=None, residu
     refined["time_offset_range_days"] = [float(np.min(tau)), float(np.max(tau))]
     refined["rate_half_step_day"] = float((np.max(tau) - np.min(tau)) / 2.0)
     refined["sky"] = sky_position_and_rate(wcs, refined, slope_offset=slope_offset)
+    refined["schema"] = "tno2-curve-refine-v2-lineage" if candidate.get("selection") == "blind-production-chain-position" else "tno2-curve-refine-v1"
     refined["input_candidate"] = candidate
+    if candidate.get("selection") == "blind-production-chain-position":
+        refined["candidate_lineage"] = {
+            "production_chain_metrics": str(chain_path),
+            "selection": candidate["selection"],
+            "epoch": candidate["epoch"],
+            "production_chain_epoch_rank": candidate["production_chain_epoch_rank"],
+            "physical_chain_rank": candidate["production_chain_physical_rank"],
+            "scan_rank_in_exact_curve_scan": candidate.get("rank"),
+        }
     refined["reference_epoch_btjd"] = metrics["reference_epoch_btjd"]
     return refined
 
@@ -342,7 +390,8 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("fits", type=Path)
     parser.add_argument("metrics", type=Path)
-    parser.add_argument("--rank", type=int, default=1)
+    parser.add_argument("--rank", type=int, default=None, help="legacy manual rank override; omit to use the blind production-chain position")
+    parser.add_argument("--production-chain-metrics", type=Path, default=Path("production-chain-validation-metrics.json"))
     parser.add_argument("--gaia-cache", type=Path, default=None)
     parser.add_argument("--residual-cache", type=Path, default=None)
     parser.add_argument("--out", type=Path, default=None)
@@ -355,6 +404,7 @@ def main():
         args.fits,
         args.metrics,
         rank=args.rank,
+        production_chain_metrics_path=args.production_chain_metrics,
         gaia_cache=args.gaia_cache,
         residual_cache=args.residual_cache,
         ephemeris_cache=args.ephemeris_cache,

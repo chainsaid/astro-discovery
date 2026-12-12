@@ -185,6 +185,20 @@ def scan_control(numerator, inverse_variance, weights, tau, vxs, vys, dx_offsets
     return summary
 
 
+def target_matches(scan_metrics, truth_score_metrics):
+    if truth_score_metrics is not None:
+        return (
+            truth_score_metrics.get("candidate_matches", []),
+            truth_score_metrics.get("two_stage_matches") or [],
+        )
+    if scan_metrics is not None:
+        return (
+            scan_metrics.get("post_selection_candidate_matches", []),
+            scan_metrics.get("post_selection_two_stage_matches") or [],
+        )
+    return [], []
+
+
 def evaluate_file(args):
     source, wcs, meta, residuals, coefficients = load_residuals(
         args.fits, args.gaia_cache, args.residual_cache, bin_hours=args.bin_hours
@@ -232,23 +246,25 @@ def evaluate_file(args):
     scan_metrics = None
     if args.scan_metrics is not None and args.scan_metrics.exists():
         scan_metrics = json.loads(args.scan_metrics.read_text(encoding="utf-8"))
+    truth_score_metrics = None
+    if getattr(args, "truth_score", None) is not None and args.truth_score.exists():
+        truth_score_metrics = json.loads(args.truth_score.read_text(encoding="utf-8"))
     target_z = None
-    if scan_metrics is not None:
-        target_matches = scan_metrics.get("post_selection_candidate_matches", [])
-        normalized_matches = scan_metrics.get("post_selection_two_stage_matches") or []
-        if args.production_candidates_only and target_matches:
-            best = min(target_matches, key=lambda row: row["position_error_px"])
+    if scan_metrics is not None or truth_score_metrics is not None:
+        target_rows, normalized_rows = target_matches(scan_metrics, truth_score_metrics)
+        if args.production_candidates_only and target_rows:
+            best = min(target_rows, key=lambda row: row["position_error_px"])
             target_z = float(best["z"])
-        elif not args.cpu and normalized_matches:
-            best = min(normalized_matches, key=lambda row: row["position_error_px"])
+        elif not args.cpu and normalized_rows:
+            best = min(normalized_rows, key=lambda row: row["position_error_px"])
             target_z = float(best["z"])
-        elif args.cpu and target_matches:
-            best = min(target_matches, key=lambda row: row["position_error_px"])
+        elif args.cpu and target_rows:
+            best = min(target_rows, key=lambda row: row["position_error_px"])
             target_z = float(best["z"])
-        elif scan_metrics.get("scan_backend"):
+        elif scan_metrics is not None and scan_metrics.get("scan_backend"):
             raise ValueError(
-                "scan metrics do not contain the target statistic matching this control backend; "
-                "GPU ensembles require post_selection_two_stage_matches and CPU ensembles require post_selection_candidate_matches"
+                "scan/truth-score metrics do not contain the target statistic matching this control backend; "
+                "GPU ensembles require two-stage normalized matches and CPU ensembles require forward-scan matches"
             )
     if target_z is None:
         target_z = float(args.threshold_z)
@@ -356,7 +372,18 @@ def evaluate_file(args):
         "elapsed_seconds": float(elapsed),
         "scan_backend": "cpu-numba" if args.cpu else "gpu-cupy-float32",
         "threshold_z": float(target_z),
-        "threshold_source": (("post-selection benchmark target production raw-scan z when available" if args.production_candidates_only else "post-selection benchmark target two-stage normalized scan z when available") if scan_metrics is not None else "manual threshold"),
+        "threshold_source": (
+            "post-selection benchmark truth-score production raw-scan z when available"
+            if truth_score_metrics is not None and args.production_candidates_only
+            else "post-selection benchmark truth-score two-stage normalized scan z when available"
+            if truth_score_metrics is not None
+            else "post-selection benchmark target production raw-scan z when available"
+            if scan_metrics is not None and args.production_candidates_only
+            else "post-selection benchmark target two-stage normalized scan z when available"
+            if scan_metrics is not None
+            else "manual threshold"
+        ),
+        "truth_score": str(args.truth_score) if getattr(args, "truth_score", None) is not None else None,
         "empirical_exceedances": int(exceed),
         "empirical_one_sided_rate_plus_one": float(empirical),
         **consistency_control_summary(rows, control_candidates, target_z, args.production_candidates_only),
@@ -413,6 +440,7 @@ def main():
     parser.add_argument("--gaia-cache", type=Path, default=Path("gaia-dr3-cache.ecsv"))
     parser.add_argument("--residual-cache", type=Path, default=Path("gaia-residual-cache.npz"))
     parser.add_argument("--scan-metrics", type=Path, default=None)
+    parser.add_argument("--truth-score", type=Path, default=None)
     parser.add_argument("--ephemeris-cache", type=Path, default=Path("tess-ephemeris-cache"))
     parser.add_argument("--ephemeris-cache-only", action="store_true")
     parser.add_argument("--ephemeris-step-hours", type=float, default=3.0)

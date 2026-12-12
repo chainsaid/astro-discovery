@@ -11,6 +11,7 @@ from pathlib import Path
 
 import numpy as np
 
+from artifact_manifest import sha256_file
 from orbit_fit import json_ready
 from ztf_orbit_refine import prepare_cube
 from ztf_posterior_scan import (
@@ -232,6 +233,7 @@ def main():
             "comparison_passes_center_control": bool(margin is not None and margin > 0.0),
         })
     output = {
+        "schema": "tno2-ztf-cross-filter-validation-v2-lineage",
         "mode": "fixed-position cross-filter ZTF validation; comparison filter is not allowed to re-optimize the candidate position",
         "group": str(args.group),
         "state": args.state,
@@ -239,6 +241,18 @@ def main():
         "fixed_offset_xy_from_reference_scan": offset_xy,
         "fixed_offset_source": "command-line" if args.fixed_offset_xy is not None else "reference_scan_peak",
         "reference_scan": str(args.reference_scan),
+        "time_scales": {"obsjd": "UTC", "ephemeris_jd": "TDB"},
+        "input_manifest": {
+            "posterior_sha256": sha256_file(args.posterior),
+            "reference_stacks": str(args.reference_stacks),
+            "reference_stacks_sha256": sha256_file(args.reference_stacks),
+            "reference_validation_metrics": str(args.reference_validation_metrics),
+            "reference_validation_metrics_sha256": sha256_file(args.reference_validation_metrics),
+            "comparison_stacks": str(args.comparison_stacks),
+            "comparison_stacks_sha256": sha256_file(args.comparison_stacks),
+            "comparison_validation_metrics": str(args.comparison_validation_metrics),
+            "comparison_validation_metrics_sha256": sha256_file(args.comparison_validation_metrics),
+        },
         "posterior_samples_loaded": int(posterior_samples),
         "results": results,
         "reference_center_margin_z": (

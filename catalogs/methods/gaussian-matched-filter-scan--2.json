@@ -1,0 +1,36 @@
+{
+  "capabilities": [
+    "tess-ffi-cutout",
+    "gpu-cupy-scan",
+    "image-level-astrometric-measurement"
+  ],
+  "controls": [
+    "time-reversed curved-path scan",
+    "permuted-time curved-path scan",
+    "six-segment flux consistency with 30 percent scatter allowance",
+    "strongest-segment removal",
+    "position-wise random-velocity normalization",
+    "velocity-field normalization",
+    "circular-time-shift scan ensembles",
+    "raw-frame curve-aware injection recovery",
+    "cross-epoch chain controls",
+    "truth-free production scan artifacts",
+    "post-selection benchmark truth sidecar scoring",
+    "exact blind production-chain candidate lineage",
+    "curved-path CPU/GPU small-cube equivalence regression"
+  ],
+  "entrypoint": "experiments/tess-tno2-sector19/matched_filter_scan.py",
+  "id": "gaussian-matched-filter-scan",
+  "kind": "methods",
+  "limitations": "Benchmark-scale small-cutout scan rather than the completed all-sky survey. Velocity trials span 1-6 px/day within 30 degrees of the local parallactic direction. Version 2 removes benchmark truth from production scan artifacts: truth is scored only in scan-truth-score sidecars after selection, while downstream measurements must consume exact blind production-chain candidates. The integrated normalization uses position-wise velocity scatter followed by velocity-field scatter rather than an exact per-candidate 50-pixel annulus. Circular-time-shift controls show that single-sector detections remain artifact/asteroid contaminated even after consistency cuts, so cross-sector orbital consistency is required.",
+  "sources": [
+    "https://arxiv.org/abs/2611.18452v1",
+    "https://www.anthropic.com/research/new-dwarf-planet-hidden-in-public-data"
+  ],
+  "speed_px_day": [
+    1.0,
+    6.0
+  ],
+  "title": "GPU Gaussian matched-filter curved-path scan",
+  "version": 2
+}

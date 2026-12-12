@@ -206,7 +206,7 @@ def pair_metrics(a, b, predictor):
     predicted_rate = np.hypot(pred_east, pred_north) / max((jd1 - jd0) * 24.0 * 3600.0, 1e-12)
     rate_ratio = float(observed_rate / max(predicted_rate, 1e-12))
     mean_jd = (a["jd"] + b["jd"]) / 2.0
-    mean_ra = (a["ra"] + b["ra"]) / 2.0
+    mean_ra = mean_ra_pair(a["ra"], b["ra"])
     mean_dec = (a["dec"] + b["dec"]) / 2.0
     pred_ra, pred_dec, _ = predictor.position(mean_jd)
     pred_cos = np.cos(np.radians(pred_dec))
@@ -266,6 +266,27 @@ def scan_moving_pairs(rows, predictor, max_dt_days=0.08, reference_rows=None):
     return sorted(candidates, key=lambda row: row["score"])
 
 
+def wrap_ra_delta_deg(delta):
+    return (float(delta) + 180.0) % 360.0 - 180.0
+
+
+def unwrap_ra_series(values, reference=None):
+    values = [float(value) for value in values]
+    if reference is None:
+        if not values:
+            raise ValueError("cannot unwrap an empty RA series")
+        reference = values[0]
+    reference = float(reference)
+    return reference, np.array([
+        reference + wrap_ra_delta_deg(value - reference)
+        for value in values
+    ], dtype=float)
+
+
+def mean_ra_pair(ra0, ra1):
+    return (float(ra0) + 0.5 * wrap_ra_delta_deg(float(ra1) - float(ra0))) % 360.0
+
+
 def row_position(row):
     return np.array([row["ra"], row["dec"]], dtype=float)
 
@@ -273,16 +294,18 @@ def row_position(row):
 def fit_linear_track(points):
     times = np.array([row["mjd"] for row in points], dtype=float)
     center_time = float(np.mean(times))
-    ra = np.array([row["ra"] for row in points], dtype=float)
+    reference_ra, ra_unwrapped = unwrap_ra_series([row["ra"] for row in points])
     dec = np.array([row["dec"] for row in points], dtype=float)
-    ra_slope, ra_mid = np.polyfit(times - center_time, ra, 1)
+    ra_slope, ra_mid_unwrapped = np.polyfit(times - center_time, ra_unwrapped, 1)
     dec_slope, dec_mid = np.polyfit(times - center_time, dec, 1)
+    ra_mid = float(ra_mid_unwrapped) % 360.0
     residuals = []
     cos_dec = np.cos(np.radians(dec_mid))
     for row in points:
-        pred_ra = ra_mid + ra_slope * (row["mjd"] - center_time)
+        pred_ra_unwrapped = ra_mid_unwrapped + ra_slope * (row["mjd"] - center_time)
+        pred_ra = float(pred_ra_unwrapped) % 360.0
         pred_dec = dec_mid + dec_slope * (row["mjd"] - center_time)
-        residuals.append(np.hypot((row["ra"] - pred_ra) * cos_dec * 3600.0, (row["dec"] - pred_dec) * 3600.0))
+        residuals.append(np.hypot(wrap_ra_delta_deg(row["ra"] - pred_ra) * cos_dec * 3600.0, (row["dec"] - pred_dec) * 3600.0))
     return {
         "points": points,
         "center_mjd": center_time,
@@ -313,7 +336,7 @@ def grow_track(seed, rows, match_radius_arcsec=0.4):
         for row in candidates:
             pred_ra = track["ra"] + track["dra_deg_day"] * (row["mjd"] - track["center_mjd"])
             pred_dec = track["dec"] + track["ddec_deg_day"] * (row["mjd"] - track["center_mjd"])
-            distance = np.hypot((row["ra"] - pred_ra) * cos_dec * 3600.0, (row["dec"] - pred_dec) * 3600.0)
+            distance = np.hypot(wrap_ra_delta_deg(row["ra"] - pred_ra) * cos_dec * 3600.0, (row["dec"] - pred_dec) * 3600.0)
             if distance <= match_radius_arcsec:
                 by_time[round(row["mjd"], 7)].append((distance, row))
         for time_key in sorted(by_time):
@@ -688,6 +711,7 @@ def main():
                 heldout_pair_assessments[night_key] = track_direction_metrics(track, final_predictor)
 
     output = {
+        "schema": "tno2-ps1-validation-v2-lineage",
         "mode": "posterior-guided Pan-STARRS moving-detection validation",
         "opposition": {"jd": opposition_jd, "mjd_utc_approx": opposition_mjd, "alignment_dot": opposition_dot},
         "anchor_query": {"ra_deg": anchor_ra, "dec_deg": anchor_dec, "radius_deg": args.anchor_radius_deg, "rows": len(anchor_rows), "source": anchor_source, "cache": anchor_cache},

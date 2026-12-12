@@ -12,6 +12,8 @@ import multiprocessing
 import time
 from pathlib import Path
 
+from artifact_manifest import sha256_file
+
 import numpy as np
 
 from joint_state_posterior import load_joint_inputs
@@ -428,6 +430,12 @@ def observation_inputs_match(observations, stored_rows):
     return current == stored
 
 
+def optional_file_sha256(path):
+    if path is None or not Path(path).exists():
+        return None
+    return sha256_file(path)
+
+
 def default_output_path(kernel):
     if str(kernel) == "independence":
         return Path("independent-posterior-convergence-metrics.json")
@@ -489,6 +497,20 @@ def main():
         kernel=args.kernel,
         chain_checkpoint=args.chain_checkpoint,
     )
+    metrics.update({
+        "schema": "tno2-independent-posterior-convergence-v2-lineage",
+        "input_manifest": {
+            "validation": str(args.validation),
+            "validation_sha256": sha256_file(args.validation),
+            "extended_refit": str(args.extended_refit),
+            "extended_refit_sha256": sha256_file(args.extended_refit),
+            "initial_covariance": str(args.initial_covariance_json),
+            "initial_covariance_sha256": sha256_file(args.initial_covariance_json),
+            "production_posterior": str(args.production_posterior),
+            "production_posterior_sha256": optional_file_sha256(args.production_posterior),
+            "posterior_sha256": optional_file_sha256(args.production_posterior),
+        },
+    })
     args.out.write_text(json.dumps(json_ready(metrics), separators=(",", ":"), sort_keys=True) + "\n", encoding="utf-8")
     print(json.dumps({"out": str(args.out)}))
 

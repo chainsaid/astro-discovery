@@ -5,6 +5,7 @@ from pathlib import Path
 
 import numpy as np
 
+from artifact_manifest import sha256_file
 from orbit_fit import json_ready
 from ztf_official_track_audit import official_pixel_track
 from ztf_posterior_scan import load_exposures, orbit_pixel_track, posterior_states
@@ -46,9 +47,18 @@ def main():
     _, rows = load_exposures(args.stacks, args.validation_metrics, groups=[args.group])
     result = coverage(rows, args.posterior, args.samples)
     output = {
+        "schema": "tno2-ztf-posterior-track-coverage-v2-lineage",
         "mode": "post-designation posterior-track coverage diagnostic; not independent validation evidence",
         "group": str(args.group),
         "posterior": str(args.posterior),
+        "time_scales": {"obsjd": "UTC", "ephemeris_jd": "TDB"},
+        "input_manifest": {
+            "posterior_sha256": sha256_file(args.posterior),
+            "stacks": str(args.stacks),
+            "stacks_sha256": sha256_file(args.stacks),
+            "validation_metrics": str(args.validation_metrics),
+            "validation_metrics_sha256": sha256_file(args.validation_metrics),
+        },
         "coverage": result,
         "interpretation": "If even the closest posterior samples remain several pixels from the official track, fixed-orbit and sparse-posterior scans can dilute a real archival signal. This diagnoses orbit-extrapolation systematics but does not validate the object because the official orbit is post-discovery truth.",
     }

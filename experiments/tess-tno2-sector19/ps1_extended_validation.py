@@ -237,7 +237,6 @@ def validate(args):
         if index % 20 == 0:
             print(json.dumps({"queries_completed": index, "queries_total": len(specifications)}), flush=True)
     all_rows = unique_rows(all_rows)
-    truth_by_date = mpec_ps1_truth(args.mpec_cache_dir, cache_only=args.cache_only)
     input_ps1_dates = set()
     for row in metrics.get("input_observations", []):
         input_ps1_dates.update(re.findall(r"20\d\d-\d\d-\d\d", row.get("label", "")))
@@ -295,6 +294,10 @@ def validate(args):
         key = int(result["track"]["center_mjd"])
         deduplicated.setdefault(key, result)
     accepted = list(deduplicated.values())
+    # Post-designation truth is loaded only after the scan and track selection
+    # are complete.  It labels accepted tracks for diagnostics and is never an
+    # input to query construction, pair scanning, or track acceptance.
+    truth_by_date = mpec_ps1_truth(args.mpec_cache_dir, cache_only=args.cache_only)
     for result in accepted:
         result["mpec_match"] = match_track_to_mpec(result, truth_by_date)
     target_matches = [row for row in accepted if row["mpec_match"] and row["mpec_match"]["separation_arcsec"] < 1.0]

@@ -12,7 +12,7 @@ from pathlib import Path
 import numpy as np
 from scipy.ndimage import gaussian_filter, shift
 
-from ztf_validate import robust_mad
+from ztf_validate import palomar_night_key, robust_mad
 
 
 def prepare_cube(cube, clip_sigma=5.0):
@@ -128,8 +128,10 @@ def photometry_series(data, groups, offset_x, offset_y, vx, vy, reference_jd, dx
     rows = []
     for group in groups:
         cube = data[f"group_{group}_cube"]
-        jd = data[f"group_{group}_obsjd"]
-        for image, epoch in zip(cube, jd):
+        obsjd = data[f"group_{group}_obsjd"]
+        jd_key = f"group_{group}_jd_tdb"
+        jd = data[jd_key] if jd_key in data else obsjd
+        for image, epoch, utc_epoch in zip(cube, jd, obsjd):
             noise = robust_mad(image[np.isfinite(image)])
             cy = (image.shape[0] - 1) / 2.0
             cx = (image.shape[1] - 1) / 2.0
@@ -140,7 +142,7 @@ def photometry_series(data, groups, offset_x, offset_y, vx, vy, reference_jd, dx
                 continue
             rows.append({
                 "jd": float(epoch),
-                "night": int(np.floor(epoch)),
+                "night": palomar_night_key(utc_epoch),
                 "group": str(group),
                 "flux": measured["flux"],
                 "pixels": measured["pixels"],

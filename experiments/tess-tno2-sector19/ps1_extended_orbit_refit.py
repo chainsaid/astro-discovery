@@ -161,6 +161,7 @@ def refit(args):
         with multiprocessing.Pool(processes=min(len(payloads), args.leave_one_out_workers)) as pool:
             leave_one_out = pool.map(leave_one_out_worker, payloads)
     output = {
+        "schema": "tno2-ps1-extended-orbit-refit-v2-lineage",
         "mode": "post-scan orbit refinement using residual-selected extended PS1 tracks; MPEC not used for selection",
         "scan_metrics": str(args.scan_metrics),
         "residual_selection_limit_arcsec": float(args.residual_limit_arcsec),

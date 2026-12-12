@@ -121,6 +121,28 @@ class PS1ValidationHelpers(unittest.TestCase):
         self.assertTrue(result["well_sampled_track"])
         self.assertEqual(len(result["track"]["detections"]), 3)
 
+
+    def test_fit_linear_track_handles_ra_wrap(self):
+        cos_dec = np.cos(np.radians(20.0))
+        rows = []
+        unwrapped_rates = [359.9998, 360.0000, 360.0002]
+        for index, (mjd, ra_unwrapped) in enumerate(zip([60000.400, 60000.412, 60000.424], unwrapped_rates)):
+            rows.append(self.detection(f"w{index}", "wrap-moving", mjd, ra_unwrapped % 360.0, 20.0))
+        track = ps1_validate.fit_linear_track(rows)
+        self.assertAlmostEqual(track["dra_deg_day"], 0.0002 / 0.012, places=8)
+        self.assertLess(track["rms_arcsec"], 1e-6)
+        self.assertTrue(359.9999 < track["ra"] or track["ra"] < 0.0001)
+        self.assertAlmostEqual(ps1_validate.mean_ra_pair(359.9999, 0.0001) % 360.0, 0.0, places=4)
+
+    def test_grow_track_matches_detections_across_ra_wrap(self):
+        rows = []
+        for index, (mjd, ra_unwrapped) in enumerate(zip([60000.400, 60000.412, 60000.424], [359.9998, 360.0000, 360.0002])):
+            rows.append(self.detection(f"w{index}", "wrap-moving", mjd, ra_unwrapped % 360.0, 20.0))
+        seed = {"night": rows[0]["night"], "detections": rows[:2]}
+        track = ps1_validate.grow_track(seed, rows)
+        self.assertEqual(len(track["points"]), 3)
+        self.assertLess(track["rms_arcsec"], 1e-6)
+
     def test_track_observation_rate_sigma_uses_positions_and_baseline(self):
         rows = self.moving_rows()
         candidates = ps1_validate.scan_moving_pairs(rows, self.Predictor())

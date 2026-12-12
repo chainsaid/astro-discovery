@@ -1,5 +1,6 @@
 """Cross-epoch validation of production consistency-filtered matched-filter candidates."""
 import argparse
+import copy
 import json
 from pathlib import Path
 
@@ -72,10 +73,10 @@ def link_production_epochs(prepared, use_tess=True, ephemeris_cache="tess-epheme
     return linked, {"ra_deg": ra_ref, "dec_deg": dec_ref}
 
 
-def annotate_benchmark(linked, prepared):
+def annotate_benchmark(linked, truth_scores):
     truth = {
-        item["label"]: item["metrics"].get("post_selection_benchmark_quadratic_truth")
-        for item in prepared
+        label: score.get("benchmark_quadratic_truth")
+        for label, score in truth_scores.items()
     }
     for row in linked:
         errors = {}
@@ -99,6 +100,8 @@ def main():
     parser.add_argument("--ephemeris-step-hours", type=float, default=3.0)
     parser.add_argument("--ephemeris-cache-only", action="store_true")
     parser.add_argument("--earth-center-observer", action="store_true")
+    parser.add_argument("--truth-score", nargs=2, action="append", default=[], metavar=("LABEL", "SCORE_JSON"))
+    parser.add_argument("--benchmark-diagnostics-out", type=Path, default=None)
     args = parser.parse_args()
     if len(args.epoch) < 2:
         parser.error("production chain validation requires at least two epochs")
@@ -116,11 +119,15 @@ def main():
         position_sigma_deg=args.position_sigma_deg,
         velocity_sigma_deg_day=args.velocity_sigma_deg_day,
     )
-    annotate_benchmark(linked, prepared)
+    truth_scores = {
+        label: json.loads(Path(path).read_text(encoding="utf-8"))
+        for label, path in args.truth_score
+    }
     physical = [row for row in linked if row["physical_distance"]]
     top = physical[0] if physical else None
     result = json_ready({
-        "mode": "production consistency-filtered matched-filter cross-epoch chain validation; benchmark truth compared only after chain ranking",
+        "schema": "tno2-production-chain-validation-v2-truthfree",
+        "mode": "production consistency-filtered matched-filter cross-epoch chain validation; benchmark truth is absent from this production artifact",
         "candidate_selection": "raw-scan clustered candidates passing Han-style calibrated-S/N and segment-consistency cuts",
         "candidate_counts": {item["label"]: item["candidate_count"] for item in prepared},
         "chain_count": int(len(linked)),
@@ -136,10 +143,27 @@ def main():
         "top_physical_chains": physical[:10],
         "caveats": [
             "The chain is built only from candidates passing the production single-sector consistency filter.",
-            "Benchmark position errors are post-selection diagnostics and were not used to rank or select the chain.",
+            "Benchmark truth is scored in separate diagnostic artifacts and is not used to rank or select the chain.",
         ],
     })
     args.out.write_text(json.dumps(result, separators=(",", ":"), allow_nan=False) + "\n", encoding="utf-8")
+    if args.benchmark_diagnostics_out is not None:
+        if len(truth_scores) < len(prepared):
+            raise ValueError("benchmark diagnostics require a truth score for every production epoch")
+        diagnostic_linked = annotate_benchmark(copy.deepcopy(linked), truth_scores)
+        diagnostic_physical = [row for row in diagnostic_linked if row["physical_distance"]]
+        diagnostic = {
+            **copy.deepcopy(result),
+            "schema": "tno2-production-chain-benchmark-diagnostics-v1",
+            "mode": "post-selection benchmark diagnostics for production chain validation; never used for selection",
+            "top_physical_chain": diagnostic_physical[0] if diagnostic_physical else None,
+            "top_physical_chains": diagnostic_physical[:10],
+            "truth_score_files": {label: str(path) for label, path in args.truth_score},
+        }
+        args.benchmark_diagnostics_out.write_text(
+            json.dumps(json_ready(diagnostic), separators=(",", ":"), allow_nan=False) + "\n",
+            encoding="utf-8",
+        )
     print(json.dumps(json_ready({
         "candidate_counts": result["candidate_counts"],
         "physical_chain_count": result["physical_chain_count"],

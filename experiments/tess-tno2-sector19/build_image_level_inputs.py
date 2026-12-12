@@ -20,6 +20,7 @@ def build_rows(measurement_paths, scan_metric_paths):
         row["rate_minus_offset_day"] = float(tmin)
         row["rate_plus_offset_day"] = float(tmax)
         row["measurement_covariance"] = measurement["measurement"]["covariance_measurement"]
+        row["measurement_lineage"] = measurement.get("candidate_lineage")
         row["position_sigma_arcsec"] = None
         row["rate_sigma_deg_day"] = None
         rows.append(row)

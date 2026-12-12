@@ -1,3 +1,4 @@
+import json
 import sys
 import tempfile
 import unittest
@@ -11,9 +12,12 @@ sys.path.insert(0, str(EXPERIMENT))
 try:
     import numpy as np
 
+    import artifact_manifest
     import chain_false_alarm
     import false_alarm_ensemble
     import production_chain_validation
+    import run_lineage_downstream
+    import lineage_audit
     import igaps_archive_probe
     import igaps_catalog_validation
     import igaps_orbit_consistency
@@ -87,6 +91,31 @@ class ArchivalValidationHelpers(unittest.TestCase):
         ])
         self.assertIn("same production raw-scan clustering", limitation)
         self.assertNotIn("Raw-cluster controls", limitation)
+
+
+    def test_artifact_manifest_hashes_inputs_and_outputs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            artifact = root / "artifact.json"
+            artifact.write_text("{\"value\":1}\n", encoding="utf-8")
+            out = root / "manifest.json"
+            manifest = artifact_manifest.write_manifest(out, {"stage": "example"}, [Path("artifact.json")], root=root)
+            self.assertEqual(manifest["schema"], "tno2-run-manifest-v1")
+            self.assertEqual(manifest["artifacts"][0]["path"], "artifact.json")
+            self.assertEqual(len(manifest["artifacts"][0]["sha256"]), 64)
+
+    def test_lineage_audit_requires_truth_free_production_chain(self):
+        chain = {"epoch_positions": {"s19": {"x": 1.0, "y": 2.0}}}
+        self.assertEqual(lineage_audit.position_delta({"x": 1.0, "y": 2.0}, chain["epoch_positions"]["s19"]), 0.0)
+        self.assertAlmostEqual(lineage_audit.position_delta({"x": 2.0, "y": 2.0}, chain["epoch_positions"]["s19"]), 1.0)
+
+
+    def test_production_chain_benchmark_annotation_uses_sidecar_scores(self):
+        linked = [{"epoch_positions": {"s19": {"x": 10.0, "y": 10.0}}}]
+        out = production_chain_validation.annotate_benchmark(linked, {
+            "s19": {"benchmark_quadratic_truth": {"x": 11.0, "y": 10.0}}
+        })
+        self.assertEqual(out[0]["post_selection_position_errors_px"]["s19"], 1.0)
 
     def test_production_chain_candidates_require_paper_consistency_pass(self):
         rows = production_chain_validation.production_consistency_candidates({
@@ -732,6 +761,38 @@ class ArchivalValidationHelpers(unittest.TestCase):
         self.assertEqual(len(nights), 4)
         self.assertTrue(all(row["seeing"] == 1.0 for row in chosen))
 
+    def test_lineage_downstream_driver_builds_archives_before_scans(self):
+        stages = run_lineage_downstream.stages()
+        names = [name for name, _ in stages]
+        self.assertLess(names.index("archive-2020-2024-zr"), names.index("scan-2023-zr"))
+        scalar = dict(stages)["scan-2026-scalar"]
+        self.assertNotIn("--local-inverse-variance", scalar)
+        for _, command in stages:
+            self.assertIn("--out", command)
+
+    def test_ztf_scan_loader_prefers_tdb_ephemeris_time(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            npz_path = root / "stacks.npz"
+            np.savez(
+                npz_path,
+                group_2026_cube=np.zeros((1, 5, 5)),
+                group_2026_obsjd=np.array([2461268.0]),
+                group_2026_jd_tdb=np.array([2461268.0008]),
+            )
+            metrics_path = root / "metrics.json"
+            metrics_path.write_text(json.dumps({
+                "groups": {"2026": {"used": [{"obsjd": 2461268.0, "jd_tdb": 2461268.0008, "ra_pred": 1.0, "dec_pred": 2.0}]}}
+            }), encoding="utf-8")
+            _, rows = ztf_posterior_scan.load_exposures(npz_path, metrics_path, groups=["2026"])
+            self.assertEqual(rows[0]["jd"], 2461268.0008)
+            self.assertEqual(rows[0]["obsjd"], 2461268.0)
+
+    def test_ztf_obsjd_is_converted_from_utc_to_tdb(self):
+        delta_days = ztf_validate.ztf_obsjd_to_tdb(2461268.0) - 2461268.0
+        self.assertGreater(delta_days, 0.0007)
+        self.assertLess(delta_days, 0.0009)
+
     def test_palomar_night_key_keeps_exposures_straddling_noon_utc_together(self):
         before_noon = 2461255.9976852
         after_noon = 2461256.001088
@@ -750,6 +811,19 @@ class ArchivalValidationHelpers(unittest.TestCase):
             ztf_extended_archive.palomar_night_key(after_noon),
             ztf_extended_archive.palomar_night_key(next_night),
         )
+
+
+    def test_ztf_orbit_refine_photometry_uses_palomar_night_key(self):
+        rng = np.random.default_rng(1)
+        image = 0.01 * rng.normal(size=(15, 15))
+        image[7, 7] += 1.0
+        jd_values = np.array([2461255.997, 2461256.001])
+        data = {"group_0_cube": np.array([image, image]), "group_0_obsjd": jd_values}
+        rows = ztf_orbit_refine.photometry_series(data, ["0"], 0.0, 0.0, 0.0, 0.0, 2461256.0)
+        self.assertEqual(len(rows), 2)
+        self.assertNotEqual(int(np.floor(jd_values[0])), int(np.floor(jd_values[1])))
+        self.assertEqual(rows[0]["night"], rows[1]["night"])
+        self.assertEqual(rows[0]["night"], ztf_validate.palomar_night_key(jd_values[0]))
 
     def test_best_rows_by_night_selects_best_exposure_per_palomar_night(self):
         rows = [
@@ -924,6 +998,133 @@ class ArchivalValidationHelpers(unittest.TestCase):
         self.assertAlmostEqual(east, 0.5, places=6)
         self.assertAlmostEqual(north, 0.0, places=6)
         self.assertAlmostEqual(separation, 0.5, places=6)
+
+    def test_population_control_reads_moving_prediction_center_from_catalog_metrics(self):
+        metrics = {
+            "catalog_query": {"center_ra_deg": 10.0, "center_dec_deg": 20.0},
+            "posterior_prediction_center": {"ra_deg": 10.001, "dec_deg": 20.002},
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "catalog.json"
+            path.write_text(json.dumps(metrics), encoding="utf-8")
+            argv = [
+                "igaps_population_control.py",
+                "--center-from-catalog-metrics", str(path),
+                "--out", str(Path(tmp) / "out.json"),
+            ]
+            with mock.patch.object(igaps_population_control, "validate") as validate, \
+                 mock.patch.object(sys, "argv", argv):
+                igaps_population_control.main()
+        args = validate.call_args.args[0]
+        self.assertEqual(args.center_ra, 10.0)
+        self.assertEqual(args.center_dec, 20.0)
+        self.assertEqual(args.prediction_center_ra, 10.001)
+        self.assertEqual(args.prediction_center_dec, 20.002)
+
+    def test_igaps_catalog_cone_reuses_pinned_cone_for_small_prediction_shift(self):
+        ra, dec, canonical, offset = igaps_catalog_validation.igaps_catalog_cone_center(
+            igaps_catalog_validation.CANONICAL_QUERY_RA_DEG + 0.0001,
+            igaps_catalog_validation.CANONICAL_QUERY_DEC_DEG - 0.0001,
+            igaps_catalog_validation.QUERY_RADIUS_DEG,
+        )
+        self.assertTrue(canonical)
+        self.assertEqual(ra, igaps_catalog_validation.CANONICAL_QUERY_RA_DEG)
+        self.assertEqual(dec, igaps_catalog_validation.CANONICAL_QUERY_DEC_DEG)
+        self.assertLess(offset, 1.0)
+        ra, dec, canonical, _ = igaps_catalog_validation.igaps_catalog_cone_center(
+            igaps_catalog_validation.CANONICAL_QUERY_RA_DEG + 0.02,
+            igaps_catalog_validation.CANONICAL_QUERY_DEC_DEG,
+            igaps_catalog_validation.QUERY_RADIUS_DEG,
+        )
+        self.assertFalse(canonical)
+        self.assertNotEqual(ra, igaps_catalog_validation.CANONICAL_QUERY_RA_DEG)
+
+    def test_independent_convergence_optional_posterior_hash_is_none_when_missing(self):
+        missing = Path("/tmp/definitely-missing-production-posterior.json")
+        self.assertIsNone(independent_posterior_convergence.optional_file_sha256(missing))
+
+    def test_false_alarm_target_matches_accept_truth_sidecar_without_scan_metrics(self):
+        truth = {
+            "candidate_matches": [{"position_error_px": 0.2, "z": 7.1}],
+            "two_stage_matches": [{"position_error_px": 0.1, "z": 8.2}],
+        }
+        raw, normalized = false_alarm_ensemble.target_matches(None, truth)
+        self.assertEqual(raw, truth["candidate_matches"])
+        self.assertEqual(normalized, truth["two_stage_matches"])
+
+    def test_lineage_downstream_paths_are_relative_to_experiment_root(self):
+        self.assertEqual(
+            run_lineage_downstream.experiment_path("lineage-audit-metrics.json"),
+            run_lineage_downstream.ROOT / "lineage-audit-metrics.json",
+        )
+        absolute = Path("/tmp/example-output.json")
+        self.assertEqual(run_lineage_downstream.experiment_path(absolute), absolute)
+        self.assertEqual(
+            run_lineage_downstream.experiment_relative_path(run_lineage_downstream.ROOT / "x.json"),
+            Path("x.json"),
+        )
+        self.assertEqual(run_lineage_downstream.experiment_relative_path(absolute), absolute)
+
+    def test_lineage_measurement_input_match_detects_stale_astrometry(self):
+        measurement = {
+            "observation": {
+                "jd": 2459000.5,
+                "ra_deg": 10.0,
+                "dec_deg": 20.0,
+                "dra_deg_day": -0.01,
+                "ddec_deg_day": 0.002,
+                "measurement_covariance": [[1.0, 0.0], [0.0, 2.0]],
+            }
+        }
+        row = dict(measurement["observation"])
+        self.assertTrue(lineage_audit.measurement_inputs_match(measurement, row))
+        row["ra_deg"] += 1e-10
+        self.assertFalse(lineage_audit.measurement_inputs_match(measurement, row))
+
+    def test_lineage_audit_cli_fails_when_audit_fails(self):
+        failed = {
+            "all_passed": False,
+            "sectors": [],
+            "downstream_posterior_inputs": {"all_passed": False},
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "audit.json"
+            argv = ["lineage_audit.py", "--root", tmp, "--out", str(out)]
+            with mock.patch.object(lineage_audit, "audit_lineage", return_value=failed), \
+                 mock.patch.object(sys, "argv", argv), self.assertRaises(SystemExit) as caught:
+                lineage_audit.main()
+        self.assertEqual(caught.exception.code, 1)
+
+    def test_igaps_predictive_cloud_includes_measurement_uncertainty(self):
+        posterior = {"planetary_state_least_squares": {"light_time": True}}
+        with tempfile.TemporaryDirectory() as tmp:
+            posterior_path = Path(tmp) / "posterior.json"
+            posterior_path.write_text(json.dumps(posterior), encoding="utf-8")
+            states = list(range(6))
+            positions = {
+                0: (0.0, 0.0),
+                1: (1e-7, 0.0),
+                2: (-1e-7, 0.0),
+                3: (0.0, 1e-7),
+                4: (0.0, -1e-7),
+                5: (5e-8, 5e-8),
+            }
+
+            def fake_ephemeris(state, jds, light_time=True, planetary=True):
+                ra, dec = positions[state]
+                return [{"ra_deg": ra, "dec_deg": dec} for _ in jds]
+
+            with mock.patch.object(igaps_catalog_validation, "cartesian_posterior_states", return_value=states), \
+                 mock.patch.object(igaps_catalog_validation, "int_topocentric_ephemeris", side_effect=fake_ephemeris):
+                spread = igaps_catalog_validation.posterior_predictive_spread(
+                    posterior_path, 2456899.0, 0.214 / 3600.0, 0.0, 6, measurement_sigma_arcsec=0.2
+                )
+        self.assertFalse(spread["candidate_within_central90_posterior_cloud"])
+        self.assertTrue(spread["candidate_within_posterior_plus_measurement_90"])
+        self.assertLess(
+            spread["posterior_plus_measurement_mahalanobis_radius"],
+            spread["central90_mahalanobis_radius_2d"],
+        )
 
     def test_igaps_catalog_digest_ignores_votable_timestamps(self):
         import tempfile

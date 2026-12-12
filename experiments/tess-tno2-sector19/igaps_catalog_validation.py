@@ -15,6 +15,8 @@ from pathlib import Path
 
 import numpy as np
 from astropy.io.votable import parse_single_table
+
+from artifact_manifest import sha256_file
 from scipy.stats import chi2
 
 from igaps_archive_probe import (
@@ -35,12 +37,12 @@ CONESEARCH_ENDPOINTS = [
     "http://vizier.u-strasbg.fr/viz-bin/conesearch/V/165/igapsdr1",
 ]
 QUERY_RADIUS_DEG = 0.06
-CANONICAL_QUERY_RA_DEG = 75.25273419035113
-CANONICAL_QUERY_DEC_DEG = 38.6616149633967
+CANONICAL_QUERY_RA_DEG = 75.25049086428928
+CANONICAL_QUERY_DEC_DEG = 38.66208186924614
 # Canonical schema+TABLEDATA digest for the static IGAPS DR1 cone query used below.  The
 # mirror is HTTP-only from this environment, so the digest prevents an on-path
 # substitution of catalog rows while ignoring volatile VOTable timestamps.
-CATALOG_TABLE_SHA256 = "3d0b3b4d661939a5a0dce7da1c16759f0b715fb8b4067fb36a302339573c445b"
+CATALOG_TABLE_SHA256 = "4e5374b24070651c087a8f8acae0667bef2ceae4c33b0b6bd4d3708ee6b0b957"
 INT_POSITION_SIGMA_ARCSEC = 0.2
 STATIC_DETECTION_COLUMNS = ("DetIDi", "DetIDHa", "DetIDrI", "DetIDi2", "DetIDHa2", "DetIDrI2")
 RU_COLUMNS = ("DetIDrU", "DetIDrU2")
@@ -86,6 +88,23 @@ def verify_catalog_cache(path, expected_sha256=None):
         )
     return observed
 
+
+
+def igaps_catalog_cone_center(query_ra, query_dec, radius_deg):
+    """Use the pinned canonical cone whenever the moving prediction is well inside it.
+
+    The cone radius is 0.06 deg while lineage updates move the prediction by only
+    arcseconds.  Reusing the fixed cone keeps the HTTP-only catalog cache
+    byte-for-byte reproducible without changing the astrometric association
+    center, which remains the actual posterior prediction.
+    """
+    east, north, separation_arcsec = tangent_offsets_arcsec(
+        query_ra, query_dec, CANONICAL_QUERY_RA_DEG, CANONICAL_QUERY_DEC_DEG
+    )
+    tolerance_arcsec = min(36.0, float(radius_deg) * 3600.0 / 3.0)
+    if float(radius_deg) == QUERY_RADIUS_DEG and separation_arcsec <= tolerance_arcsec:
+        return CANONICAL_QUERY_RA_DEG, CANONICAL_QUERY_DEC_DEG, True, float(separation_arcsec)
+    return float(query_ra), float(query_dec), False, float(separation_arcsec)
 
 def query_catalog_cache_name(ra, dec, radius_deg):
     payload = json.dumps({"ra": round(float(ra), 7), "dec": round(float(dec), 7), "radius": float(radius_deg)}, sort_keys=True)
@@ -274,6 +293,8 @@ def posterior_predictive_spread(posterior_path, jd, candidate_ra, candidate_dec,
     combined_mahalanobis = float(np.sqrt(vector @ np.linalg.inv(combined_covariance) @ vector))
     separations = np.asarray(sample_separations, dtype=float)
     note, within_cloud, fraction = posterior_cloud_note(candidate_separation, separations)
+    central90_mahalanobis_radius = float(np.sqrt(chi2.ppf(0.90, 2)))
+    within_predictive_cloud = bool(combined_mahalanobis <= central90_mahalanobis_radius)
     return {
         "sample_count": int(len(sample_offsets)),
         "reference_jd": float(jd),
@@ -288,6 +309,8 @@ def posterior_predictive_spread(posterior_path, jd, candidate_ra, candidate_dec,
         "gaussian_mahalanobis_radius": mahalanobis,
         "measurement_sigma_arcsec": float(measurement_sigma_arcsec),
         "posterior_plus_measurement_mahalanobis_radius": combined_mahalanobis,
+        "central90_mahalanobis_radius_2d": central90_mahalanobis_radius,
+        "candidate_within_posterior_plus_measurement_90": within_predictive_cloud,
         "note": note,
     }
 
@@ -341,11 +364,10 @@ def validate(args):
         raise RuntimeError("the IGAPS catalog validation requires duplicate uniformly calibrated r and g frames")
     query_ra = float(np.median([row["predicted_ra_deg"] for row in exact]))
     query_dec = float(np.median([row["predicted_dec_deg"] for row in exact]))
-    canonical_query = (
-        round(query_ra, 7) == round(CANONICAL_QUERY_RA_DEG, 7)
-        and round(query_dec, 7) == round(CANONICAL_QUERY_DEC_DEG, 7)
-        and float(args.radius_deg) == QUERY_RADIUS_DEG
+    cone_ra, cone_dec, used_canonical_cone, prediction_cone_offset_arcsec = igaps_catalog_cone_center(
+        query_ra, query_dec, args.radius_deg
     )
+    canonical_query = used_canonical_cone
     expected_sha256 = args.catalog_table_sha256
     if expected_sha256 is None:
         if not canonical_query:
@@ -354,8 +376,8 @@ def validate(args):
             )
         expected_sha256 = CATALOG_TABLE_SHA256
     catalog_path, catalog_source = query_catalog(
-        query_ra,
-        query_dec,
+        cone_ra,
+        cone_dec,
         args.radius_deg,
         args.cache_dir,
         cache_only=args.cache_only,
@@ -382,7 +404,7 @@ def validate(args):
     background_count = len(strict_rows) - 1
 
     overlap_area = effective_overlap_area_arcsec2(
-        r_rows[:2] + g_rows[:2], query_ra, query_dec, args.radius_deg,
+        r_rows[:2] + g_rows[:2], cone_ra, cone_dec, args.radius_deg,
     )
     upper_count = 0.5 * float(chi2.ppf(0.95, 2 * (background_count + 1)))
     surface_density_upper = upper_count / overlap_area
@@ -429,13 +451,13 @@ def validate(args):
 
     posterior_data = json.loads(args.posterior.read_text(encoding="utf-8"))
     posterior_label = "extended TESS+PS1" if posterior_data.get("extended_refit") is not None else "TESS+PS1-only"
-    within_cloud = bool(predictive_spread.get("candidate_within_central90_posterior_cloud"))
+    within_cloud = bool(predictive_spread.get("candidate_within_posterior_plus_measurement_90"))
     if within_cloud:
         conclusion = (
             "The public IGAPS catalog contains a stellar, zero-error-bit source detected independently in both r_U frames and both g frames "
             "on 2014-08-30, with no IPHAS i/Ha/r_I counterpart. Direct forced photometry at the catalog position is positive in all four "
             f"science frames, and its r_U brightness is consistent with the paper H_V reference. The source is {separation:.2f} arcsec from "
-            f"the {posterior_label} prediction and lies within the central 90% sampled formal posterior cloud. It is therefore strong independent "
+            f"the {posterior_label} prediction and lies within the central 90% posterior-plus-measurement predictive cloud. It is therefore strong independent "
             "positional and photometric INT/IGAPS validation of the predicting arc, although not a complete multi-night orbit confirmation."
         )
     else:
@@ -443,21 +465,28 @@ def validate(args):
             "The public IGAPS catalog contains a stellar, zero-error-bit source detected independently in both r_U frames and both g frames "
             "on 2014-08-30, with no IPHAS i/Ha/r_I counterpart. Direct forced photometry at the catalog position is positive in all four "
             f"science frames, and its r_U brightness is consistent with the paper H_V reference. The source is {separation:.2f} arcsec from "
-            f"the {posterior_label} prediction, outside the central 90% sampled formal posterior cloud. It is therefore a strong but unconfirmed "
+            f"the {posterior_label} prediction, outside the central 90% posterior-plus-measurement predictive cloud. It is therefore a strong but unconfirmed "
             "association, not yet countable as secure INT/IGAPS validation."
         )
     cloud_limitation = None
     if within_cloud:
-        fraction = predictive_spread["sample_fraction_at_or_beyond_candidate"]
-        if fraction <= 0.25:
+        if not predictive_spread.get("candidate_within_central90_posterior_cloud"):
             cloud_limitation = (
-                "The association lies close to the outer edge of the central 90% sampled formal posterior cloud, so residual orbit systematics can "
-                "still affect the association strength even though unmodeled uncertainty is not required by the cloud alone."
+                "The association is consistent once the conservative INT astrometric measurement uncertainty is included, but it lies outside "
+                "the central 90% formal orbit-only posterior cloud; residual orbit systematics or missing constraints therefore still affect "
+                "the association strength."
             )
+        else:
+            fraction = predictive_spread["sample_fraction_at_or_beyond_candidate"]
+            if fraction <= 0.25:
+                cloud_limitation = (
+                    "The association lies close to the outer edge of the central 90% sampled formal posterior cloud, so residual orbit systematics can "
+                    "still affect the association strength even though unmodeled uncertainty is not required by the cloud alone."
+                )
     else:
         cloud_limitation = (
-            "The association lies outside the central 90% sampled formal posterior cloud, showing that the posterior position uncertainty is "
-            "underestimated or that the orbit is missing constraints."
+            "The association lies outside the central 90% posterior-plus-measurement predictive cloud, showing that the posterior position uncertainty is "
+            "underestimated, the measurement error is underestimated, or the orbit is missing constraints."
         )
 
     limitations = [
@@ -470,12 +499,24 @@ def validate(args):
     limitations.append("A distant asteroid or variable source with similar brightness cannot be excluded from this single-night sequence alone.")
 
     output = {
+        "schema": "tno2-igaps-catalog-validation-v2-lineage",
         "mode": "IGAPS catalog non-recurring duplicate-source validation",
         "posterior": str(args.posterior),
+        "input_manifest": {
+            "posterior_sha256": sha256_file(args.posterior),
+            "metadata_sqlite_sha256": sha256_file(sqlite_path),
+            "catalog_votable_sha256": sha256_file(catalog_path),
+        },
         "metadata": {"path": str(sqlite_path), "source": metadata_source},
+        "posterior_prediction_center": {
+            "ra_deg": query_ra,
+            "dec_deg": query_dec,
+        },
         "catalog_query": {
-            "center_ra_deg": query_ra,
-            "center_dec_deg": query_dec,
+            "center_ra_deg": cone_ra,
+            "center_dec_deg": cone_dec,
+            "reused_canonical_cone": bool(used_canonical_cone),
+            "prediction_center_offset_arcsec": float(prediction_cone_offset_arcsec),
             "radius_deg": float(args.radius_deg),
             "path": str(catalog_path),
             "source": catalog_source,

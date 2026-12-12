@@ -1,0 +1,49 @@
+{
+  "capabilities": [
+    "ztf-difference-images",
+    "panstarrs-dr2-detection-catalog",
+    "lineage-corrected-posterior-ztf-rescans",
+    "utc-to-tdb-ephemeris-time-scale-handling",
+    "schema-versioned-scan-artifacts",
+    "input-manifest-hashing"
+  ],
+  "controls": [
+    "displaced parallel-track controls",
+    "leave-one-night-out ZTF validation",
+    "within-night moving-pair requirement",
+    "static-source recurrence rejection",
+    "orbit-direction and rate consistency cuts",
+    "persistent and per-frame subtraction artifact masks",
+    "spatially varying local inverse-variance weighting",
+    "nearby-field Pan-STARRS false-match controls",
+    "leave-one-ground-night-out orbit validation",
+    "night-disjoint chronological and odd-even ZTF subset scans",
+    "candidate-blanked displaced-track moving-source injection sensitivity tests",
+    "fixed-orbit weighting and artifact-mask preprocessing ablations",
+    "fixed-position cross-filter consistency checks",
+    "dense posterior-sample scan diagnostics",
+    "post-designation official-track systematics audits",
+    "reference-only empirical orbit-track correction cross-filter validation",
+    "extended-panstarrs-posterior ztf rescan validation",
+    "one-exposure-per-Palomar-night sensitivity validation",
+    "Palomar-local-night grouping regression tests",
+    "ZTF obsjd UTC to TDB ephemeris conversion",
+    "scan/archive/subset/injection input-manifest hashes",
+    "blind-lineage posterior input validation"
+  ],
+  "entrypoint": "experiments/tess-tno2-sector19/ztf_extended_archive.py",
+  "id": "posterior-guided-archival-validation",
+  "kind": "methods",
+  "limitations": "Validation is posterior-guided rather than an independent all-sky archival survey. ZTF exposures are photometrically scaled, resampled into a common tangent frame, and stacked with spatially varying local inverse-variance weights; scan z values remain empirical maxima over posterior samples, positions, and controls rather than calibrated global false-alarm probabilities. Version 8 regenerates the downstream scans with the lineage-corrected posterior and explicit UTC-obsjd/TDB-ephemeris handling. The 2023 zr scan remains positive (best z 8.77 versus scan-control maximum 6.95; 159/160 posterior states above that family maximum; all 12 leave-one-night-out scans positive), but the conservative margin is narrower than in the pre-lineage run. The 2023 zg scan remains negative as a free scan, while fixed-position cross-filter support is strong (margin z 3.35; 7/7 shared-date omissions pass). The combined 2020--2024 zr archive remains strongly positive (best z 21.06 versus 3.90). In 2025, zr and zg scans remain positive (best z 7.70/5.72 versus controls 4.38/3.67), all six leave-one-night-out scans pass in both filters, but sparse zg subsets remain mixed and zg is same-survey cross-filter evidence rather than an independent survey. In the 2026 pre-opposition window, the four-night primary scan is positive (z 10.31 versus 4.55) but not uniform under leave-one-night-out testing, whereas the eleven-night one-per-Palomar-night sensitivity archive is positive and passes all 11 omissions. Archive selection still tests center-posterior predictions rather than a full posterior-cloud coverage integral, and injections show flux sensitivity limits: 2023 zr recovers at 0.10x reference flux, 2023 zg only at 0.25x, and 2025/2026 zr/zg at 0.5x but not 0.25x.",
+  "sources": [
+    "https://arxiv.org/abs/2611.18452v1",
+    "https://catalogs.mast.stsci.edu/panstarrs/",
+    "https://irsa.ipac.caltech.edu/Missions/ztf.html"
+  ],
+  "title": "Posterior-guided moving-source validation in ground-based archives",
+  "version": 8,
+  "speed_px_day": [
+    0.0,
+    10.0
+  ]
+}

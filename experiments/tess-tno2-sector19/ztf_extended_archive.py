@@ -13,6 +13,7 @@ from pathlib import Path
 
 import numpy as np
 
+from artifact_manifest import sha256_file
 from orbit_ephemeris import cartesian_posterior_states, dense_from_state
 from orbit_fit import (
     PALOMAR_COORDINATES,
@@ -25,7 +26,10 @@ from orbit_fit import (
 from ztf_validate import (
     download_cutout,
     footprint_contains,
+    palomar_night_key,
     query_ztf_metadata,
+    ztf_obsjd_to_tdb,
+    ztf_obsjds_to_tdb,
     query_ztf_metadata_tap,
     read_aligned_cutout,
     select_rows,
@@ -86,16 +90,6 @@ class PosteriorPositionPredictor:
         return float(ra), float(dec), float(distance)
 
 
-def palomar_night_key(jd):
-    """Group exposures by Palomar observing night rather than integer Julian date.
-
-    ZTF observations often straddle 12:00 UTC, where the integer JD changes in
-    the middle/end of the same local night. A 20:00 UTC boundary falls in
-    Palomar daytime, outside the observing nights relevant to these validations.
-    """
-    return int(np.floor(float(jd) - 8.0 / 24.0))
-
-
 def temporally_balanced_rows(rows, max_exposures):
     """Prefer the best exposure from each night before adding repeat exposures."""
     rows = sorted(rows, key=lambda row: (row["seeing"], -row["maglimit"], row["obsjd"]))
@@ -135,7 +129,8 @@ def choose_season_rows(predictor, rows, jd_min, jd_max, filtercode, max_seeing, 
         max_seeing=max_seeing, min_maglimit=min_maglimit,
     )
     for row in selected:
-        row["ra_pred"], row["dec_pred"], row["distance_au"] = predictor.position(row["obsjd"])
+        row.setdefault("jd_tdb", ztf_obsjd_to_tdb(row["obsjd"]))
+        row["ra_pred"], row["dec_pred"], row["distance_au"] = predictor.position(row["jd_tdb"])
     in_footprint = [
         row for row in selected
         if footprint_contains(row, row["ra_pred"], row["dec_pred"])
@@ -179,6 +174,7 @@ def download_and_align(rows, cache_dir, size_arcsec, product, workers=2):
         used.append({
             "pid": row["pid"],
             "obsjd": float(row["obsjd"]),
+            "jd_tdb": float(row["jd_tdb"]),
             "obsdate": row["obsdate"],
             "ra_pred": float(row["ra_pred"]),
             "dec_pred": float(row["dec_pred"]),
@@ -214,6 +210,7 @@ def build_archive(args):
     args.cache.mkdir(parents=True, exist_ok=True)
 
     groups = {}
+    metadata_manifest = {}
     npz_outputs = {}
     for season, (start, end) in sorted(seasons.items()):
         mid = 0.5 * (start + end)
@@ -233,6 +230,18 @@ def build_archive(args):
         else:
             metadata_service_used = "ibe"
             rows = query_ztf_metadata(center_ra, center_dec, args.metadata_size_deg, start, end, metadata_path)
+        metadata_manifest[str(season)] = {
+            "path": str(metadata_path),
+            "sha256": sha256_file(metadata_path) if metadata_path.exists() else None,
+            "row_count": int(len(rows)),
+            "service": metadata_service_used,
+            "query_center": {"ra_deg": center_ra, "dec_deg": center_dec, "distance_au": center_distance},
+            "jd_range": [float(start), float(end)],
+            "metadata_size_deg": float(args.metadata_size_deg),
+            "tap_fields": [int(x) for x in args.tap_fields] if metadata_service_used == "tap" else None,
+        }
+        for row, jd_tdb in zip(rows, ztf_obsjds_to_tdb([row["obsjd"] for row in rows])):
+            row["jd_tdb"] = float(jd_tdb)
         chosen, selected_count, footprint_count = choose_season_rows(
             predictor, rows, start, end, args.filtercode,
             args.max_seeing, args.min_maglimit, args.max_exposures_per_season,
@@ -265,11 +274,14 @@ def build_archive(args):
         if len(images) >= int(args.min_exposures_per_season):
             npz_outputs[f"group_{season}_cube"] = np.array(images)
             npz_outputs[f"group_{season}_obsjd"] = np.array([row["obsjd"] for row in used])
+            npz_outputs[f"group_{season}_jd_tdb"] = np.array([row["jd_tdb"] for row in used])
 
     output = {
+        "schema": "tno2-ztf-extended-archive-v2-input-manifest",
         "mode": "posterior-guided multi-season ZTF archive cube builder; exposure selection frozen before signal measurement",
         "posterior": str(args.posterior),
         "filtercode": args.filtercode,
+        "time_scales": {"obsjd": "UTC", "ephemeris_jd": "TDB"},
         "product": args.product,
         "metadata_service": args.metadata_service,
         "quality_cuts": {
@@ -282,6 +294,13 @@ def build_archive(args):
         "metadata_size_deg": float(args.metadata_size_deg),
         "seasons": sorted(seasons),
         "season_windows": {str(season): [float(start), float(end)] for season, (start, end) in sorted(seasons.items())},
+        "input_manifest": {
+            "posterior_path": str(args.posterior),
+            "posterior_sha256": sha256_file(args.posterior),
+            "filtercode": args.filtercode,
+            "product": args.product,
+            "metadata": metadata_manifest,
+        },
         "groups": groups,
         "caveats": [
             "The posterior ephemeris is frozen before querying these ZTF exposures; no image residuals are used to select exposures.",

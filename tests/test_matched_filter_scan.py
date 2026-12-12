@@ -15,6 +15,7 @@ try:
         gaussian_kernel1d,
         paper_consistency_verdict,
         prepare_matched_filter_frames,
+        scan_exact_matched_cube_gpu,
         scan_exact_matched_velocities,
         scan_exact_matched_velocities_gpu,
         separable_convolve2d,
@@ -102,8 +103,16 @@ class MatchedFilterScan(unittest.TestCase):
         tau = np.linspace(-2.0, 2.0, nt)
         vxs = np.array([0.1, -0.2, 0.5])
         vys = np.array([0.0, 0.1, -0.3])
-        dx = np.zeros((nt, len(vxs)))
-        dy = np.zeros((nt, len(vxs)))
+        dx = np.column_stack([
+            0.03 * tau**2,
+            -0.02 * tau**2 + 0.1 * tau,
+            0.015 * tau**3,
+        ])
+        dy = np.column_stack([
+            -0.025 * tau**2,
+            0.04 * tau,
+            -0.01 * tau**3 + 0.05 * tau,
+        ])
         cpu = scan_exact_matched_velocities(
             numerator, inverse_variance, weights, tau, vxs, vys, dx, dy, 2
         )
@@ -120,6 +129,24 @@ class MatchedFilterScan(unittest.TestCase):
             numerator, inverse_variance, weights, tau, positions, vxs, vys, dx, dy
         )
         self.assertLess(np.nanmax(np.abs(fixed_cpu - fixed_gpu)), 2e-5)
+
+        margin = 2
+        cube_gpu = scan_exact_matched_cube_gpu(
+            numerator, inverse_variance, weights, tau, vxs, vys, dx, dy, margin, chunk_size=2
+        ).get()
+        interior_positions = np.array([
+            [float(x), float(y)]
+            for y in range(margin, ny - margin)
+            for x in range(margin, nx - margin)
+        ])
+        cube_cpu = np.empty((len(vxs), len(interior_positions)))
+        # Use the CPU scalar implementation as the independent reference here.
+        for pos_index, (x, y) in enumerate(interior_positions):
+            cube_cpu[:, pos_index] = fixed_position_exact_matched_values(
+                numerator, inverse_variance, weights, tau, x, y, vxs, vys, dx, dy
+            )[:, 0]
+        self.assertEqual(cube_gpu.shape, cube_cpu.shape)
+        self.assertLess(np.nanmax(np.abs(cube_cpu - cube_gpu)), 2e-5)
 
 
 if __name__ == "__main__":

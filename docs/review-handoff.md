@@ -30,7 +30,7 @@ Use this note as the map for a first code and architecture review. It describes 
 ## Evidence and artifact rules
 
 - Machine-generated experiment metrics are compact single-line JSON and marked generated in `.gitattributes`.
-- Do not commit raw FITS cubes, large `npz` image cubes, cache directories, downloaded catalogs, or SQLite state. Small compressed posterior/control artifacts are committed only when they are required for reproducibility.
+- Do not commit raw FITS cubes, `npz` image/chain caches, cache directories, downloaded catalogs, or SQLite state. Posterior scan inputs and validation provenance are represented by compact committed JSON artifacts.
 - Candidate selection must remain blind to benchmark truth. Truth, JPL, and MPEC comparisons belong after freezing candidates/predictions and must be labelled post-selection.
 - A metadata overlap is not observational coverage unless footprint, sensitivity, image quality, and product availability are also checked.
 - A null result in data that injections show are too shallow is inconclusive, not evidence against the object.

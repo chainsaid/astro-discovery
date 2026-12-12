@@ -105,6 +105,11 @@ class MiningFieldSelectionTest(unittest.TestCase):
             self.assertFalse(out.exists())
             self.assertEqual(json.loads(metrics.read_text())["pilot_config_status"], "not-generated-no-selected-fields")
 
+    def test_full_circle_decimal_step_does_not_create_duplicate_closing_meridian(self):
+        values = axis_values({"start": 0, "stop": 360, "step": 7.2}, "longitude", wrap_longitude=True)
+        self.assertEqual(len(values), 50)
+        self.assertAlmostEqual(values[-1], 352.8)
+
     def test_grid_point_budget_rejects_accidentally_large_service_batches(self):
         payload = selection_payload()
         payload["grid"]["ecliptic_longitude_deg"] = {"start": 0, "stop": 360, "step": 1}

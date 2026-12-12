@@ -63,13 +63,15 @@ def axis_values(spec: dict[str, Any], name: str, wrap_longitude: bool = False) -
             raise ValueError(f"grid.{name}.stop must be >= start")
         span = stop - start
         include_stop = not (wrap_longitude and math.isclose(span, 360.0, abs_tol=1e-9))
-        values = []
-        value = start
-        while value < stop or (include_stop and math.isclose(value, stop, abs_tol=1e-9)):
-            values.append(value)
-            value += step
-        if include_stop and (not values or not math.isclose(values[-1], stop, abs_tol=1e-9)) and math.isclose((span / step) % 1.0, 0.0, abs_tol=1e-9):
-            values.append(stop)
+        ratio = span / step
+        nearest_integer = round(ratio)
+        integer_ratio = math.isclose(ratio, nearest_integer, rel_tol=1e-12, abs_tol=1e-12)
+        if include_stop:
+            step_count = nearest_integer if integer_ratio else math.floor(ratio)
+            count = step_count + 1
+        else:
+            count = nearest_integer if integer_ratio else math.ceil(ratio)
+        values = [start + index * step for index in range(int(count))]
     if wrap_longitude:
         values = [value % 360.0 for value in values]
     if any(not math.isfinite(value) for value in values):

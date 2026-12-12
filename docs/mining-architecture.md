@@ -220,13 +220,14 @@ Key outcomes:
 
 - approximate nonoverlapping unique sky area: 2.443 deg²;
 - retained time bins: 4775/5592 (85.4%), with partial-cutout finite fractions as low as 0.847 handled explicitly;
-- injection recovery: 52/60 at flux 0.8, 59/60 at flux 1.5, and 60/60 at flux 3.0;
+- raw top-five injection recovery: 52/60 at flux 0.8, 59/60 at flux 1.5, and 60/60 at flux 3.0;
+- production consistency-filtered injection recovery: 48/60 at flux 0.8, 57/60 at flux 1.5, and 59/60 at flux 3.0; this is the more relevant per-epoch sensitivity diagnostic because it applies the same matched calibration and Han-style consistency cuts used by production candidate selection;
 - scan consistency funnel: 300 calibrated top candidate rows, 106 with calibrated S/N at least 7, and 8 isolated single-epoch consistency passers; dominant rejections were flux-shape chi2 (224), calibrated S/N (194), and strongest-segment ablation (116);
 - zero complete cross-epoch chains and zero physical chains, so all 30 measurement artifacts are explicit `unavailable` artifacts and all 30 archive validations are explicit `skipped` artifacts rather than silent omissions.
 
 The only field with passers in two epochs was field-006 (s1 and s95). A manual truth-free two-epoch diagnostic linked those positions only with a poor chi2 of 535.4 for 3 dof. Its s68 prediction was pixel approximately (66.5, 49.3) with velocity approximately (1.63, -0.02) px/day; no s68 scan candidate matched both position and velocity. The nearest spatial candidate was 4.16 px away with velocity (1.48, -0.49), while the closest x-velocity candidate was 7.84 px away with velocity (1.62, +0.74). This is therefore not currently a reviewable lead. The other six passers are isolated single-epoch detections and are not discovery leads without cross-epoch lineage. Inputs, positions, residuals, prediction, and nearest s68 candidates are recorded compactly in `experiments/tess-tno2-sector19/mining-pilot-ecliptic-multiepoch-v0-field006-twoepoch-diagnostic.json`.
 
-This null result is a useful calibration outcome, not a failure of execution: it shows that the pipeline can complete batch scanning and reject artifact-like or unlinked high-S/N scan events before archive work is wasted. It is not an all-sky non-detection constraint because the pilot covers only about 2.44 deg² and uses conditional empirical scan statistics.
+This null result is a useful calibration outcome, not a failure of execution: it shows that the pipeline can complete batch scanning and reject artifact-like or unlinked high-S/N scan events before archive work is wasted. It is not an all-sky non-detection constraint because the pilot covers only about 2.44 deg² and uses conditional empirical scan statistics. The injection results are also only per-epoch diagnostics: even perfect single-epoch recovery would not measure the joint probability that the same injected physical object is recovered in every epoch and then linked into a chain. Under the pilot's own selection metadata, blind scale-up should stop after five completed fields without a physical chain; expansion therefore requires first measuring or improving cross-epoch end-to-end chain completeness, not merely acquiring more cutouts.
 
 ## Observation-channel boundaries
 
@@ -271,10 +272,11 @@ Still open before scale-up:
 1. **Batch acquisition/data lifecycle.** TESScut acquisition is sequential and unthrottled; a real pilot needs stronger checksum and partial-failure handling. Field-selection coverage queries have retry/delay/cache controls, but image acquisition does not yet enforce them. Raw cutouts also remain on disk after scanning, so large batches still need either chunked execution with manual cleanup or an evidence-safe retention/cleanup stage.
 2. **Scan kernel extraction.** CPU/GPU kernels remain inside experiment scripts. Extract them only after pilot throughput measurements show which interface is actually needed.
 3. **Additional archives.** PS1/IGAPS validation remains expert-driven and posterior-guided; only ZTF has a generalized adapter.
-4. **Formal coverage and false-alarm semantics.** Mining-pilot scan/control/injection statistics remain conditional empirical diagnostics, not all-sky probabilities.
-5. **Archive statistics.** ZTF aperture scores are empirical peak/center diagnostics, not calibrated archive-level false-alarm probabilities.
-6. **Distributed execution.** The runner is sequential by design. Parallelism should be added at the epoch/acquisition layer after the correctness contract is stable.
+4. **Cross-epoch end-to-end completeness.** Current injection metrics inject independent per-epoch scan-domain trials. They calibrate single-epoch scan/consistency sensitivity but do not inject one consistent physical object across all epochs and test production-chain recovery, so the dominant false-negative risk for batch mining remains unmeasured.
+5. **Formal coverage and false-alarm semantics.** Mining-pilot scan/control/injection statistics remain conditional empirical diagnostics, not all-sky probabilities.
+6. **Archive statistics.** ZTF aperture scores are empirical peak/center diagnostics, not calibrated archive-level false-alarm probabilities.
+7. **Distributed execution.** The runner is sequential by design. Parallelism should be added at the epoch/acquisition layer after the correctness contract is stable.
 
 ## Next implementation gate
 
-Do not start a 30-50-cutout pilot merely because the runner and selector exist. First run the small ten-field selection as a controlled pilot, measure acquisition/scan throughput and false-lead composition, and enforce budget counters in the runner before expanding. The screening and archive gates are present, but field quality and GPU cost still decide whether batch mining produces reviewable leads.
+The controlled ten-field pilot is complete and produced zero physical chains. Do not expand to 30-50 additional cutouts under the current stop criteria. The next implementation gate is a cross-epoch physical-object injection harness that measures production scan → consistency filtering → chain recovery end to end. If that harness shows poor chain completeness, fix scan/chain sensitivity before acquiring more sky; if it shows good completeness, the null pilot becomes stronger evidence that the searched fields simply lacked recoverable slow-moving objects.

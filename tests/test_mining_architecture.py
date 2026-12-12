@@ -180,6 +180,7 @@ class MiningPlannerTest(unittest.TestCase):
     def test_tangent_reference_ra_uses_circular_mean(self):
         ra = production_chain_validation.circular_mean_ra_deg([359.9, 0.1])
         self.assertTrue(ra < 0.01 or ra > 359.99)
+        self.assertEqual(production_chain_validation.circular_mean_ra_deg([79.0, 82.0]), 80.5)
 
     def test_scan_metrics_fits_identity_is_validated(self):
         with tempfile.TemporaryDirectory() as tmp:

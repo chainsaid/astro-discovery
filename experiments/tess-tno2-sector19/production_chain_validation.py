@@ -19,7 +19,10 @@ def file_sha256(path):
     return digest.hexdigest()
 
 def circular_mean_ra_deg(values):
-    angles = np.radians(np.asarray(values, dtype=float))
+    values = np.asarray(values, dtype=float)
+    if float(np.max(values) - np.min(values)) <= 180.0:
+        return float(np.mean(values))
+    angles = np.radians(values)
     mean = np.degrees(np.arctan2(np.mean(np.sin(angles)), np.mean(np.cos(angles))))
     return float(mean % 360.0)
 

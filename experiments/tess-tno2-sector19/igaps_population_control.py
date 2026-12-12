@@ -10,6 +10,8 @@ import argparse
 import json
 from pathlib import Path
 
+from artifact_manifest import sha256_file
+
 import numpy as np
 from astropy.io.votable import parse_single_table
 from scipy.stats import chi2
@@ -373,7 +375,13 @@ def validate(args):
     )
 
     output = {
+        "schema": "tno2-igaps-population-control-v2-lineage",
         "mode": "IGAPS empirical duplicate-population false-alarm control",
+        "input_manifest": {
+            "catalog_metrics_sha256": sha256_file(args.center_from_catalog_metrics) if args.center_from_catalog_metrics else None,
+            "metadata_sqlite_sha256": sha256_file(sqlite_path),
+            "catalog_votable_sha256": sha256_file(catalog_path),
+        },
         "metadata": {"path": str(sqlite_path), "source": metadata_source},
         "catalog_query": {
             "center_ra_deg": center_ra,
@@ -431,6 +439,7 @@ def main():
     parser.add_argument("--cache-dir", type=Path, default=Path("igaps-validation"))
     parser.add_argument("--center-ra", type=float, default=CANONICAL_QUERY_RA_DEG)
     parser.add_argument("--center-dec", type=float, default=CANONICAL_QUERY_DEC_DEG)
+    parser.add_argument("--center-from-catalog-metrics", type=Path, default=None)
     parser.add_argument("--radius-deg", type=float, default=QUERY_RADIUS_DEG)
     parser.add_argument("--catalog-table-sha256", default=None)
     parser.add_argument("--grid-step-arcsec", type=float, default=2.0)
@@ -438,7 +447,13 @@ def main():
     parser.add_argument("--time-span-minutes", type=float, default=15.0)
     parser.add_argument("--out", type=Path, default=Path("igaps-population-control-metrics.json"))
     parser.add_argument("--cache-only", action="store_true")
-    validate(parser.parse_args())
+    args = parser.parse_args()
+    if args.center_from_catalog_metrics is not None:
+        catalog_metrics = json.loads(args.center_from_catalog_metrics.read_text(encoding="utf-8"))
+        query = catalog_metrics["catalog_query"]
+        args.center_ra = float(query["center_ra_deg"])
+        args.center_dec = float(query["center_dec_deg"])
+    validate(args)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,27 @@
+{
+  "capabilities": [
+    "evidence-lineage-audit",
+    "artifact-schema-validation",
+    "input-manifest-hashing"
+  ],
+  "controls": [
+    "exact production-chain position and rank identity",
+    "truth-free production scan artifacts",
+    "truth-free production chain artifacts",
+    "lineage propagation through TESS measurements and posterior inputs",
+    "posterior input hash propagation into downstream archival artifacts"
+  ],
+  "entrypoint": "experiments/tess-tno2-sector19/lineage_audit.py",
+  "id": "blind-evidence-lineage-audit",
+  "kind": "methods",
+  "limitations": "The audit verifies exact artifact links, schema labels, and input hashes; it cannot prove that out-of-band manual analysis never inspected benchmark truth. It also does not itself regenerate posterior-dependent archival evidence.",
+  "sources": [
+    "https://arxiv.org/abs/2611.18452v1"
+  ],
+  "speed_px_day": [
+    1.0,
+    6.0
+  ],
+  "title": "Blind-evidence lineage and downstream input audit",
+  "version": 1
+}

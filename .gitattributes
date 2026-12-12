@@ -6,3 +6,7 @@ experiments/tess-tno2-sector19/paper-level-validation-summary.json linguist-gene
 experiments/tess-tno2-sector19/orbit-state-posterior*.json linguist-generated
 experiments/tess-tno2-sector19/orbit-*initial-covariance.json linguist-generated
 experiments/tess-tno2-sector19/orbit-state-*scan-input.json linguist-generated
+experiments/tess-tno2-sector19/scan-truth-score-*.json linguist-generated
+experiments/tess-tno2-sector19/image-measurement-lineage-comparison.json linguist-generated
+experiments/tess-tno2-sector19/production-chain-benchmark-diagnostics.json linguist-generated
+experiments/tess-tno2-sector19/*-manifest.json linguist-generated

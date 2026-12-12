@@ -11,6 +11,8 @@ from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 import numpy as np
+
+from artifact_manifest import sha256_file
 from scipy.ndimage import gaussian_filter, median_filter, shift
 
 from orbit_ephemeris import cartesian_posterior_states, dense_from_state, evenly_spaced_rows, sample_state
@@ -336,7 +338,7 @@ def load_exposures(stacks_npz, validation_metrics, groups=None):
             row.update({
                 "group": str(group),
                 "index": int(index),
-                "jd": float(meta["obsjd"]),
+                "jd": float(meta.get("jd_tdb", meta["obsjd"])),
                 "ra_pred": float(meta["ra_pred"]),
                 "dec_pred": float(meta["dec_pred"]),
             })
@@ -581,8 +583,20 @@ def main():
     least_squares = next((row for row in results if row["state_name"] == "least_squares"), None)
     finite_controls = [row["control_max_z"] for row in results if row["control_max_z"] is not None]
     output = {
+        "schema": "tno2-ztf-posterior-scan-v2-input-timescale",
         "mode": "ZTF shift-and-stack scan along planetary Cartesian-state posterior orbit samples; linear-interpolated subpixel shifts" if planetary else "ZTF shift-and-stack scan along TESS two-body posterior orbit samples; linear-interpolated subpixel shifts",
+        "time_scales": {
+            "obsjd": "UTC",
+            "ephemeris_jd": "TDB" if all("jd_tdb" in row for row in rows) else "legacy obsjd fallback",
+        },
         "posterior": str(args.posterior),
+        "input_manifest": {
+            "posterior_sha256": sha256_file(args.posterior),
+            "stacks": str(args.stacks),
+            "stacks_sha256": sha256_file(args.stacks),
+            "validation_metrics": str(args.validation_metrics),
+            "validation_metrics_sha256": sha256_file(args.validation_metrics),
+        },
         "observer_model": "topocentric Palomar observer states" if not args.earth_center_observer else "Earth-center observer approximation",
         "exposure_count": int(len(rows)),
         "groups": sorted({row["group"] for row in rows}, key=int),

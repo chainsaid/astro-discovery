@@ -17,6 +17,7 @@ from pathlib import Path
 
 import numpy as np
 from astropy.io import fits
+from astropy.time import Time
 from astropy.wcs import WCS
 from matplotlib.path import Path as MplPath
 from scipy.ndimage import gaussian_filter, map_coordinates, shift
@@ -29,6 +30,21 @@ ZTF_OUTPUT_CD_DEG_PIXEL = np.array([
     [-0.000281209207615, 6.597879058503e-06],
     [-6.560287876307e-06, -0.0002812020302184],
 ])
+
+
+def palomar_night_key(jd):
+    """Group exposures by Palomar observing night using a daytime UTC boundary."""
+    return int(np.floor(float(jd) - 8.0 / 24.0))
+
+
+def ztf_obsjds_to_tdb(values):
+    """Convert ZTF UTC observation Julian days to the TDB ephemeris time scale."""
+    return Time(np.asarray(values, dtype=float), format="jd", scale="utc").tdb.jd
+
+
+def ztf_obsjd_to_tdb(jd):
+    """Convert ZTF's UTC observation Julian day to the TDB ephemeris time scale."""
+    return float(ztf_obsjds_to_tdb([jd])[0])
 
 
 def project_tangent(ra, dec, ra_ref, dec_ref):
@@ -398,7 +414,8 @@ def process_group(rows, ephemeris, cache_dir, size_arcsec, product="sciimg.fits"
     failures = []
     eligible = []
     for row in rows:
-        ra, dec = predict_position(ephemeris, row["obsjd"])
+        row.setdefault("jd_tdb", ztf_obsjd_to_tdb(row["obsjd"]))
+        ra, dec = predict_position(ephemeris, row["jd_tdb"])
         if footprint_contains(row, ra, dec):
             eligible.append((row, ra, dec))
     if download:
@@ -420,7 +437,7 @@ def process_group(rows, ephemeris, cache_dir, size_arcsec, product="sciimg.fits"
             continue
         images.append(aligned)
         used.append({
-            "pid": row["pid"], "obsjd": row["obsjd"], "obsdate": row["obsdate"],
+            "pid": row["pid"], "obsjd": row["obsjd"], "jd_tdb": row["jd_tdb"], "obsdate": row["obsdate"],
             "ra_pred": float(ra), "dec_pred": float(dec), "seeing": row["seeing"],
             "maglimit": row["maglimit"], "field": row["field"], "ccdid": row["ccdid"], "qid": row["qid"],
             "filtercode": row.get("filtercode"), "infobits": int(row.get("infobits", 0)),
@@ -432,6 +449,7 @@ def process_group(rows, ephemeris, cache_dir, size_arcsec, product="sciimg.fits"
         return {"exposure_count": len(images), "used": used, "failures": failures}
     cube = np.array(images)
     obsjd = np.array([item["obsjd"] for item in used])
+    jd_tdb = np.array([item["jd_tdb"] for item in used])
     if len(images) < 3:
         return {
             "exposure_count": len(images),
@@ -440,6 +458,7 @@ def process_group(rows, ephemeris, cache_dir, size_arcsec, product="sciimg.fits"
             "failures": failures[:10],
             "cube": cube,
             "obsjd": obsjd,
+            "jd_tdb": jd_tdb,
             "stack_note": "cube retained for posterior scanning; fewer than three exposures are insufficient for the robust stacked-image diagnostic",
         }
     finite = np.isfinite(cube)
@@ -468,6 +487,7 @@ def process_group(rows, ephemeris, cache_dir, size_arcsec, product="sciimg.fits"
         "stacked": stacked,
         "cube": cube,
         "obsjd": np.array([item["obsjd"] for item in used]),
+        "jd_tdb": np.array([item["jd_tdb"] for item in used]),
     }
 
 
@@ -521,7 +541,8 @@ def main():
         max_seeing=args.max_seeing, min_maglimit=args.min_maglimit,
     )
     for row in selected:
-        row["ra_pred"], row["dec_pred"] = predict_position(ephemeris, row["obsjd"])
+        row["jd_tdb"] = ztf_obsjd_to_tdb(row["obsjd"])
+        row["ra_pred"], row["dec_pred"] = predict_position(ephemeris, row["jd_tdb"])
     in_footprint = [
         row for row in selected
         if footprint_contains(row, row["ra_pred"], row["dec_pred"])
@@ -550,6 +571,8 @@ def main():
         if "cube" in processed:
             npz_outputs[f"group_{group_index}_cube"] = processed.pop("cube")
             npz_outputs[f"group_{group_index}_obsjd"] = processed.pop("obsjd")
+            if "jd_tdb" in processed:
+                npz_outputs[f"group_{group_index}_jd_tdb"] = processed.pop("jd_tdb")
         result_groups[str(group_index)] = processed
         if processed.get("scores"):
             print(
@@ -562,6 +585,7 @@ def main():
 
     result = {
         "mode": "independent ZTF validation of frozen blind TESS chain; no published-track positions used for measurement",
+        "time_scales": {"obsjd": "UTC", "ephemeris_jd": "TDB"},
         "filtercode": args.filtercode,
         "jd_range": [args.jd_min, args.jd_max],
         "quality_cuts": {"max_seeing": args.max_seeing, "min_maglimit": args.min_maglimit},

@@ -156,10 +156,10 @@ def prepare_context(fits_path, gaia_cache, residual_cache, ephemeris_cache, ephe
     }
 
 
-def candidate_near_truth(scan_metrics):
-    matches = scan_metrics.get("post_selection_two_stage_matches") or scan_metrics.get("post_selection_candidate_matches")
+def candidate_near_truth(truth_score_metrics):
+    matches = truth_score_metrics.get("two_stage_matches") or truth_score_metrics.get("candidate_matches")
     if not matches:
-        raise ValueError("scan metrics contain no post-selection benchmark matches")
+        raise ValueError("truth-score metrics contain no post-selection benchmark matches")
     match = min(matches, key=lambda row: row["position_error_px"])
     return {
         "x": float(match["x"]),
@@ -167,6 +167,45 @@ def candidate_near_truth(scan_metrics):
         "vx": float(match["vx"]),
         "vy": float(match["vy"]),
         "rank": int(match.get("rank", 0)),
+    }
+
+
+def candidate_from_production_chain(scan_metrics, production_chain_metrics):
+    """Select the exact raw-scan candidate already chosen by the blind production chain."""
+    sector = scan_metrics.get("sector")
+    if sector is None:
+        raise ValueError("scan metrics contain no sector identifier")
+    epoch = f"s{int(sector)}"
+    chain = production_chain_metrics.get("top_physical_chain")
+    if not chain:
+        raise ValueError("production-chain metrics contain no top_physical_chain")
+    try:
+        rank = int(chain["epoch_ranks"][epoch])
+        expected = chain["epoch_positions"][epoch]
+    except KeyError as exc:
+        raise ValueError(f"production chain has no candidate for {epoch}") from exc
+    candidates = scan_metrics.get("post_selection_consistency_filtered_candidates")
+    if not candidates:
+        raise ValueError("scan metrics contain no consistency-filtered production candidates")
+    matches = [row for row in candidates if int(row.get("rank", -1)) == rank]
+    if len(matches) != 1:
+        raise ValueError(f"scan metrics contain {len(matches)} production candidates with rank {rank}")
+    match = matches[0]
+    if abs(float(match["x"]) - float(expected["x"])) > 1e-6 or abs(float(match["y"]) - float(expected["y"])) > 1e-6:
+        raise ValueError(
+            f"production chain/scan candidate mismatch for {epoch}: "
+            f"rank {rank} scan=({match['x']},{match['y']}) chain=({expected['x']},{expected['y']})"
+        )
+    return {
+        "x": float(match["x"]),
+        "y": float(match["y"]),
+        "vx": float(match["vx"]),
+        "vy": float(match["vy"]),
+        "rank": rank,
+        "selection": "blind-production-chain",
+        "epoch": epoch,
+        "chain_rank": int(chain.get("chain_rank", 0)),
+        "physical_chain_rank": int(chain.get("physical_chain_rank", 0)),
     }
 
 
@@ -310,6 +349,13 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("fits", type=Path)
     parser.add_argument("--scan-metrics", type=Path, required=True)
+    parser.add_argument("--production-chain-metrics", type=Path, default=Path("production-chain-validation-metrics.json"))
+    parser.add_argument(
+        "--benchmark-truth-selected",
+        action="store_true",
+        help="legacy diagnostic only: select the scan match nearest benchmark truth instead of the blind production-chain candidate",
+    )
+    parser.add_argument("--benchmark-truth-score", type=Path, default=None)
     parser.add_argument("--gaia-cache", type=Path, default=Path("gaia-dr3-cache.ecsv"))
     parser.add_argument("--residual-cache", type=Path, default=Path("gaia-residual-cache.npz"))
     parser.add_argument("--ephemeris-cache", type=Path, default=Path("tess-ephemeris-cache"))
@@ -320,22 +366,51 @@ def main():
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     scan_metrics = json.loads(args.scan_metrics.read_text(encoding="utf-8"))
-    candidate = candidate_near_truth(scan_metrics)
+    if args.benchmark_truth_selected:
+        if args.benchmark_truth_score is None:
+            raise ValueError("--benchmark-truth-selected requires --benchmark-truth-score")
+        truth_score_metrics = json.loads(args.benchmark_truth_score.read_text(encoding="utf-8"))
+        candidate = candidate_near_truth(truth_score_metrics)
+        candidate["selection"] = "benchmark-truth-nearest-match"
+    else:
+        production_chain_metrics = json.loads(args.production_chain_metrics.read_text(encoding="utf-8"))
+        candidate = candidate_from_production_chain(scan_metrics, production_chain_metrics)
     context = prepare_context(args.fits, args.gaia_cache, args.residual_cache, args.ephemeris_cache, args.ephemeris_cache_only)
     measurement = measure_candidate(
         context, candidate, scan_metrics["noise_calibration"]["noise_scale_factor"],
         step_xy=args.step_xy, step_v=args.step_v,
     )
     observation = observation_from_measurement(args.label, measurement, scan_metrics["reference_epoch_btjd"])
+    limitations = [
+        "The score Hessian is a local Gaussian approximation and uses the empirical temporal-covariance scale factor; the deterministic nonlinear observer endpoint-rate correction is not propagated through the covariance transformation.",
+    ]
+    if args.benchmark_truth_selected:
+        limitations.append(
+            "This legacy diagnostic measurement is benchmark-target-selected and must not be used as blind candidate discovery evidence."
+        )
+    else:
+        limitations.append(
+            "The measurement seed is lineage-linked to the top physical blind production chain; benchmark truth remains post-selection scoring only."
+        )
     output = {
-        "mode": "post-selection image-level matched-filter astrometric measurement; quadratic score Hessian with shared position-rate covariance",
+        "schema": "tno2-image-measurement-v2-lineage",
+        "mode": (
+            "benchmark-target-selected legacy image-level measurement; quadratic score Hessian with shared position-rate covariance"
+            if args.benchmark_truth_selected else
+            "blind-chain-selected image-level matched-filter astrometric measurement; quadratic score Hessian with shared position-rate covariance"
+        ),
         "candidate": candidate,
+        "candidate_lineage": {
+            "scan_metrics": str(args.scan_metrics),
+            "production_chain_metrics": str(args.production_chain_metrics),
+            "selection": candidate["selection"],
+            "epoch": candidate.get("epoch"),
+            "epoch_rank": candidate.get("rank"),
+            "physical_chain_rank": candidate.get("physical_chain_rank"),
+        },
         "measurement": measurement,
         "observation": observation.__dict__,
-        "limitations": [
-            "The score Hessian is a local Gaussian approximation and uses the empirical temporal-covariance scale factor; the deterministic nonlinear observer endpoint-rate correction is not propagated through the covariance transformation.",
-            "The measurement is benchmark-target-selected in this reproduction; blind chains use it only as a post-selection upgrade, not as candidate discovery evidence.",
-        ],
+        "limitations": limitations,
     }
     args.out.write_text(json.dumps(json_ready(output), separators=(",", ":"), allow_nan=False) + "\n", encoding="utf-8")
     print(json.dumps(json_ready({

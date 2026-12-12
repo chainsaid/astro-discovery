@@ -5,6 +5,8 @@ from pathlib import Path
 
 import numpy as np
 
+from artifact_manifest import sha256_file
+
 from orbit_fit import SkyObservation, json_ready
 from orbit_state_posterior import run_state_posterior
 
@@ -84,8 +86,14 @@ def main():
         "joint TESS+Pan-STARRS astrometric position/mean-motion likelihood"
     )
     result = {
+        "schema": "tno2-joint-planetary-posterior-v2-lineage" if extended is not None else "tno2-joint-planetary-posterior-v1",
         "mode": "joint TESS+Pan-STARRS planetary Cartesian posterior",
         "source_validation": str(args.validation),
+        "input_manifest": {
+            "validation_sha256": sha256_file(args.validation),
+            "extended_refit_sha256": sha256_file(args.extended_refit) if args.extended_refit is not None else None,
+            "initial_covariance_sha256": sha256_file(args.initial_covariance_json) if args.initial_covariance_json is not None else None,
+        },
         "planetary_state_least_squares": least_squares_fit,
         "planetary_state_posterior": posterior,
         "extended_refit": str(args.extended_refit) if extended is not None else None,

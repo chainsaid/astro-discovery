@@ -232,10 +232,16 @@ def evaluate_file(args):
     scan_metrics = None
     if args.scan_metrics is not None and args.scan_metrics.exists():
         scan_metrics = json.loads(args.scan_metrics.read_text(encoding="utf-8"))
+    truth_score_metrics = None
+    if getattr(args, "truth_score", None) is not None and args.truth_score.exists():
+        truth_score_metrics = json.loads(args.truth_score.read_text(encoding="utf-8"))
     target_z = None
     if scan_metrics is not None:
         target_matches = scan_metrics.get("post_selection_candidate_matches", [])
         normalized_matches = scan_metrics.get("post_selection_two_stage_matches") or []
+        if truth_score_metrics is not None:
+            target_matches = truth_score_metrics.get("candidate_matches", [])
+            normalized_matches = truth_score_metrics.get("two_stage_matches") or []
         if args.production_candidates_only and target_matches:
             best = min(target_matches, key=lambda row: row["position_error_px"])
             target_z = float(best["z"])
@@ -413,6 +419,7 @@ def main():
     parser.add_argument("--gaia-cache", type=Path, default=Path("gaia-dr3-cache.ecsv"))
     parser.add_argument("--residual-cache", type=Path, default=Path("gaia-residual-cache.npz"))
     parser.add_argument("--scan-metrics", type=Path, default=None)
+    parser.add_argument("--truth-score", type=Path, default=None)
     parser.add_argument("--ephemeris-cache", type=Path, default=Path("tess-ephemeris-cache"))
     parser.add_argument("--ephemeris-cache-only", action="store_true")
     parser.add_argument("--ephemeris-step-hours", type=float, default=3.0)

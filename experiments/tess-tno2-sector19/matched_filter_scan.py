@@ -17,7 +17,6 @@ from scipy.ndimage import correlate1d
 
 import blind_search
 import pilot
-from blind_curve_search import fitted_truth_quadratic_track
 from gaia_pilot import load_residuals, quality_bins
 from tess_ephemeris import TessEphemeris
 
@@ -1067,7 +1066,6 @@ def scan_file(args):
         time_controls["reversed_time"]["scan_seconds"] = float(reversed_seconds)
         time_controls["permuted_time"]["scan_seconds"] = float(permuted_seconds)
     normalized_scan = None
-    normalized_matches = None
     if not args.cpu:
         started_normalized = time.time()
         snr_cube = scan_exact_matched_cube_gpu(
@@ -1084,13 +1082,6 @@ def scan_file(args):
             "position-wise random-velocity MAD normalization followed by velocity-field MAD normalization; "
             "position random-path scatter floored at half the field median to suppress low-coverage edge artifacts"
         )
-    truth = fitted_truth_quadratic_track(
-        tm, wcs, reference_epoch,
-        observer_positions=np.array([ephemeris.position_equatorial(float(t) + 2457000.0) for t in tm]),
-    )
-    matches = blind_search.match_truth(summary["clustered_candidates"], truth)
-    if normalized_scan is not None:
-        normalized_matches = blind_search.match_truth(normalized_scan["clustered_candidates"], truth)
     calibrations = annotate_consistency([
         dict(rank=row["rank"], x=row["x"], y=row["y"], vx=row["vx"], vy=row["vy"],
              **matched_random_path_calibration(
@@ -1101,7 +1092,7 @@ def scan_file(args):
     ])
     consistent_candidates = [row for row in calibrations if row["paper_consistency"]["passed"]]
     result = blind_search.json_ready({
-        "mode": "blind curve-aware Gaussian matched-filter scan; benchmark truth compared only after selection",
+        "mode": "blind curve-aware Gaussian matched-filter scan; benchmark truth scoring is a separate post-selection artifact",
         "path_model": "exact tabulated TESS-spacecraft parallax path residuals scaled in inverse distance, plus trial-linear motion",
         "matched_filter": filter_meta,
         "noise_calibration": noise_calibration,
@@ -1124,10 +1115,8 @@ def scan_file(args):
         **meta,
         "forward_time": summary,
         **({"time_controls": time_controls} if time_controls is not None else {}),
-        "post_selection_benchmark_quadratic_truth": truth,
-        "post_selection_candidate_matches": matches,
         "post_selection_candidate_matched_calibrations": calibrations,
-        **({"two_stage_normalized_scan": normalized_scan, "post_selection_two_stage_matches": normalized_matches} if normalized_scan is not None else {}),
+        **({"two_stage_normalized_scan": normalized_scan} if normalized_scan is not None else {}),
         "post_selection_consistency_filtered_candidates": [
             {key: row[key] for key in ("rank", "x", "y", "vx", "vy", "random_path_score", "same_path_local_score")}
             | {"calibrated_matched_filter_snr": row["fixed_trial"]["calibrated_matched_filter_snr"]}
@@ -1142,11 +1131,7 @@ def scan_file(args):
     print(json.dumps({
         "scan_seconds": scan_seconds,
         "top": summary["top"][0],
-        "matches": matches[:3],
-        "target_calibration": next(
-            (row for row in calibrations if matches and row["rank"] == min(matches, key=lambda item: item["position_error_px"])["rank"]),
-            None,
-        ),
+        "consistency_filtered_count": len(consistent_candidates),
     }, separators=(",", ":"), allow_nan=False), flush=True)
 
 

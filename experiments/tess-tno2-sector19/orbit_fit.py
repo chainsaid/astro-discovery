@@ -134,6 +134,7 @@ class SkyObservation:
     observer_rate_plus_position_ecliptic_au: tuple | list | None = None
     observer_rate_plus_velocity_ecliptic_au_day: tuple | list | None = None
     measurement_covariance: tuple | list | None = None
+    measurement_lineage: dict | None = None
     measure_rate: bool = True
 
 

@@ -11,8 +11,9 @@ from pathlib import Path
 
 import numpy as np
 
+from artifact_manifest import sha256_file
 from orbit_fit import json_ready
-from ztf_extended_archive import palomar_night_key
+from ztf_validate import palomar_night_key
 from ztf_orbit_refine import prepare_cube
 from ztf_posterior_scan import (
     load_exposures,
@@ -94,12 +95,12 @@ def scan_subset(cube, rows, states, light_time, planetary, indices, workers=1, l
 
 
 def leave_one_night_index_sets(rows):
-    nights = sorted({palomar_night_key(row["jd"]) for row in rows})
+    nights = sorted({palomar_night_key(row.get("obsjd", row["jd"])) for row in rows})
     index_sets = {}
     for night in nights:
         retained = [
             index for index, row in enumerate(rows)
-            if palomar_night_key(row["jd"]) != night
+            if palomar_night_key(row.get("obsjd", row["jd"])) != night
         ]
         if retained:
             index_sets[night] = retained
@@ -148,7 +149,7 @@ def leave_one_night_out_scan(cube, rows, state, light_time, planetary, workers=1
     target_zs = [result["target_z"] for result in scans.values() if result["target_z"] is not None]
     return {
         "state": state[0],
-        "nights_total": int(len({palomar_night_key(row["jd"]) for row in rows})),
+        "nights_total": int(len({palomar_night_key(row.get("obsjd", row["jd"])) for row in rows})),
         "nights_tested": int(len(scans)),
         "scans": scans,
         "min_target_z": float(min(target_zs)) if target_zs else None,
@@ -174,7 +175,14 @@ def main():
     cube, rows = load_exposures(args.stacks, args.validation_metrics, groups=args.groups)
     states, light_time, planetary = posterior_states(args.posterior, args.samples)
     output = {
+        "schema": "tno2-ztf-subset-validation-v2-input-timescale",
         "mode": "night-disjoint subset posterior-orbit ZTF validation; exposure ordering is chronological",
+        "time_scales": {"obsjd": "UTC", "ephemeris_jd": "TDB"},
+        "input_manifest": {
+            "posterior_sha256": sha256_file(args.posterior),
+            "stacks_sha256": sha256_file(args.stacks),
+            "validation_metrics_sha256": sha256_file(args.validation_metrics),
+        },
         "stacks": str(args.stacks),
         "validation_metrics": str(args.validation_metrics),
         "posterior": str(args.posterior),
@@ -203,7 +211,7 @@ def main():
     else:
         subsets = {}
         for name in args.subsets:
-            indices = subset_indices(len(rows), name, jds=[row["jd"] for row in rows])
+            indices = subset_indices(len(rows), name, jds=[row.get("obsjd", row["jd"]) for row in rows])
             if len(indices) < 2:
                 continue
             subsets[name] = scan_subset(cube, rows, states, light_time, planetary, indices, workers=args.workers, local_inverse_variance=args.local_inverse_variance)

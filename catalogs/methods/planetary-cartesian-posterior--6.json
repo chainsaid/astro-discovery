@@ -1,0 +1,44 @@
+{
+  "capabilities": [
+    "multi-epoch-moving-source-astrometry",
+    "tess-spacecraft-observer-states",
+    "topocentric-ground-astrometry",
+    "correlated-position-rate-measurements",
+    "compressed-extended-panstarrs-track-inputs",
+    "formal-mcmc-convergence-diagnostics",
+    "checkpointed-mcmc-resume",
+    "independent-metropolis-convergence-validation",
+    "randomwalk-algorithmic-crosscheck",
+    "blind-production-chain-lineage-inputs",
+    "schema-versioned-posterior-artifacts",
+    "input-manifest-hashing"
+  ],
+  "controls": [
+    "bound prograde orbit prior",
+    "retarded-light-time consistency",
+    "planetary force model shared by optimization and posterior sampling",
+    "posterior walker and temporal-half diagnostics",
+    "rank-normalized and folded split-Rhat diagnostics",
+    "integrated-autocorrelation and effective-sample-size diagnostics",
+    "seeded MCMC initialization and proposal random state",
+    "checkpointed exact MCMC continuation",
+    "independently seeded overdispersed single-state chains",
+    "posterior median width and covariance comparison across sampling algorithms",
+    "leave-one-ground-night-out validation",
+    "leave-one-extension-night-out validation",
+    "posterior-guided archival displacement controls"
+  ],
+  "entrypoint": "experiments/tess-tno2-sector19/joint_state_posterior.py",
+  "id": "planetary-cartesian-posterior",
+  "kind": "methods",
+  "limitations": "Cartesian-state posterior with major-planet perturbations, retarded light time, and correlated position/mean-motion covariance from Gaussian matched-filter scan Hessians. Version 6 uses lineage-valid image-level measurements selected directly from the blind production chain: the s59 seed shifted by 2.843 arcsec relative to the older benchmark-truth-selected artifact, while s19/s73 were unchanged. The compressed extended Pan-STARRS rows remain linear within-night approximations rather than raw image-level astrometry, and the covariance remains a local Gaussian approximation without all TESS systematic errors. The 5000-step interacting-ensemble posterior has 73,600 post-burn samples and reliable autocorrelation/ESS diagnostics (minimum ESS 962) but does not itself pass the strict 1.01 reference split-Rhat threshold (maximum reference split-Rhat 1.0205). Eight independently seeded overdispersed independence-Metropolis chains do pass strict diagnostics (maximum reference split-Rhat 1.00179, minimum ESS 6327) and reproduce the posterior stably: maximum orbital-element median shift 0.094x reference sigma68, sigma68 width ratios about 0.96--1.04, and maximum Cartesian correlation difference 0.020. This supports posterior stability but remains a formal convergence diagnostic rather than proof against isolated modes or unmodeled shared systematics. The pre-lineage random-walk cross-check is retained only as a legacy sensitivity artifact.",
+  "sources": [
+    "https://arxiv.org/abs/2611.18452v1"
+  ],
+  "title": "Planetary-perturbed Cartesian-state orbit posterior",
+  "version": 6,
+  "speed_px_day": [
+    0.0,
+    10.0
+  ]
+}

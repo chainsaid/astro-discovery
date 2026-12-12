@@ -1,0 +1,33 @@
+{
+  "capabilities": [
+    "tess-ffi-cutout",
+    "gpu-cupy-scan",
+    "cross-epoch-chain-control",
+    "production-consistency-filter"
+  ],
+  "controls": [
+    "x-mirrored circular-time-shift production scans",
+    "exhaustive Cartesian enumeration of circular-shift control-index mixtures",
+    "random contiguous-block time-permutation production scans",
+    "exhaustive Cartesian enumeration of block-permutation control-index mixtures",
+    "Han-style calibrated-S/N and six-segment consistency filtering",
+    "synchronized cross-sector chain controls",
+    "streaming aggregation of large control ensembles",
+    "truth-free production chain artifact",
+    "post-selection benchmark diagnostics sidecar"
+  ],
+  "entrypoint": "experiments/tess-tno2-sector19/production_chain_validation.py",
+  "id": "production-chain-control-validation",
+  "kind": "methods",
+  "limitations": "Benchmark-scale small-cutout diagnostic. Version 3 keeps benchmark truth out of the canonical production-chain artifact; truth matching is written only to a separate post-selection diagnostics sidecar. The exact 2,755,036-mixture circular-shift and 1,728,000-mixture block-permutation ensembles eliminate bootstrap sampling uncertainty for the conditioned control sets, but circular-shift mixtures reuse only 164/157/107 correlated finite noise realizations per sector; block permutations provide more distinct realizations but break temporal noise covariance at block boundaries. Both families reuse finite frames rather than independent all-sky noise, so zero-exceedance exact/bootstrap rates are not a formal global false-alarm budget.",
+  "sources": [
+    "https://arxiv.org/abs/2611.18452v1",
+    "https://www.anthropic.com/research/new-dwarf-planet-hidden-in-public-data"
+  ],
+  "speed_px_day": [
+    1.0,
+    6.0
+  ],
+  "title": "Production consistency-filtered cross-epoch chain controls",
+  "version": 3
+}

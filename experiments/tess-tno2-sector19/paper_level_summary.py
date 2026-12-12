@@ -11,6 +11,13 @@ def load(name):
     return json.loads((ROOT / name).read_text(encoding="utf-8"))
 
 
+def load_optional(name):
+    try:
+        return load(name)
+    except FileNotFoundError:
+        return None
+
+
 def best_finite_chain(metrics):
     rows = metrics.get("bootstrap_best_finite_chains") or []
     return rows[0] if rows else {}
@@ -76,6 +83,7 @@ def jpl_identity_summary(jpl_ident):
 
 def main():
     scan = {sec: load(f"matched-filter-scan-metrics-s{sec}.json") for sec in (19, 59, 73)}
+    scan_truth = {sec: load(f"scan-truth-score-s{sec}.json") for sec in (19, 59, 73)}
     injection = {sec: load(f"curve-injection-metrics-s{sec}.json") for sec in (19, 59, 73)}
     false_alarm = {sec: load(f"false-alarm-ensemble-exhaustive-s{sec}.json") for sec in (19, 59, 73)}
     validation = load("ps1-validation-imagelevel-metrics.json")
@@ -126,10 +134,10 @@ def main():
     }
     ztf_2025_extended_crossfilter = load("ztf-extendedps1-2025-cross-filter-metrics.json")
     ztf_2025_archives = {band: load(f"ztf-2025-archive-{band}-metrics.json") for band in ("zr", "zg")}
-    ztf_2025_scans = {band: load(f"ztf-2025{'g' if band == 'zg' else ''}-scan-metrics.json") for band in ("zr", "zg")}
-    ztf_2025_subsets = {band: load(f"ztf-2025{'g' if band == 'zg' else ''}-scan-subsets-metrics.json") for band in ("zr", "zg")}
-    ztf_2025_loo = {band: load(f"ztf-2025{'g' if band == 'zg' else ''}-scan-loo-metrics.json") for band in ("zr", "zg")}
-    ztf_2025_injections = {band: load(f"ztf-2025{'g' if band == 'zg' else ''}-injection-metrics.json") for band in ("zr", "zg")}
+    ztf_2025_scans = ztf_2025_extended_scans
+    ztf_2025_subsets = {band: load(f"ztf-extendedps1-2025{'g' if band == 'zg' else ''}-subsets-metrics.json") for band in ("zr", "zg")}
+    ztf_2025_loo = {band: load(f"ztf-extendedps1-2025{'g' if band == 'zg' else ''}-leave-one-night-out-metrics.json") for band in ("zr", "zg")}
+    ztf_2025_injections = {band: load(f"ztf-extendedps1-2025{'g' if band == 'zg' else ''}-injection-metrics.json") for band in ("zr", "zg")}
     ztf_2025_ablations = {band: load(f"ztf-2025{'g' if band == 'zg' else ''}-ablation-metrics.json") for band in ("zr", "zg")}
     ztf_2026pre_archive = load("ztf-2026pre-archive-zr-metrics.json")
     ztf_2026pre_nightly_archive = load("ztf-2026pre-nightly-archive-zr-metrics.json")
@@ -160,9 +168,12 @@ def main():
     ps1_control_summary = load("ps1-extended-control-summary-metrics.json")
     mpec_orbit_diagnostic = load("mpec-orbit-diagnostic-metrics.json")
     production_chain = load("production-chain-validation-metrics.json")
+    production_chain_benchmark = load("production-chain-benchmark-diagnostics.json")
     production_chain_control = load("production-chain-false-alarm-metrics.json")
     production_chain_control_exhaustive = load("production-chain-false-alarm-exhaustive-metrics.json")
     production_chain_control_best = best_finite_chain(production_chain_control_exhaustive)
+    lineage_audit = load_optional("lineage-audit-metrics.json")
+    posterior_lineage_comparison = load_optional("posterior-lineage-comparison-metrics.json")
     production_chain_candidates = {sec: load(f"false-alarm-chain-candidates-s{sec}-metrics.json") for sec in (19, 59, 73)}
     production_permutation_chain_control = load("production-permutation-chain-false-alarm-metrics.json")
     production_permutation_chain_control_exhaustive = load("production-permutation-chain-false-alarm-exhaustive-metrics.json")
@@ -378,11 +389,25 @@ def main():
         }
 
     output = {
+        "evidence_lineage": {
+            "audit_schema": lineage_audit.get("schema") if lineage_audit else None,
+            "audit_all_passed": lineage_audit.get("all_passed") if lineage_audit else None,
+            "tess_measurement_selection": {
+                row["sector"]: "blind-production-chain"
+                for row in (lineage_audit or {}).get("sectors", [])
+            },
+            "posterior_comparison": {
+                "least_squares_ephemeris_max_separation_arcsec": posterior_lineage_comparison["least_squares_ephemeris_separation_arcsec"]["max"],
+                "least_squares_ephemeris_median_separation_arcsec": posterior_lineage_comparison["least_squares_ephemeris_separation_arcsec"]["median"],
+                "posterior_sample_counts": posterior_lineage_comparison["posterior_samples"],
+                "least_squares_elements": posterior_lineage_comparison["least_squares_elements"],
+            } if posterior_lineage_comparison else None,
+        },
         "matched_filter_scan": {
             f"s{sec}": {
-                "target_rank": min(scan[sec]["post_selection_two_stage_matches"], key=lambda row: row["position_error_px"])["rank"],
-                "target_z": min(scan[sec]["post_selection_two_stage_matches"], key=lambda row: row["position_error_px"])["z"],
-                "position_error_px": min(scan[sec]["post_selection_two_stage_matches"], key=lambda row: row["position_error_px"])["position_error_px"],
+                "target_rank": min(scan_truth[sec]["two_stage_matches"], key=lambda row: row["position_error_px"])["rank"],
+                "target_z": min(scan_truth[sec]["two_stage_matches"], key=lambda row: row["position_error_px"])["z"],
+                "position_error_px": min(scan_truth[sec]["two_stage_matches"], key=lambda row: row["position_error_px"])["position_error_px"],
                 "consistency_filtered_count": scan[sec]["post_selection_consistency_filtered_count"],
             }
             for sec in (19, 59, 73)
@@ -405,7 +430,7 @@ def main():
             "next_physical_chi2": production_chain["next_physical_chi2"],
             "physical_chi2_separation": production_chain["physical_chi2_separation"],
             "top_epoch_ranks": production_chain["top_physical_chain"]["epoch_ranks"],
-            "top_post_selection_position_errors_px": production_chain["top_physical_chain"]["post_selection_position_errors_px"],
+            "top_post_selection_position_errors_px": production_chain_benchmark["top_physical_chain"]["post_selection_position_errors_px"],
             "control_candidate_generation": {
                 f"s{sec}": {
                     "shift_count": production_chain_candidates[sec]["control_count"],
@@ -504,6 +529,7 @@ def main():
             "elements": validation["final_planetary_state_fit"]["elements"],
         },
         "image_level_posterior": posterior["planetary_state_posterior"]["orbital_element_summary"],
+        "image_level_posterior_lineage_status": "legacy pre-lineage three-PS1 comparison artifact; superseded by ztf_2023_extended_posterior_validation.posterior",
         "posterior_acceptance_mean": posterior["planetary_state_posterior"]["acceptance_fraction_mean"],
         "posterior_sample_count": posterior["planetary_state_posterior"]["sample_count"],
         "ps1_leave_one_night_out": {
@@ -511,6 +537,7 @@ def main():
             "max_position_separation_arcsec": loo["summary"]["max_position_separation_arcsec"] if "summary" in loo else loo.get("max_position_separation_arcsec"),
         },
         "image_level_posterior_ztf_scans": {
+            "lineage_status": "legacy pre-lineage scans using the superseded three-PS1 posterior; retained only as input-sensitivity context",
             "november": {
                 "best_state": ztf_nov["best"]["state_name"],
                 "target_z": ztf_nov["best"]["target"]["z"],
@@ -525,6 +552,7 @@ def main():
             },
         },
         "extended_ztf_validation": {
+            "lineage_status": "legacy pre-lineage/pre-extension-posterior diagnostics; superseded for current evidence by ztf_2023_extended_posterior_validation continuity scans",
             "season_scan": {
                 year: {
                     "exposures": scan_metrics["exposure_count"],
@@ -561,7 +589,7 @@ def main():
                 year: injection_summary(metrics)
                 for year, metrics in sorted(ztf_extended_injections.items())
             },
-            "preprocessing_ablation": {
+            "legacy_pre_lineage_preprocessing_ablation": {
                 config["name"]: {
                     group: {
                         "target_z": row["target_z"],
@@ -668,7 +696,13 @@ def main():
                 "autocorrelation_estimates_reliable": ztf_2023_extended_posterior["planetary_state_posterior"]["sampling_diagnostics"]["autocorrelation_estimates_reliable"],
                 "passes_reference_convergence_thresholds": ztf_2023_extended_posterior["planetary_state_posterior"]["sampling_diagnostics"]["passes_reference_convergence_thresholds"],
                 "independent_chain_validation": independent_chain_summary(independent_convergence),
-                "independent_randomwalk_crosscheck": independent_chain_summary(independent_randomwalk_convergence),
+                "independent_randomwalk_crosscheck": independent_chain_summary(independent_randomwalk_convergence) | {
+                    "lineage_status": (
+                        "exact posterior-input match"
+                        if independent_randomwalk_convergence.get("posterior_input_key") == independent_convergence.get("posterior_input_key")
+                        else "legacy pre-lineage algorithmic sensitivity artifact; not exact validation of the current posterior"
+                    ),
+                },
                 "strong_only_extension_refit": {
                     "extension_dates": ps1_extended_strong_refit["extension_dates"],
                     "chi2": ps1_extended_strong_refit["fit"]["chi2"],
@@ -754,7 +788,7 @@ def main():
                 "ztf_2025_fixed_position_cross_filter": ztf2023_cross_filter_summary(ztf_2025_extended_crossfilter),
                 "interpretation": "Continuity diagnostics using the same extended posterior outside the 2023 systematics window. They are not replacements for the season-specific validation suites already run with the pre-extension posterior.",
             },
-            "interpretation": "Including the independently recovered extended PS1 arc in the Cartesian posterior changes the 2023 zr assessment from inconclusive to positive under the conservative posterior-scan control family: all 160 sampled states plus the least-squares orbit exceed the all-state/all-control maximum, every zr leave-one-night-out scan remains positive, and zg is positive at the zr-frozen position in all shared-date omission tests. This is independent ZTF evidence conditional on the extended TESS+PS1 arc, not a TESS-only prediction and not an all-sky archival search. The sparse chronological second half remains control-limited, zg does not pass the conservative scan-family test by itself, and the posterior/MCMC uncertainty model remains approximate; therefore zg is supporting cross-filter evidence rather than an independent detection.",
+            "interpretation": "Including the independently recovered extended PS1 arc and lineage-valid TESS measurements keeps the 2023 zr assessment positive under the conservative posterior-scan control family: 159/160 sampled states exceed the all-state/all-control maximum, the least-squares orbit also passes, every zr leave-one-night-out scan remains positive, and zg is positive at the zr-frozen position in all shared-date omission tests. The conservative margin is narrower than in the pre-lineage run. This is independent ZTF evidence conditional on the extended TESS+PS1 arc, not a TESS-only prediction and not an all-sky archival search. The sparse chronological second half/even-night subsets remain control-limited, zg does not pass the conservative scan-family test by itself, and the interacting-ensemble posterior does not itself pass strict split-Rhat even though independent-chain validation is strict; therefore zg is supporting cross-filter evidence rather than an independent detection.",
         },
         "ztf_2025_validation": {
             "archive_availability": {
@@ -777,15 +811,15 @@ def main():
                 band: injection_summary(metrics)
                 for band, metrics in sorted(ztf_2025_injections.items())
             },
-            "preprocessing_ablation": {
+            "legacy_pre_lineage_preprocessing_ablation": {
                 band: ztf2025_ablation_summary(metrics)
                 for band, metrics in sorted(ztf_2025_ablations.items())
             },
             "cross_filter_fixed_orbit_position_agreement_px": {
-                "dx": abs(ztf_2025_scans["zr"]["least_squares"]["target"]["x"] - ztf_2025_scans["zg"]["least_squares"]["target"]["x"]),
-                "dy": abs(ztf_2025_scans["zr"]["least_squares"]["target"]["y"] - ztf_2025_scans["zg"]["least_squares"]["target"]["y"]),
+                "dx": abs(ztf_2025_extended_scans["zr"]["least_squares"]["target"]["x"] - ztf_2025_scans["zg"]["least_squares"]["target"]["x"]),
+                "dy": abs(ztf_2025_extended_scans["zr"]["least_squares"]["target"]["y"] - ztf_2025_scans["zg"]["least_squares"]["target"]["y"]),
             },
-            "interpretation": "The 2025 opposition-season zr scan is counted as positive independent archival evidence: the fixed pre-2025 least-squares orbit and most posterior states exceed displaced-track controls, all six leave-one-night-out scans remain positive, and reference-flux injections are recoverable. The zg scan independently peaks at the same fixed-orbit position but is lower significance and less uniform in sparse subsets/leave-one-night-out tests, so it is counted as supporting cross-filter consistency rather than a stand-alone robust season. These remain narrow posterior-guided archival validations with empirical controls, not an all-sky archival search.",
+            "interpretation": "The lineage-regenerated 2025 opposition-season zr scan is counted as positive independent archival evidence: all posterior states exceed the conservative scan-control family, all six leave-one-night-out scans remain positive, and strict scan-family injections are recoverable at 0.5x/1.0x reference flux. The zg scan is also positive and all six leave-one-night-out scans pass, but sparse subsets remain mixed and one large even-night peak is offset several pixels, so zg is counted as supporting same-survey cross-filter consistency rather than a stand-alone robust season. The preprocessing-ablation subfield is legacy pre-lineage context only. These remain narrow posterior-guided archival validations with empirical controls, not an all-sky archival search.",
         },
         "ztf_2026_preopposition_validation": {
             "archive_availability": {

@@ -11,6 +11,8 @@ import multiprocessing
 import time
 from pathlib import Path
 
+from artifact_manifest import sha256_file
+
 import numpy as np
 
 from igaps_archive_probe import (
@@ -384,9 +386,16 @@ def validate(args):
         )
 
     output = {
+        "schema": "tno2-igaps-orbit-consistency-v2-lineage",
         "mode": "post-association IGAPS/INT orbit consistency and control refits",
         "posterior": str(args.posterior),
         "catalog_metrics": str(args.catalog_metrics),
+        "input_manifest": {
+            "posterior_sha256": sha256_file(args.posterior),
+            "catalog_metrics_sha256": sha256_file(args.catalog_metrics),
+            "tess_only_posterior_sha256": sha256_file(args.tess_only_posterior) if args.tess_only_posterior.exists() else None,
+            "strong_sensitivity_orbit_sha256": sha256_file(args.strong_sensitivity_orbit) if args.strong_sensitivity_orbit is not None else None,
+        },
         "int_position_sigma_arcsec": INT_POSITION_SIGMA_ARCSEC,
         "int_position_sigma_basis": "Conservative 0.2 arcsec allowance for the catalog astrometric solution error (about 0.124 arcsec), centroid noise, and residual frame/systematic offsets.",
         "baseline_without_int": {

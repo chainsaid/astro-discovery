@@ -1,0 +1,70 @@
+{
+  "alternative": "Residual starlight, detector systematics, subtraction artifacts, or main-belt asteroids line up by chance across epochs and archives.",
+  "discovery": {
+    "dec": 38.94,
+    "end": "2023-12-31",
+    "ra": 79.04,
+    "radius": 0.35,
+    "start": "2019-11-29"
+  },
+  "discovery_capabilities": [
+    "tess-ffi-cutout",
+    "gpu-cupy-scan",
+    "image-level-astrometric-measurement"
+  ],
+  "discovery_note": "Blind curved-path detections in TESS Sectors 19, 59, and 73 must pass segment consistency and link into a physically plausible orbit without benchmark truth. Production scan artifacts are truth-free; benchmark truth is confined to separate post-selection sidecars. Image-level measurements now consume the exact blind production-chain candidates, closing the production lineage gap. The s59 lineage-corrected seed shifted by 2.843 arcsec relative to the older benchmark-truth-selected artifact, while s19/s73 were unchanged. The correct chain remains selected without benchmark truth with no exceedance in the exact circular-shift and block-permutation control ensembles.",
+  "holdout_note": "Independent evidence uses posterior-guided ZTF image stacks, Pan-STARRS moving-source tracks, and single-night INT/IGAPS positional/photometric validation. The lineage-corrected extended posterior uses all eight independently recovered PS1 nights and direct blind-chain TESS measurements. Its interacting ensemble does not itself pass strict split-Rhat (maximum reference 1.0205), but eight independently seeded independence-Metropolis chains pass strict diagnostics (maximum reference split-Rhat 1.00179, minimum ESS 6327) and reproduce the posterior stably (maximum orbital-element median shift 0.094x reference sigma68). Regenerated ZTF evidence remains positive: 2023 zr best z 8.77 versus scan-control maximum 6.95 with all 12 leave-one-night-out scans positive, although the conservative margin is narrower than pre-lineage and sparse subsets remain nonuniform; 2023 zg is negative as a free scan but strongly positive at the zr-frozen position (margin z 3.35, 7/7 omissions). The combined 2020--2024 zr archive reaches best z 21.06 versus control 3.90. In 2025 zr/zg best z values are 7.70/5.72 versus controls 4.38/3.67; all six leave-one-night-out scans pass in both filters, though zg sparse subsets remain mixed and zg is same-survey cross-filter evidence. In 2026 the four-night primary archive is positive (z 10.31 versus 4.55) but not uniform under leave-one-night-out testing, while the eleven-night one-per-Palomar-night archive passes all 11 omissions with minimum margin z 3.87. Detection-level PS1 cross-checks now fall within posterior 68% intervals for a/e/i/q, reproduce compressed centers at 0.060 arcsec RMS, converge within 0.000370 AU across perturbed initializations, and remain sub-arcsecond in leave-one-night-out prediction. The INT/IGAPS source is predicted before refit at 0.214 arcsec, adding it raises chi2 by only 1.144/2 dof, and the strong-track-only orbit predicts it within 0.221 arcsec. The formal orbit-only posterior cloud no longer contains it within central 90%, but the posterior-plus-measurement predictive comparison does (Mahalanobis radius 0.903); this caveat is explicit. The wide IGAPS strict-duplicate population control remains unchanged. Post-designation JPL/MPEC checks confirm identity/astrometry but are not independent blind validation.",
+  "id": "tno2-sector19-guided",
+  "kind": "hypotheses",
+  "last_pilot": "experiments/tess-tno2-sector19/README.md",
+  "prediction": "The same moving source should be recovered blindly in multiple TESS sectors, pass temporal-consistency cuts, link across epochs, and appear in independent ground archives at posterior-predicted positions.",
+  "rejection": "The hypothesis would be weakened if control chains reached the observed cross-epoch chi2, injections showed the pipeline insensitive at measured flux, independent archival tracks were consistent with displaced controls, or the positive ZTF results were shown to depend on post-discovery truth, subtraction artifacts, or broken blind-chain lineage. It would also be weakened if future image-level/shared-systematic likelihoods materially shifted the posterior beyond the independent-chain stability envelope, if sparse ZTF subsets were shown to falsify rather than merely underperform, or if the INT/IGAPS coincidence became plausible under a complete moving-population false-alarm model. The 2026 extension would be weakened if the one-per-night signal were shown to arise from correlated subtraction artifacts. Failed downloads or inaccessible archives are not evidence against the object.",
+  "sources": [
+    "https://arxiv.org/abs/2611.18452v1",
+    "https://www.anthropic.com/research/new-dwarf-planet-hidden-in-public-data",
+    "https://ssd-api.jpl.nasa.gov/doc/sb_ident.html",
+    "https://minorplanetcenter.net/mpec/K26/K26XG2.html"
+  ],
+  "speed_px_day": [
+    1.0,
+    6.0
+  ],
+  "title": "Blind multi-epoch recovery of the published TESS TNO-2 signal",
+  "validation": {
+    "dec": 38.94,
+    "end": "2026-08-27",
+    "ra": 83.5,
+    "radius": 2.5,
+    "start": "2010-01-01"
+  },
+  "validation_capabilities": [
+    "ground-astrometry",
+    "ztf-public-difference-images",
+    "panstarrs-dr2-detections",
+    "igaps-dr1-catalog",
+    "int-wfc-science-images",
+    "jpl-smallbody-identification",
+    "mpec-official-astrometry",
+    "panstarrs-extended-seasonal-scan",
+    "mpec-orbit-systematics-diagnostic",
+    "ztf-current-tap-metadata",
+    "ztf-cross-filter-fixed-position",
+    "ztf-official-track-systematics-audit",
+    "ztf-posterior-track-coverage",
+    "extended-panstarrs-posterior-ztf-rescan",
+    "panstarrs-detection-level-orbit-crosscheck",
+    "formal-mcmc-convergence-diagnostics",
+    "independent-metropolis-convergence-validation",
+    "randomwalk-algorithmic-crosscheck",
+    "extended-panstarrs-posterior-igaps-prediction",
+    "igaps-empirical-duplicate-population-control",
+    "ztf-2026-preopposition-validation",
+    "palomar-local-night-validation-splits",
+    "ztf-2026-zg-availability-audit",
+    "blind-evidence-lineage-audit",
+    "schema-versioned-posterior-artifacts",
+    "input-manifest-hashing",
+    "utc-to-tdb-ephemeris-time-scale-handling"
+  ],
+  "version": 24
+}

@@ -13,6 +13,7 @@ import numpy as np
 
 from orbit_fit import json_ready
 from ztf_orbit_refine import prepare_cube
+from artifact_manifest import sha256_file
 from ztf_posterior_scan import (
     local_noise_maps,
     load_exposures,
@@ -173,8 +174,17 @@ def main():
             "scan_runtime_seconds": float(runtime),
         })
     output = {
+        "schema": "tno2-ztf-injection-recovery-v2-lineage",
         "mode": "ZTF posterior-orbit injection-recovery sensitivity diagnostic",
         "posterior": str(args.posterior),
+        "time_scales": {"obsjd": "UTC", "ephemeris_jd": "TDB"},
+        "input_manifest": {
+            "posterior_sha256": sha256_file(args.posterior),
+            "stacks": str(args.stacks),
+            "stacks_sha256": sha256_file(args.stacks),
+            "validation_metrics": str(args.validation_metrics),
+            "validation_metrics_sha256": sha256_file(args.validation_metrics),
+        },
         "groups": [str(group) for group in args.groups] if args.groups else "all",
         "end_date": args.end_date,
         "exposure_count": int(len(rows)),

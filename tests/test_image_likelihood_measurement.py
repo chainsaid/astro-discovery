@@ -8,7 +8,8 @@ sys.path.insert(0, str(EXPERIMENT))
 try:
     import numpy as np
 
-    from image_likelihood_measurement import fit_score_quadratic, nonlinear_endpoint_rate_correction, quadratic_design
+    from curve_refine import candidate_from_production_chain as curve_candidate_from_production_chain
+    from image_likelihood_measurement import candidate_from_production_chain, candidate_near_truth, fit_score_quadratic, nonlinear_endpoint_rate_correction, quadratic_design
 except ImportError as exc:
     np = None
     IMPORT_ERROR = exc
@@ -35,6 +36,72 @@ class ImageLikelihoodMeasurement(unittest.TestCase):
         self.assertTrue(fit["positive_definite_before_floor"])
         self.assertLess(np.max(np.abs(fit["covariance"] - covariance)), 1e-8)
         self.assertLess(np.max(np.abs(fit["peak_correction"] - true_peak)), 1e-8)
+
+
+
+    def test_candidate_near_truth_reads_separate_score_artifact(self):
+        candidate = candidate_near_truth({
+            "candidate_matches": [{"rank": 3, "x": 40.0, "y": 42.0, "vx": -2.72, "vy": 0.04, "position_error_px": 0.5}],
+            "two_stage_matches": [],
+        })
+        self.assertEqual((candidate["rank"], candidate["x"], candidate["y"]), (3, 40.0, 42.0))
+
+
+    def test_curve_refinement_selects_candidate_by_chain_position(self):
+        scan_metrics = {
+            "sector": 59,
+            "forward_time": {"clustered_candidates": [
+                {"rank": 1, "x": 19.0, "y": 62.0, "vx": -1.16, "vy": 0.24},
+                {"rank": 7, "x": 40.0, "y": 43.0, "vx": -2.68, "vy": -0.04},
+            ]},
+        }
+        chain_metrics = {
+            "top_physical_chain": {
+                "epoch_ranks": {"s59": 2},
+                "epoch_positions": {"s59": {"x": 40.0, "y": 43.0}},
+                "physical_chain_rank": 1,
+            }
+        }
+        candidate = curve_candidate_from_production_chain(scan_metrics, chain_metrics)
+        self.assertEqual(candidate["rank"], 7)
+        self.assertEqual(candidate["production_chain_epoch_rank"], 2)
+        self.assertEqual(candidate["selection"], "blind-production-chain-position")
+
+    def test_candidate_from_production_chain_uses_chain_rank_not_truth(self):
+        scan_metrics = {
+            "sector": 59,
+            "post_selection_consistency_filtered_candidates": [
+                {"rank": 1, "x": 19.0, "y": 62.0, "vx": -1.16, "vy": 0.24},
+                {"rank": 2, "x": 40.0, "y": 43.0, "vx": -2.68, "vy": -0.04},
+            ],
+        }
+        chain_metrics = {
+            "top_physical_chain": {
+                "epoch_ranks": {"s59": 2},
+                "epoch_positions": {"s59": {"x": 40.0, "y": 43.0}},
+                "chain_rank": 1,
+                "physical_chain_rank": 1,
+            }
+        }
+        candidate = candidate_from_production_chain(scan_metrics, chain_metrics)
+        self.assertEqual((candidate["x"], candidate["y"], candidate["vx"], candidate["vy"]), (40.0, 43.0, -2.68, -0.04))
+        self.assertEqual(candidate["selection"], "blind-production-chain")
+
+    def test_candidate_from_production_chain_rejects_scan_chain_mismatch(self):
+        scan_metrics = {
+            "sector": 59,
+            "post_selection_consistency_filtered_candidates": [
+                {"rank": 2, "x": 40.0, "y": 42.0, "vx": -2.68, "vy": -0.04},
+            ],
+        }
+        chain_metrics = {
+            "top_physical_chain": {
+                "epoch_ranks": {"s59": 2},
+                "epoch_positions": {"s59": {"x": 40.0, "y": 43.0}},
+            }
+        }
+        with self.assertRaisesRegex(ValueError, "mismatch"):
+            candidate_from_production_chain(scan_metrics, chain_metrics)
 
     def test_nonlinear_endpoint_rate_correction_uses_nearest_curved_path(self):
         tau = np.array([-2.0, -1.0, 0.0, 1.0, 2.0])

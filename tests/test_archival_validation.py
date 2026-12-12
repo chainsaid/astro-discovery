@@ -35,6 +35,7 @@ try:
     import ps1_orbit_sensitivity
     import ps1_extended_control_summary
     import joint_state_posterior
+    import orbit_fit
     import orbit_state_posterior
     import posterior_initial_covariance
     import ps1_detection_orbit_crosscheck
@@ -1310,6 +1311,169 @@ class ArchivalValidationHelpers(unittest.TestCase):
         np.testing.assert_array_equal(wide.random_state[1], wide_repeat.random_state[1])
         self.assertFalse(np.array_equal(wide.random_state[1], different_wide.random_state[1]))
 
+    def test_sampler_checkpoint_records_chain_state_and_rng(self):
+        sampler = orbit_state_posterior.emcee.EnsembleSampler(
+            4, 2, lambda row: -0.5 * float(np.sum(row * row))
+        )
+        sampler.random_state = orbit_state_posterior.proposal_random_state(9)
+        initial = np.array([[0.1, 0.2], [0.2, 0.1], [-0.1, 0.1], [0.1, -0.1]])
+        with tempfile.TemporaryDirectory() as tmp:
+            checkpoint = Path(tmp) / "chain-checkpoint.npz"
+            orbit_state_posterior.run_sampler_mcmc(
+                sampler, initial, 6, checkpoint_path=checkpoint, checkpoint_interval=4
+            )
+            data = np.load(checkpoint)
+        self.assertEqual(int(data["iteration"][0]), 6)
+        self.assertEqual(data["chain"].shape, (6, 4, 2))
+        self.assertEqual(data["log_prob"].shape, (6, 4))
+        np.testing.assert_array_equal(data["last_coords"], data["chain"][-1])
+        self.assertEqual(str(data["rng_name"][0]), "MT19937")
+        self.assertEqual(data["accepted"].shape, (4,))
+        self.assertGreater(float(data["runtime_seconds"][0]), 0.0)
+
+    def test_sampler_checkpoint_resume_reproduces_continuous_chain(self):
+        def log_probability(row):
+            return -0.5 * float(np.sum(row * row))
+
+        initial = np.array([[0.1, 0.2], [0.2, 0.1], [-0.1, 0.1], [0.1, -0.1]])
+
+        def new_sampler():
+            sampler = orbit_state_posterior.emcee.EnsembleSampler(4, 2, log_probability)
+            sampler.random_state = orbit_state_posterior.proposal_random_state(9)
+            return sampler
+
+        reference_sampler = new_sampler()
+        reference_chain, reference_log_prob, reference_metadata = orbit_state_posterior.run_sampler_mcmc(
+            reference_sampler, initial, 6
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            checkpoint = Path(tmp) / "chain-checkpoint.npz"
+            first_sampler = new_sampler()
+            orbit_state_posterior.run_sampler_mcmc(
+                first_sampler, initial, 4, checkpoint_path=checkpoint, checkpoint_interval=4
+            )
+            resumed_sampler = new_sampler()
+            resumed_chain, resumed_log_prob, resumed_metadata = orbit_state_posterior.run_sampler_mcmc(
+                resumed_sampler, None, 6,
+                checkpoint_path=checkpoint, checkpoint_interval=2, resume=True,
+            )
+        np.testing.assert_array_equal(resumed_chain, reference_chain)
+        np.testing.assert_array_equal(resumed_log_prob, reference_log_prob)
+        np.testing.assert_array_equal(resumed_metadata["accepted_counts"], reference_metadata["accepted_counts"])
+
+    def test_sampler_checkpoint_rejects_mismatched_posterior_key(self):
+        def log_probability(row):
+            return -0.5 * float(np.sum(row * row))
+
+        initial = np.array([[0.1, 0.2], [0.2, 0.1], [-0.1, 0.1], [0.1, -0.1]])
+        with tempfile.TemporaryDirectory() as tmp:
+            checkpoint = Path(tmp) / "chain-checkpoint.npz"
+            sampler = orbit_state_posterior.emcee.EnsembleSampler(4, 2, log_probability)
+            sampler.random_state = orbit_state_posterior.proposal_random_state(9)
+            orbit_state_posterior.run_sampler_mcmc(
+                sampler, initial, 4, checkpoint_path=checkpoint,
+                checkpoint_interval=4, checkpoint_key="model-a",
+            )
+            resumed_sampler = orbit_state_posterior.emcee.EnsembleSampler(4, 2, log_probability)
+            resumed_sampler.random_state = orbit_state_posterior.proposal_random_state(9)
+            with self.assertRaisesRegex(ValueError, "different posterior inputs"):
+                orbit_state_posterior.run_sampler_mcmc(
+                    resumed_sampler, None, 4, checkpoint_path=checkpoint,
+                    checkpoint_interval=2, resume=True, checkpoint_key="model-b",
+                )
+
+    def test_posterior_checkpoint_key_tracks_observations_and_prior_bounds(self):
+        observation_a = orbit_fit.SkyObservation("a", 2459000.0, 10.0, 20.0, 0.01, -0.02)
+        observation_b = orbit_fit.SkyObservation("b", 2459001.0, 10.1, 20.1, 0.01, -0.02)
+        center = np.zeros(6)
+        key = orbit_state_posterior.posterior_checkpoint_key(
+            [observation_b, observation_a], 2458800.0, center, 16, 8.0, 5e-4, 0.03, 2e-5
+        )
+        reordered = orbit_state_posterior.posterior_checkpoint_key(
+            [observation_a, observation_b], 2458800.0, center, 16, 8.0, 5e-4, 0.03, 2e-5
+        )
+        changed_width = orbit_state_posterior.posterior_checkpoint_key(
+            [observation_a, observation_b], 2458800.0, center, 16, 8.0, 5e-4, 0.04, 2e-5
+        )
+        self.assertEqual(key, reordered)
+        self.assertNotEqual(key, changed_width)
+
+    def test_completed_checkpoint_resume_returns_saved_chain(self):
+        def log_probability(row):
+            return -0.5 * float(np.sum(row * row))
+
+        initial = np.array([[0.1, 0.2], [0.2, 0.1], [-0.1, 0.1], [0.1, -0.1]])
+        with tempfile.TemporaryDirectory() as tmp:
+            checkpoint = Path(tmp) / "chain-checkpoint.npz"
+            sampler = orbit_state_posterior.emcee.EnsembleSampler(4, 2, log_probability)
+            sampler.random_state = orbit_state_posterior.proposal_random_state(9)
+            chain, log_prob, _ = orbit_state_posterior.run_sampler_mcmc(
+                sampler, initial, 4, checkpoint_path=checkpoint, checkpoint_interval=4
+            )
+            resumed_sampler = orbit_state_posterior.emcee.EnsembleSampler(4, 2, log_probability)
+            resumed_sampler.random_state = orbit_state_posterior.proposal_random_state(9)
+            resumed_chain, resumed_log_prob, _ = orbit_state_posterior.run_sampler_mcmc(
+                resumed_sampler, None, 4,
+                checkpoint_path=checkpoint, checkpoint_interval=2, resume=True,
+            )
+        np.testing.assert_array_equal(resumed_chain, chain)
+        np.testing.assert_array_equal(resumed_log_prob, log_prob)
+
+    def test_vectorized_planetary_acceleration_matches_direct_sum(self):
+        rng = np.random.default_rng(7)
+        times = np.array([100.0, 101.0, 102.0])
+        positions = rng.normal(scale=30.0, size=(3, 8, 3)) + np.array([20.0, 0.0, 0.0])
+        r = rng.normal(scale=40.0, size=3) + np.array([50.0, 1.0, 2.0])
+        jd = 101.3
+        step = float(times[1] - times[0])
+        coordinate = (jd - float(times[0])) / step
+        lower = int(np.floor(coordinate))
+        fraction = float(coordinate - lower)
+        planet_positions = (1.0 - fraction) * positions[lower] + fraction * positions[lower + 1]
+        expected = np.zeros(3)
+        for mu, planet_position in zip(orbit_fit.PLANET_MU_VECTOR, planet_positions):
+            displacement = r - planet_position
+            expected += -mu * displacement / np.linalg.norm(displacement) ** 3
+            expected += -mu * planet_position / np.linalg.norm(planet_position) ** 3
+        actual = orbit_fit.planetary_acceleration(r, jd, (times, positions))
+        np.testing.assert_allclose(actual, expected, rtol=1e-12, atol=1e-15)
+
+    def test_split_rhat_detects_walker_mean_offsets(self):
+        rng = np.random.default_rng(4)
+        stationary = rng.normal(size=(100, 4))
+        offset = stationary + np.array([0.0, 0.0, 2.0, 2.0])
+        stationary_rhat = orbit_state_posterior.split_rhat_1d(
+            orbit_state_posterior.rank_normalized(stationary)
+        )
+        offset_rhat = orbit_state_posterior.split_rhat_1d(
+            orbit_state_posterior.rank_normalized(offset)
+        )
+        self.assertLess(stationary_rhat, 1.1)
+        self.assertGreater(offset_rhat, stationary_rhat + 0.1)
+
+    def test_odd_length_split_rhat_drops_midpoint_not_final_step(self):
+        rng = np.random.default_rng(11)
+        values = rng.normal(size=(101, 4))
+        half = len(values) // 2
+        split = np.concatenate([values[:half], values[len(values) - half:]], axis=1)
+        chain_means = np.mean(split, axis=0)
+        chain_variances = np.var(split, axis=0, ddof=1)
+        within = float(np.mean(chain_variances))
+        between = float(half * np.var(chain_means, ddof=1))
+        marginal_variance = ((half - 1.0) / half) * within + between / half
+        expected = float(np.sqrt(marginal_variance / within))
+        self.assertAlmostEqual(orbit_state_posterior.split_rhat_1d(values), expected)
+
+    def test_folded_split_rhat_detects_walker_scale_offsets(self):
+        rng = np.random.default_rng(4)
+        values = np.column_stack([
+            rng.normal(scale=scale, size=200)
+            for scale in (1.0, 1.0, 0.2, 0.2)
+        ])
+        entry = orbit_state_posterior.convergence_entry(values)
+        self.assertLess(entry["rank_normalized_split_rhat"], 1.01)
+        self.assertGreater(entry["folded_split_rhat"], 1.2)
+
     def test_posterior_sampling_diagnostics_keep_walker_and_step_axes(self):
         chain = np.zeros((4, 2, 6))
         for step in range(4):
@@ -1319,7 +1483,13 @@ class ArchivalValidationHelpers(unittest.TestCase):
         with mock.patch.object(
             orbit_state_posterior,
             "orbit_elements",
-            side_effect=lambda r, v: {"semimajor_axis_au": float(r[0]), "eccentricity": 0.0},
+            side_effect=lambda r, v: {
+                "semimajor_axis_au": float(r[0]),
+                "eccentricity": 0.0,
+                "inclination_deg": 1.0,
+                "perihelion_au": float(r[0]),
+                "heliocentric_distance_au": float(r[0]),
+            },
         ):
             diagnostics = orbit_state_posterior.sampling_diagnostics_from_chain(chain, log_prob)
         np.testing.assert_allclose([row["semimajor_axis_au"] for row in diagnostics["walker_element_medians"]], [1.015, 3.015])
@@ -1327,6 +1497,12 @@ class ArchivalValidationHelpers(unittest.TestCase):
             [row["semimajor_axis_au"] for row in diagnostics["temporal_half_element_medians"]],
             [2.005, 2.025],
         )
+        self.assertIn("r_x_au", diagnostics["parameter_convergence"])
+        self.assertIn("semimajor_axis_au", diagnostics["orbital_element_convergence"])
+        self.assertIn("rank_normalized_split_rhat", diagnostics["parameter_convergence"]["r_x_au"])
+        self.assertIn("effective_sample_size", diagnostics["orbital_element_convergence"]["semimajor_axis_au"])
+        self.assertFalse(diagnostics["autocorrelation_estimates_reliable"])
+        self.assertFalse(diagnostics["passes_reference_convergence_thresholds"])
 
     def test_posterior_initial_covariance_scales_sample_covariance(self):
         rows = [

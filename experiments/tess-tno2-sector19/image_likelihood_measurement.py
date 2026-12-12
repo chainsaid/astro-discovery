@@ -454,9 +454,10 @@ def main():
     args = parser.parse_args()
     scan_bytes = args.scan_metrics.read_bytes()
     scan_metrics = json.loads(scan_bytes)
-    fits_hash = validate_scan_fits_identity(scan_metrics, args.fits, args.scan_metrics)
     scan_hash = hashlib.sha256(scan_bytes).hexdigest()
+    fits_hash = None
     if args.benchmark_truth_selected:
+        fits_hash = validate_scan_fits_identity(scan_metrics, args.fits, args.scan_metrics)
         if args.benchmark_truth_score is None:
             raise ValueError("--benchmark-truth-selected requires --benchmark-truth-score")
         truth_score_metrics = json.loads(args.benchmark_truth_score.read_text(encoding="utf-8"))
@@ -474,8 +475,6 @@ def main():
         binding = production_chain_metrics.get("epoch_inputs", {}).get(epoch)
         if not isinstance(binding, dict):
             raise ValueError(f"production chain lacks a verified input binding for {epoch}; regenerate the chain")
-        if binding.get("fits_sha256") != fits_hash:
-            raise ValueError(f"production chain FITS hash does not match epoch {epoch}")
         if binding.get("scan_metrics_sha256") != scan_hash:
             raise ValueError(f"production chain scan metrics hash does not match epoch {epoch}")
         try:
@@ -497,7 +496,6 @@ def main():
                     "production_chain_metrics": str(args.production_chain_metrics),
                     "selection": "blind-production-chain",
                     "epoch": epoch,
-                    "fits_sha256": fits_hash,
                     "scan_metrics_sha256": scan_hash,
                     "production_chain_sha256": hashlib.sha256(chain_bytes).hexdigest(),
                     "physical_chain_rank": int(args.physical_chain_rank),
@@ -507,6 +505,9 @@ def main():
             args.out.write_text(json.dumps(json_ready(output), separators=(",", ":"), allow_nan=False) + "\n", encoding="utf-8")
             print(json.dumps({"status": "unavailable", "physical_chain_rank": int(args.physical_chain_rank)}))
             return
+        fits_hash = validate_scan_fits_identity(scan_metrics, args.fits, args.scan_metrics)
+        if binding.get("fits_sha256") != fits_hash:
+            raise ValueError(f"production chain FITS hash does not match epoch {epoch}")
     context = prepare_context(
         args.fits, args.gaia_cache, args.residual_cache, args.ephemeris_cache, args.ephemeris_cache_only,
         settings=scan_reconstruction_settings(scan_metrics, ephemeris_step_hours=args.ephemeris_step_hours),

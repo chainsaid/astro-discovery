@@ -1,6 +1,7 @@
 """Dependency-ordered command planner for mining pilots."""
 from __future__ import annotations
 
+import ast
 import hashlib
 import json
 import sys
@@ -39,6 +40,48 @@ def _sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def _local_module_file(script_dir: Path, module: str) -> Path | None:
+    parts = module.split(".")
+    module_path = script_dir.joinpath(*parts).with_suffix(".py")
+    if module_path.exists():
+        return module_path.resolve()
+    package_path = script_dir.joinpath(*parts, "__init__.py")
+    if package_path.exists():
+        return package_path.resolve()
+    return None
+
+
+def _imported_modules(path: Path) -> list[str]:
+    try:
+        tree = ast.parse(path.read_bytes(), filename=str(path))
+    except (OSError, SyntaxError):
+        return []
+    modules = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            modules.extend(alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+            modules.append(node.module)
+    return modules
+
+
+def script_code_dependencies(script: Path) -> set[Path]:
+    """Resolve flat experiment-script imports without fingerprinting unrelated scripts."""
+    script = script.resolve()
+    resolved = set()
+    pending = [script]
+    while pending:
+        path = pending.pop()
+        if path in resolved:
+            continue
+        resolved.add(path)
+        for module in _imported_modules(path):
+            dependency = _local_module_file(path.parent, module)
+            if dependency is not None and dependency not in resolved:
+                pending.append(dependency)
+    return resolved
+
+
 def code_inputs_for_stages(stages: tuple[PlannedStage, ...]) -> list[dict[str, str]]:
     paths = set()
     package_dir = Path(__file__).resolve().parent
@@ -47,11 +90,7 @@ def code_inputs_for_stages(stages: tuple[PlannedStage, ...]) -> list[dict[str, s
         for argument in stage.command:
             path = Path(argument)
             if argument.endswith(".py") and path.exists():
-                script = path.resolve()
-                paths.add(script)
-                # Flat experiment scripts share implementation modules; until those
-                # dependencies are explicitly packaged, fingerprint the whole local layer.
-                paths.update(script.parent.glob("*.py"))
+                paths.update(script_code_dependencies(path))
     return [
         {"path": str(path), "sha256": _sha256(path)}
         for path in sorted(paths, key=str)

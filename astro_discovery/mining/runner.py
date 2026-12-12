@@ -15,6 +15,7 @@ from urllib.parse import quote
 from .planner import PilotPlan, PlannedStage, code_inputs_for_stages
 
 MANIFEST_SCHEMA = "astro-mining-pilot-run-manifest-v1"
+CONTENT_HASH_INPUT_MAX_BYTES = 100 * 1024 * 1024
 
 
 def sha256_file(path: str | Path, chunk_size: int = 1024 * 1024) -> str:
@@ -38,23 +39,32 @@ def artifact_info(path: str | Path) -> dict:
     return row
 
 
-def input_state(path_value: str) -> dict:
+def input_state(path_value: str, cache: dict | None = None) -> dict:
     path = Path(path_value)
     row = {"path": str(path), "exists": path.exists()}
     if path.exists() and path.is_file():
         stat = path.stat()
+        key = (str(path), stat.st_size, stat.st_mtime_ns)
+        if cache is not None and key in cache:
+            return dict(cache[key])
         row.update({"bytes": stat.st_size, "mtime_ns": stat.st_mtime_ns})
-        row["sha256"] = sha256_file(path)
+        if stat.st_size <= CONTENT_HASH_INPUT_MAX_BYTES:
+            row["sha256"] = sha256_file(path)
+            row["content_identity"] = "sha256"
+        else:
+            row["content_identity"] = "size-mtime-ns"
+        if cache is not None:
+            cache[key] = dict(row)
     return row
 
 
-def stage_fingerprint(plan: PilotPlan, stage: PlannedStage) -> dict:
+def stage_fingerprint(plan: PilotPlan, stage: PlannedStage, state_cache: dict | None = None) -> dict:
     return {
         "stage": stage.as_json(),
         "config_sha256": sha256_file(plan.config_path) if plan.config_path.exists() else None,
         "code_inputs": code_inputs_for_stages((stage,)),
-        "input_states": [input_state(value) for value in stage.inputs],
-        "optional_input_states": [input_state(value) for value in stage.optional_inputs],
+        "input_states": [input_state(value, state_cache) for value in stage.inputs],
+        "optional_input_states": [input_state(value, state_cache) for value in stage.optional_inputs],
     }
 
 
@@ -79,10 +89,10 @@ def _missing_inputs(stage: PlannedStage) -> list[str]:
     return [path for path in stage.inputs if not Path(path).exists()]
 
 
-def run_stage(plan: PilotPlan, stage: PlannedStage, force: bool = False) -> dict:
+def run_stage(plan: PilotPlan, stage: PlannedStage, force: bool = False, state_cache: dict | None = None) -> dict:
     outputs = [Path(path) for path in stage.outputs]
-    fingerprint = stage_fingerprint(plan, stage)
-    fingerprint["output_states"] = [input_state(value) for value in stage.outputs]
+    fingerprint = stage_fingerprint(plan, stage, state_cache)
+    fingerprint["output_states"] = [input_state(value, state_cache) for value in stage.outputs]
     fingerprint_file = fingerprint_path(plan, stage)
     if outputs and not force and stage.skip_if_outputs_exist and all(path.is_file() and not path.is_symlink() for path in outputs):
         if read_json(fingerprint_file) == fingerprint:
@@ -132,8 +142,8 @@ def run_stage(plan: PilotPlan, stage: PlannedStage, force: bool = False) -> dict
                     result["status"] = "failed-missing-outputs"
                     result["missing_outputs"] = missing_outputs
                 else:
-                    fingerprint["optional_input_states"] = [input_state(value) for value in stage.optional_inputs]
-                    fingerprint["output_states"] = [input_state(value) for value in stage.outputs]
+                    fingerprint["optional_input_states"] = [input_state(value, state_cache) for value in stage.optional_inputs]
+                    fingerprint["output_states"] = [input_state(value, state_cache) for value in stage.outputs]
                     fingerprint_file.parent.mkdir(parents=True, exist_ok=True)
                     fingerprint_file.write_text(
                         json.dumps(fingerprint, separators=(",", ":"), allow_nan=False) + "\n", encoding="utf-8",
@@ -166,8 +176,9 @@ def run_plan(plan: PilotPlan, force: bool = False, only: Iterable[str] | None = 
     plan_path.write_text(plan.dumps(), encoding="utf-8")
     stage_results = []
     failed = None
+    state_cache = {}
     for stage in select_stages(plan, only=only):
-        result = run_stage(plan, stage, force=force)
+        result = run_stage(plan, stage, force=force, state_cache=state_cache)
         stage_results.append(result)
         if result["status"].startswith("failed"):
             failed = result

@@ -2,6 +2,7 @@ import hashlib
 import json
 import tempfile
 import unittest
+import unittest.mock
 import sys
 import zipfile
 from pathlib import Path
@@ -15,7 +16,8 @@ import ztf_validate
 
 from astro_discovery.mining import build_plan, load_config
 from astro_discovery.mining.archive import ARCHIVE_INDEX_SCHEMA, ZTF_ARCHIVE_SCHEMA, build_archive_index, screening_decision, summarize_ztf_metrics, ztf_archive_main
-from astro_discovery.mining.planner import PLAN_SCHEMA, PilotPlan, PlannedStage
+from astro_discovery.mining.planner import PLAN_SCHEMA, PilotPlan, PlannedStage, code_inputs_for_stages
+import astro_discovery.mining.runner as runner
 from astro_discovery.mining.runner import run_plan
 from astro_discovery.mining.screening import SCREENED_TRIAGE_SCHEMA, artifact_assessment, known_object_assessment, scan_control_context, screen_triage, skybot_query_error
 from astro_discovery.mining.tesscut import materialize_tesscut_download
@@ -708,6 +710,25 @@ class ArchiveValidationArchitectureTest(unittest.TestCase):
                 load_config(path)
 
 
+class MiningCodeFingerprintTest(unittest.TestCase):
+    def test_script_fingerprint_includes_transitive_flat_dependencies_only(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "main.py").write_text("import dep\nimport json\n", encoding="utf-8")
+            (root / "dep.py").write_text("from transitive import VALUE\n", encoding="utf-8")
+            (root / "transitive.py").write_text("VALUE = 1\n", encoding="utf-8")
+            (root / "unrelated.py").write_text("VALUE = 2\n", encoding="utf-8")
+            rows = code_inputs_for_stages((PlannedStage(
+                name="script",
+                command=(sys.executable, str(root / "main.py")),
+            ),))
+            names = {Path(row["path"]).name for row in rows}
+            self.assertIn("main.py", names)
+            self.assertIn("dep.py", names)
+            self.assertIn("transitive.py", names)
+            self.assertNotIn("unrelated.py", names)
+
+
 class MiningRunnerTest(unittest.TestCase):
     def test_missing_declared_input_fails_before_execution(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -818,6 +839,81 @@ class MiningRunnerTest(unittest.TestCase):
             result = run_plan(plan)
             self.assertEqual(result["stages"][0]["status"], "completed")
             self.assertEqual(out.read_text(encoding="utf-8"), "clean")
+
+
+    def test_repeated_input_is_hashed_once_per_runner_invocation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "large-input.bin"
+            source.write_bytes(b"same-input" * 1024)
+            config = root / "config.json"
+            config.write_text("{}", encoding="utf-8")
+            outputs = [root / "work" / "first.txt", root / "work" / "second.txt"]
+            def copy_command(out):
+                return (
+                    sys.executable, "-c",
+                    f"import shutil; shutil.copyfile({str(source)!r}, {str(out)!r})",
+                )
+            plan = PilotPlan(
+                config_name="runner-test",
+                config_path=config,
+                work_root=root / "work",
+                stages=tuple(
+                    PlannedStage(
+                        name=f"copy-{index}",
+                        command=copy_command(out),
+                        inputs=(str(source),),
+                        outputs=(str(out),),
+                    )
+                    for index, out in enumerate(outputs)
+                ),
+            )
+            original = runner.sha256_file
+            calls = []
+            def counting_sha256(path, *args, **kwargs):
+                if Path(path) == source:
+                    calls.append(str(path))
+                return original(path, *args, **kwargs)
+            with unittest.mock.patch.object(runner, "sha256_file", counting_sha256):
+                result = run_plan(plan)
+            self.assertEqual(result["status"], "completed")
+            self.assertEqual(len(calls), 1)
+
+
+    def test_large_input_fingerprint_uses_size_and_mtime_instead_of_full_hash(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "large-input.bin"
+            source.write_bytes(b"large-input")
+            out = root / "work" / "out.txt"
+            config = root / "config.json"
+            config.write_text("{}", encoding="utf-8")
+            command = (
+                sys.executable, "-c",
+                f"import shutil; shutil.copyfile({str(source)!r}, {str(out)!r})",
+            )
+            plan = PilotPlan(
+                config_name="runner-test",
+                config_path=config,
+                work_root=root / "work",
+                stages=(PlannedStage(name="copy", command=command, inputs=(str(source),), outputs=(str(out),)),),
+            )
+            original = runner.sha256_file
+            calls = []
+            def counting_sha256(path, *args, **kwargs):
+                if Path(path) == source:
+                    calls.append(str(path))
+                return original(path, *args, **kwargs)
+            with unittest.mock.patch.object(runner, "sha256_file", counting_sha256):
+                with unittest.mock.patch.object(runner, "CONTENT_HASH_INPUT_MAX_BYTES", 1):
+                    result = run_plan(plan)
+            self.assertEqual(result["status"], "completed")
+            self.assertEqual(calls, [])
+            fingerprints = list((root / "work" / "state").glob("copy.fingerprint.json"))
+            self.assertEqual(len(fingerprints), 1)
+            state = json.loads(fingerprints[0].read_text(encoding="utf-8"))["input_states"][0]
+            self.assertEqual(state["content_identity"], "size-mtime-ns")
+            self.assertNotIn("sha256", state)
 
 
     def test_optional_side_effect_input_does_not_force_second_run(self):

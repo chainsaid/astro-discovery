@@ -30,7 +30,10 @@ SCAN_OPTION_TYPES = {
     "gpu_chunk_size": int,
     "seed": int,
     "ephemeris_step_hours": float,
+    "epsf_solver": str,
 }
+
+EPSF_SOLVER_VALUES = {"rank-revealing-gelsy", "fast-normal-equations-v1"}
 
 SCAN_FLAG_OPTIONS = {"cpu", "no_time_controls", "ephemeris_cache_only", "oriented_velocity_grid"}
 STAGE_NAMES = ("acquire", "scan", "injection", "truth_score", "chain", "triage", "screen", "measurement", "archive")
@@ -186,6 +189,8 @@ def validate_scan_options(options: dict[str, Any], flags: dict[str, Any]):
         if expected is float and not isinstance(value, (int, float)):
             raise ValueError(f"scan option {key} must be numeric")
         converted[key] = expected(value)
+    if converted.get("epsf_solver") not in EPSF_SOLVER_VALUES and "epsf_solver" in converted:
+        raise ValueError(f"scan option epsf_solver must be one of {sorted(EPSF_SOLVER_VALUES)}")
     converted_flags = {key: _bool(value, f"scan flag {key}") for key, value in flags.items()}
     return converted, converted_flags
 

@@ -17,6 +17,7 @@ from tglc.effective_psf import get_psf
 
 import blind_search
 from gaia_pilot import load_residuals, quality_bins
+from gaia_starfield import EPSF_SOLVER_RANK_REVEALING
 from matched_filter_scan import (
     estimate_random_path_noise_scale,
     prepare_matched_filter_frames,
@@ -154,6 +155,7 @@ def reconstruction_settings(scan_metrics_path=None):
             "noise_grid_count": 5,
             "noise_scale_factor": None,
             "oriented_velocity_grid": False,
+            "epsf_solver": EPSF_SOLVER_RANK_REVEALING,
         }
     metrics = json.loads(Path(scan_metrics_path).read_text(encoding="utf-8"))
     domain = metrics.get("search_domain", {}) or {}
@@ -176,12 +178,14 @@ def reconstruction_settings(scan_metrics_path=None):
         "noise_grid_count": int(noise_calibration.get("grid_count", inferred_noise_grid)),
         "noise_scale_factor": None if noise_calibration.get("noise_scale_factor") is None else float(noise_calibration["noise_scale_factor"]),
         "oriented_velocity_grid": domain.get("velocity_plane", "legacy-westward") == "oriented-parallax",
+        "epsf_solver": str(metrics.get("epsf_solver", EPSF_SOLVER_RANK_REVEALING)),
     }
 
 
-def track_coverage_fraction(context, shape, x, y, velocity_index):
-    """Null-image weighted fraction of frames where one exact track is interpolable."""
+def track_coverage_fraction(context, inverse_variance, shape, x, y, velocity_index):
+    """Null-image weighted fraction of frames where one exact track has positive inverse variance."""
     ny, nx = shape
+    inverse_variance = np.asarray(inverse_variance, dtype=float)
     index = int(velocity_index)
     tau = context["tau"]
     weights = np.asarray(context["weights"], dtype=float)
@@ -192,11 +196,23 @@ def track_coverage_fraction(context, shape, x, y, velocity_index):
     sy = float(y) + float(context["vys"][index]) * tau + context["dy_offsets"][:, index]
     x0 = np.floor(sx).astype(int)
     y0 = np.floor(sy).astype(int)
-    valid = (x0 >= 0) & (y0 >= 0) & (x0 + 1 < nx) & (y0 + 1 < ny)
-    return float(np.sum(weights[valid]) / total_weight)
+    inbounds = (x0 >= 0) & (y0 >= 0) & (x0 + 1 < nx) & (y0 + 1 < ny)
+    positive = np.zeros(len(tau), dtype=bool)
+    for i in np.flatnonzero(inbounds):
+        fx = float(sx[i] - x0[i])
+        fy = float(sy[i] - y0[i])
+        frame = inverse_variance[i]
+        iv_frame = (
+            (1.0 - fx) * (1.0 - fy) * frame[y0[i], x0[i]]
+            + fx * (1.0 - fy) * frame[y0[i], x0[i] + 1]
+            + (1.0 - fx) * fy * frame[y0[i] + 1, x0[i]]
+            + fx * fy * frame[y0[i] + 1, x0[i] + 1]
+        )
+        positive[i] = iv_frame > 0.0
+    return float(np.sum(weights[positive]) / total_weight)
 
 
-def random_injection_trials(context, shape, count, seed, margin, min_coverage=0.9):
+def random_injection_trials(context, inverse_variance, shape, count, seed, margin, min_coverage=0.9):
     count = int(count)
     if count < 1:
         return [], []
@@ -217,7 +233,7 @@ def random_injection_trials(context, shape, count, seed, margin, min_coverage=0.
         index = int(rng.integers(0, len(context["vxs"])))
         x = float(rng.uniform(lo_x, hi_x))
         y = float(rng.uniform(lo_y, hi_y))
-        if track_coverage_fraction(context, shape, x, y, index) < float(min_coverage):
+        if track_coverage_fraction(context, inverse_variance, shape, x, y, index) < float(min_coverage):
             continue
         positions.append((x, y))
         velocities.append((float(context["vxs"][index]), float(context["vys"][index])))
@@ -260,7 +276,8 @@ def main():
 
     started = time.time()
     source, wcs, meta, residuals, coefficients = load_residuals(
-        args.fits, args.gaia_cache, args.residual_cache, bin_hours=settings["bin_hours"]
+        args.fits, args.gaia_cache, args.residual_cache, bin_hours=settings["bin_hours"],
+        epsf_solver=settings["epsf_solver"],
     )
     use_bins, rejection_meta = quality_bins(residuals, coefficients, background_sigma=settings["background_outlier_sigma"])
     tm = source.time[use_bins]
@@ -301,7 +318,7 @@ def main():
 
     if args.random_injection_count:
         positions, velocities = random_injection_trials(
-            context, raw_flux.shape[1:], args.random_injection_count, args.random_seed, margin,
+            context, null_inverse_variance, raw_flux.shape[1:], args.random_injection_count, args.random_seed, margin,
         )
         injection_selection = "scan-domain-random"
     else:
@@ -352,6 +369,7 @@ def main():
         "random_seed": int(args.random_seed),
         "scan_metrics": None if args.scan_metrics is None else str(args.scan_metrics),
         "mode": "raw-frame curve-aware Gaussian matched-filter injection–recovery",
+        "coverage_model": "a frame counts toward injection-track coverage only when its null-image bilinearly interpolated inverse variance is positive",
         "path_model": "pixel-integrated Gaussian injections in raw binned flux follow exact inverse-distance-scaled TESS spacecraft parallax paths plus trial-linear motion",
         "limitation": "Static Gaia/ePSF coefficients are frozen at the null-image fit rather than refit for every injection; injected flux is added before static-model subtraction, temporal cleaning, and the exact curved scan.",
         "frozen_static_model_max_residual_difference": residual_difference,

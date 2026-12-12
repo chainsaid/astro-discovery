@@ -58,6 +58,19 @@ class MiningConfigTest(unittest.TestCase):
             self.assertFalse(config.benchmark.enabled)
             self.assertEqual(config.scan_options["velocity_step"], 0.08)
 
+    def test_epsf_solver_scan_option_is_validated(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            valid = write_config(Path(tmp), overrides={
+                "scan_options": {"velocity_step": 0.08, "margin": 8, "epsf_solver": "fast-normal-equations-v1"},
+            })
+            config = load_config(valid)
+            self.assertEqual(config.scan_options["epsf_solver"], "fast-normal-equations-v1")
+            invalid = write_config(Path(tmp), overrides={
+                "scan_options": {"velocity_step": 0.08, "margin": 8, "epsf_solver": "unsupported"},
+            })
+            with self.assertRaisesRegex(ValueError, "epsf_solver"):
+                load_config(invalid)
+
     def test_truth_stage_requires_explicit_benchmark_namespace(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = write_config(Path(tmp), overrides={

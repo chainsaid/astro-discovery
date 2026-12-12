@@ -1,7 +1,9 @@
 """JPL Horizons ephemerides for the TESS spacecraft."""
 import hashlib
 import json
+import os
 import re
+import tempfile
 import time
 import urllib.parse
 import urllib.request
@@ -132,7 +134,7 @@ class TessEphemeris:
             query_start_jd = float(start_jd) - padding_days
             query_end_jd = float(end_jd) + padding_days
             rows = query_horizons_vectors(query_start_jd, query_end_jd, step_hours=step_hours)
-            path.write_text(json.dumps({
+            payload = json.dumps({
                 "target": "TESS/-95",
                 "center": "@sun",
                 "frame": "ecliptic-J2000",
@@ -140,7 +142,15 @@ class TessEphemeris:
                 "time_scale": "TDB",
                 "step_hours": float(step_hours),
                 "rows": rows,
-            }, separators=(",", ":")) + "\n", encoding="utf-8")
+            }, separators=(",", ":")) + "\n"
+            descriptor, temporary_name = tempfile.mkstemp(prefix=path.name + ".", suffix=".tmp", dir=path.parent)
+            try:
+                with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+                    handle.write(payload)
+                os.replace(temporary_name, path)
+            except Exception:
+                Path(temporary_name).unlink(missing_ok=True)
+                raise
             time.sleep(0.2)
         return cls([EphemerisSegment(rows)])
 

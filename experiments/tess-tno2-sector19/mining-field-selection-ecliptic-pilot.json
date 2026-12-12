@@ -65,7 +65,8 @@
       "velocity_step": 0.04,
       "min_speed": 1.0,
       "max_speed": 6.0,
-      "parallactic_cone_deg": 30.0
+      "parallactic_cone_deg": 30.0,
+      "epsf_solver": "fast-normal-equations-v1"
     },
     "scan_flags": {
       "oriented_velocity_grid": true

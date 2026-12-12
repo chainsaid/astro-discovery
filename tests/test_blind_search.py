@@ -216,6 +216,16 @@ class BlindSearch(unittest.TestCase):
         self.assertEqual(clustered[0]["vx"], -2.0)
         self.assertEqual(clustered[1]["x"], 40)
 
+    def test_cluster_candidates_ignores_scan_placeholders_without_finite_scores(self):
+        rows = [
+            {"z": 6.0, "x": 20, "y": 20, "vx": -2.0, "vy": 0.0},
+            {"z": None, "x": None, "y": None, "vx": -1.0, "vy": 0.0},
+            {"z": float("nan"), "x": 30, "y": 20, "vx": -0.5, "vy": 0.0},
+        ]
+        clustered = cluster_candidates(rows)
+        self.assertEqual(len(clustered), 1)
+        self.assertEqual(clustered[0]["x"], 20)
+
 
 if __name__ == "__main__":
     unittest.main()

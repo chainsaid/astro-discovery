@@ -11,6 +11,8 @@ from tglc.processing import background_outliers
 
 import pilot
 from gaia_starfield import (
+    EPSF_SOLVERS,
+    EPSF_SOLVER_RANK_REVEALING,
     STAR_MODEL_CACHE_VERSION,
     TGLC_VERSION,
     make_source,
@@ -216,7 +218,9 @@ def evaluate(residuals, source, wcs, out, meta, use_bins=None):
 
 
 def load_residuals(fits_path, gaia_cache, residual_cache, bin_hours=3.0, limit_bins=None,
-                   no_residual_cache=False):
+                   no_residual_cache=False, epsf_solver=EPSF_SOLVER_RANK_REVEALING):
+    if epsf_solver not in EPSF_SOLVERS:
+        raise ValueError(f"unknown ePSF solver {epsf_solver!r}")
     source, wcs, meta = make_source(fits_path, gaia_cache=gaia_cache, bin_hours=bin_hours)
     source = limited_source(source, limit_bins)
     fits_hash = sha256_file(fits_path)
@@ -233,6 +237,7 @@ def load_residuals(fits_path, gaia_cache, residual_cache, bin_hours=3.0, limit_b
         "psf_size": 11,
         "oversampling_factor": 2,
         "fit_power": 1.4,
+        "epsf_solver": str(epsf_solver),
     }
     cache_key = hashlib.sha256(json.dumps(cache_identity, sort_keys=True).encode()).hexdigest()
     residuals = coefficients = diagnostics = None
@@ -249,7 +254,9 @@ def load_residuals(fits_path, gaia_cache, residual_cache, bin_hours=3.0, limit_b
             if done == total or done % 10 == 0:
                 print(f"Gaia ePSF fits: {done}/{total}", flush=True)
 
-        residuals, _, coefficients, diagnostics = subtract_gaia_model(source, progress=progress)
+        residuals, _, coefficients, diagnostics = subtract_gaia_model(
+            source, progress=progress, epsf_solver=epsf_solver,
+        )
         if not no_residual_cache:
             np.savez_compressed(
                 residual_cache,
@@ -261,23 +268,30 @@ def load_residuals(fits_path, gaia_cache, residual_cache, bin_hours=3.0, limit_b
     meta.update(
         fits_sha256=fits_hash,
         gaia_cache_sha256=gaia_hash,
+        epsf_solver=str(epsf_solver),
         gaia_subtraction=diagnostics,
     )
     return source, wcs, meta, residuals, coefficients
 
 
-def quality_bins(residuals, coefficients, background_sigma=3.0):
+def quality_bins(residuals, coefficients, background_sigma=3.0, min_finite_fraction=0.5):
     if background_sigma > 0:
         scattered = background_outliers(coefficients[:, -1], sigma=background_sigma)
     else:
         scattered = np.zeros(residuals.shape[0], dtype=bool)
-    finite_bins = np.isfinite(residuals).all(axis=(1, 2))
-    use_bins = ~scattered & finite_bins
+    finite_fraction = np.isfinite(residuals).mean(axis=(1, 2))
+    finite_bins = finite_fraction >= float(min_finite_fraction)
+    coefficient_finite_bins = np.isfinite(coefficients).all(axis=1)
+    use_bins = ~scattered & finite_bins & coefficient_finite_bins
     if not np.count_nonzero(use_bins):
-        raise ValueError("no finite residual bins remain after quality rejection")
+        raise ValueError("no usable residual bins remain after quality rejection")
     rejection_meta = {
         "finite_residual_bins": int(np.count_nonzero(finite_bins)),
+        "finite_fraction_min": float(np.min(finite_fraction)) if len(finite_fraction) else None,
+        "finite_fraction_max": float(np.max(finite_fraction)) if len(finite_fraction) else None,
+        "min_finite_fraction": float(min_finite_fraction),
         "nonfinite_rejected_bin_indices": [int(x) for x in np.flatnonzero(~finite_bins)],
+        "coefficient_nonfinite_rejected_bin_indices": [int(x) for x in np.flatnonzero(~coefficient_finite_bins)],
         "scattered_light_rejection": {
             "criterion": f"abs(fitted constant background - median) >= {background_sigma} MAD-scaled deviations",
             "sigma": float(background_sigma),

@@ -18,6 +18,7 @@ from scipy.ndimage import correlate1d
 import blind_search
 import pilot
 from gaia_pilot import load_residuals, quality_bins
+from gaia_starfield import EPSF_SOLVER_RANK_REVEALING, EPSF_SOLVERS
 from tess_ephemeris import TessEphemeris
 
 
@@ -108,7 +109,6 @@ def scan_exact_matched_velocities(numerator, inverse_variance, weights, tau, vxs
                     y0 = int(np.floor(sy))
                     if x0 < 0 or y0 < 0 or x0 + 1 >= nx or y0 + 1 >= ny:
                         continue
-                    coverage += weights[i]
                     fx = sx - x0
                     fy = sy - y0
                     base00 = (i * ny + y0) * nx + x0
@@ -119,10 +119,13 @@ def scan_exact_matched_velocities(numerator, inverse_variance, weights, tau, vxs
                     w01 = fx * (1.0 - fy)
                     w10 = (1.0 - fx) * fy
                     w11 = fx * fy
-                    num_sum += (w00 * numerator_flat[base00] + w01 * numerator_flat[base01] +
-                                w10 * numerator_flat[base10] + w11 * numerator_flat[base11])
-                    iv_sum += (w00 * inverse_variance_flat[base00] + w01 * inverse_variance_flat[base01] +
-                               w10 * inverse_variance_flat[base10] + w11 * inverse_variance_flat[base11])
+                    iv_frame = (w00 * inverse_variance_flat[base00] + w01 * inverse_variance_flat[base01] +
+                                w10 * inverse_variance_flat[base10] + w11 * inverse_variance_flat[base11])
+                    if iv_frame > 0.0:
+                        coverage += weights[i]
+                        num_sum += (w00 * numerator_flat[base00] + w01 * numerator_flat[base01] +
+                                    w10 * numerator_flat[base10] + w11 * numerator_flat[base11])
+                        iv_sum += iv_frame
                 if coverage >= required_weight and iv_sum > 0.0:
                     mean = num_sum / iv_sum
                     snr = num_sum / np.sqrt(iv_sum)
@@ -164,7 +167,6 @@ def fixed_position_exact_matched_values(numerator, inverse_variance, weights, ta
             y0 = int(np.floor(sy))
             if x0 < 0 or y0 < 0 or x0 + 1 >= nx or y0 + 1 >= ny:
                 continue
-            coverage += weights[i]
             fx = sx - x0
             fy = sy - y0
             base00 = (i * ny + y0) * nx + x0
@@ -175,10 +177,13 @@ def fixed_position_exact_matched_values(numerator, inverse_variance, weights, ta
             w01 = fx * (1.0 - fy)
             w10 = (1.0 - fx) * fy
             w11 = fx * fy
-            num_sum += (w00 * numerator_flat[base00] + w01 * numerator_flat[base01] +
-                        w10 * numerator_flat[base10] + w11 * numerator_flat[base11])
-            iv_sum += (w00 * inverse_variance_flat[base00] + w01 * inverse_variance_flat[base01] +
-                       w10 * inverse_variance_flat[base10] + w11 * inverse_variance_flat[base11])
+            iv_frame = (w00 * inverse_variance_flat[base00] + w01 * inverse_variance_flat[base01] +
+                        w10 * inverse_variance_flat[base10] + w11 * inverse_variance_flat[base11])
+            if iv_frame > 0.0:
+                coverage += weights[i]
+                num_sum += (w00 * numerator_flat[base00] + w01 * numerator_flat[base01] +
+                            w10 * numerator_flat[base10] + w11 * numerator_flat[base11])
+                iv_sum += iv_frame
         if coverage >= required_weight and iv_sum > 0.0:
             mean = num_sum / iv_sum
             out[iv, 0] = num_sum / np.sqrt(iv_sum)
@@ -220,7 +225,6 @@ def single_trial_matched_map(numerator, inverse_variance, weights, tau, vx, vy, 
                 y0 = int(np.floor(sy))
                 if x0 < 0 or y0 < 0 or x0 + 1 >= nx or y0 + 1 >= ny:
                     continue
-                coverage += weights[i]
                 fx = sx - x0
                 fy = sy - y0
                 base00 = (i * ny + y0) * nx + x0
@@ -231,10 +235,13 @@ def single_trial_matched_map(numerator, inverse_variance, weights, tau, vx, vy, 
                 w01 = fx * (1.0 - fy)
                 w10 = (1.0 - fx) * fy
                 w11 = fx * fy
-                num_sum += (w00 * numerator_flat[base00] + w01 * numerator_flat[base01] +
-                            w10 * numerator_flat[base10] + w11 * numerator_flat[base11])
-                iv_sum += (w00 * inverse_variance_flat[base00] + w01 * inverse_variance_flat[base01] +
-                           w10 * inverse_variance_flat[base10] + w11 * inverse_variance_flat[base11])
+                iv_frame = (w00 * inverse_variance_flat[base00] + w01 * inverse_variance_flat[base01] +
+                            w10 * inverse_variance_flat[base10] + w11 * inverse_variance_flat[base11])
+                if iv_frame > 0.0:
+                    coverage += weights[i]
+                    num_sum += (w00 * numerator_flat[base00] + w01 * numerator_flat[base01] +
+                                w10 * numerator_flat[base10] + w11 * numerator_flat[base11])
+                    iv_sum += iv_frame
             coverage_map[y, x] = coverage / total_weight
             if coverage >= required_weight and iv_sum > 0.0:
                 mean = num_sum / iv_sum
@@ -274,7 +281,6 @@ extern "C" __global__ void scan_matched_exact(
         int x0 = (int)floorf(sx);
         int y0 = (int)floorf(sy);
         if (x0 < 0 || y0 < 0 || x0 + 1 >= nx || y0 + 1 >= ny) continue;
-        coverage += weights[i];
         float fx = sx - (float)x0;
         float fy = sy - (float)y0;
         int base00 = (i * ny + y0) * nx + x0;
@@ -285,10 +291,14 @@ extern "C" __global__ void scan_matched_exact(
         float w01 = fx * (1.0f - fy);
         float w10 = (1.0f - fx) * fy;
         float w11 = fx * fy;
-        num_sum += w00 * numerator[base00] + w01 * numerator[base01]
-                 + w10 * numerator[base10] + w11 * numerator[base11];
-        iv_sum += w00 * inverse_variance[base00] + w01 * inverse_variance[base01]
-                + w10 * inverse_variance[base10] + w11 * inverse_variance[base11];
+        float iv_frame = w00 * inverse_variance[base00] + w01 * inverse_variance[base01]
+                       + w10 * inverse_variance[base10] + w11 * inverse_variance[base11];
+        if (iv_frame > 0.0f) {
+            coverage += weights[i];
+            num_sum += w00 * numerator[base00] + w01 * numerator[base01]
+                     + w10 * numerator[base10] + w11 * numerator[base11];
+            iv_sum += iv_frame;
+        }
     }
     int offset = (iv * npix + pix) * 4;
     if (coverage >= required_weight && iv_sum > 0.0f) {
@@ -345,7 +355,6 @@ extern "C" __global__ void fixed_positions_matched_exact(
         int x0 = (int)floorf(sx);
         int y0 = (int)floorf(sy);
         if (x0 < 0 || y0 < 0 || x0 + 1 >= nx || y0 + 1 >= ny) continue;
-        coverage += weights[i];
         float fx = sx - (float)x0;
         float fy = sy - (float)y0;
         int base00 = (i * ny + y0) * nx + x0;
@@ -356,10 +365,14 @@ extern "C" __global__ void fixed_positions_matched_exact(
         float w01 = fx * (1.0f - fy);
         float w10 = (1.0f - fx) * fy;
         float w11 = fx * fy;
-        num_sum += w00 * numerator[base00] + w01 * numerator[base01]
-                 + w10 * numerator[base10] + w11 * numerator[base11];
-        iv_sum += w00 * inverse_variance[base00] + w01 * inverse_variance[base01]
-                + w10 * inverse_variance[base10] + w11 * inverse_variance[base11];
+        float iv_frame = w00 * inverse_variance[base00] + w01 * inverse_variance[base01]
+                       + w10 * inverse_variance[base10] + w11 * inverse_variance[base11];
+        if (iv_frame > 0.0f) {
+            coverage += weights[i];
+            num_sum += w00 * numerator[base00] + w01 * numerator[base01]
+                     + w10 * numerator[base10] + w11 * numerator[base11];
+            iv_sum += iv_frame;
+        }
     }
     long long offset = work * 4;
     out[offset] = num_sum;
@@ -753,7 +766,7 @@ def matched_fixed_trial_scores(candidate, numerator, inverse_variance, weights, 
         "calibrated_matched_filter_snr": full["score"] / float(noise_scale_factor),
         "mean_amplitude": full["flux"],
         "amplitude_sigma": full["sigma"] * float(noise_scale_factor),
-        "coverage_fraction": float(np.sum(weights[inbounds]) / np.sum(weights)),
+        "coverage_fraction": float(np.sum(weights[use]) / np.sum(weights)),
         "splits": half_scores,
         "reversed_time_raw_snr": reversed_full["score"],
         "stationary_raw_snr": stationary["score"],
@@ -854,12 +867,15 @@ def matched_random_path_calibration(candidate, numerator, inverse_variance, weig
         )
     snr_values = values[:, 0]
     finite = snr_values[np.isfinite(snr_values)]
-    if len(finite) < 10:
-        return {"random_path_score": None, "same_path_local_score": None}
-    target = float(snr_values[index])
-    random_median = float(np.median(finite))
-    random_scatter = float(pilot.mad(finite))
-    random_score = (target - random_median) / random_scatter if random_scatter > 0 else np.nan
+    target = float(snr_values[index]) if np.isfinite(snr_values[index]) else np.nan
+    if len(finite) >= 10:
+        random_median = float(np.median(finite))
+        random_scatter = float(pilot.mad(finite))
+        random_score = (target - random_median) / random_scatter if random_scatter > 0 else np.nan
+    else:
+        random_median = np.nan
+        random_scatter = np.nan
+        random_score = np.nan
     dx = dx_offsets[:, index]
     dy = dy_offsets[:, index]
     snr_map, _, _ = single_trial_matched_map(
@@ -980,7 +996,8 @@ def run_exact_scan(numerator, inverse_variance, weights, tau, vxs, vys, dx_offse
 
 def scan_file(args):
     source, wcs, meta, residuals, coefficients = load_residuals(
-        args.fits, args.gaia_cache, args.residual_cache, bin_hours=args.bin_hours
+        args.fits, args.gaia_cache, args.residual_cache, bin_hours=args.bin_hours,
+        epsf_solver=args.epsf_solver,
     )
     use_bins, rejection_meta = quality_bins(
         residuals, coefficients, background_sigma=args.background_outlier_sigma
@@ -1101,6 +1118,7 @@ def scan_file(args):
     result = blind_search.json_ready({
         "schema": "tno2-matched-filter-scan-v2-truthfree",
         "mode": "blind curve-aware Gaussian matched-filter scan; benchmark truth scoring is a separate post-selection artifact",
+        "coverage_model": "a frame counts toward track coverage only when its bilinearly interpolated inverse variance is positive",
         "path_model": "exact tabulated TESS-spacecraft parallax path residuals scaled in inverse distance, plus trial-linear motion",
         "matched_filter": filter_meta,
         "noise_calibration": noise_calibration,
@@ -1157,6 +1175,7 @@ def main():
     parser.add_argument("--out", type=Path, default=Path("."))
     parser.add_argument("--metrics-name", default="matched-filter-scan-metrics.json")
     parser.add_argument("--bin-hours", type=float, default=3.0)
+    parser.add_argument("--epsf-solver", choices=sorted(EPSF_SOLVERS), default=EPSF_SOLVER_RANK_REVEALING)
     parser.add_argument("--background-outlier-sigma", type=float, default=3.0)
     parser.add_argument("--filter-sigma", type=float, default=0.8)
     parser.add_argument("--velocity-step", type=float, default=0.04)

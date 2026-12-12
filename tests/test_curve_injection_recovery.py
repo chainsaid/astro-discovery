@@ -53,6 +53,7 @@ class CurveInjectionRecovery(unittest.TestCase):
                 "scattered_light_rejection": {"sigma": 2.5},
                 "matched_filter": {"filter_sigma_px": 0.7},
                 "noise_calibration": {"noise_scale_factor": 1.7, "positions": [{}] * 25},
+                "epsf_solver": "fast-normal-equations-v1",
             }))
             row = settings(path)
         self.assertEqual(row["bin_hours"], 4.0)
@@ -66,6 +67,7 @@ class CurveInjectionRecovery(unittest.TestCase):
         self.assertEqual(row["noise_grid_count"], 5)
         self.assertEqual(row["noise_scale_factor"], 1.7)
         self.assertTrue(row["oriented_velocity_grid"])
+        self.assertEqual(row["epsf_solver"], "fast-normal-equations-v1")
 
 
     def test_random_injection_count_selects_paired_trials_not_cross_product(self):
@@ -85,7 +87,8 @@ class CurveInjectionRecovery(unittest.TestCase):
             "dx_offsets": np.zeros((1, 3)),
             "dy_offsets": np.zeros((1, 3)),
         }
-        positions, velocities = random_injection_trials(context, (80, 90), 5, 11, 8)
+        inverse_variance = np.ones((1, 80, 90))
+        positions, velocities = random_injection_trials(context, inverse_variance, (80, 90), 5, 11, 8)
         self.assertEqual(len(positions), 5)
         self.assertEqual(len(velocities), 5)
         self.assertTrue(all(12 <= x <= 77 and 12 <= y <= 67 for x, y in positions))
@@ -100,9 +103,23 @@ class CurveInjectionRecovery(unittest.TestCase):
             "dx_offsets": np.zeros((2, 1)),
             "dy_offsets": np.zeros((2, 1)),
         }
-        self.assertEqual(track_coverage_fraction(context, (80, 90), 45.0, 40.0, 0), 0.0)
+        inverse_variance = np.ones((2, 80, 90))
+        self.assertEqual(track_coverage_fraction(context, inverse_variance, (80, 90), 45.0, 40.0, 0), 0.0)
         with self.assertRaisesRegex(ValueError, "unobservable tracks"):
-            random_injection_trials(context, (80, 90), 1, 11, 8)
+            random_injection_trials(context, inverse_variance, (80, 90), 1, 11, 8)
+
+    def test_track_coverage_requires_positive_inverse_variance(self):
+        context = {
+            "vxs": np.array([0.0]),
+            "vys": np.array([0.0]),
+            "tau": np.array([0.0, 1.0]),
+            "weights": np.array([1.0, 1.0]),
+            "dx_offsets": np.zeros((2, 1)),
+            "dy_offsets": np.zeros((2, 1)),
+        }
+        inverse_variance = np.ones((2, 80, 90))
+        inverse_variance[1] = 0.0
+        self.assertEqual(track_coverage_fraction(context, inverse_variance, (80, 90), 45.0, 40.0, 0), 0.5)
 
     def test_best_injection_match_respects_velocity_tolerance(self):
         candidates = [{"rank": 1, "x": 10, "y": 11, "vx": -2.0, "vy": 0.0, "z": 8.0}]

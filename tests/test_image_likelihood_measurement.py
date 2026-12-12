@@ -37,6 +37,18 @@ class ImageLikelihoodMeasurement(unittest.TestCase):
         self.assertLess(np.max(np.abs(fit["covariance"] - covariance)), 1e-8)
         self.assertLess(np.max(np.abs(fit["peak_correction"] - true_peak)), 1e-8)
 
+    def test_quadratic_fit_drops_nonfinite_neighbor_scores(self):
+        offsets = quadratic_design(step_xy=0.5, step_v=0.04)
+        scores = 8.0 + 0.2 * offsets[:, 0] - 0.1 * offsets[:, 1] + 0.05 * offsets[:, 2]
+        scores[[3, 7, 19]] = np.nan
+        fit = fit_score_quadratic(offsets, scores)
+        self.assertEqual(fit["finite_score_count"], 18)
+        self.assertEqual(fit["dropped_nonfinite_score_count"], 3)
+        self.assertTrue(np.isfinite(fit["covariance"]).all())
+        scores[0] = np.nan
+        with self.assertRaisesRegex(ValueError, "center score"):
+            fit_score_quadratic(offsets, scores)
+
 
 
 
@@ -46,6 +58,7 @@ class ImageLikelihoodMeasurement(unittest.TestCase):
             "ephemeris_step_hours": 1.5,
             "scattered_light_rejection": {"sigma": 4.0},
             "matched_filter": {"filter_sigma_px": 1.1},
+            "epsf_solver": "fast-normal-equations-v1",
             "search_domain": {
                 "speed_range_px_day": [0.5, 8.0],
                 "parallactic_cone_deg": 20.0,
@@ -60,6 +73,7 @@ class ImageLikelihoodMeasurement(unittest.TestCase):
         self.assertEqual(settings["max_speed"], 8.0)
         self.assertEqual(settings["parallactic_cone_deg"], 20.0)
         self.assertEqual(settings["ephemeris_step_hours"], 1.5)
+        self.assertEqual(settings["epsf_solver"], "fast-normal-equations-v1")
 
 
     def test_measurement_velocity_paths_are_continuous_not_scan_grid_snapped(self):

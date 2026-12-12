@@ -17,6 +17,7 @@ from astropy.io import fits
 
 import blind_search
 from gaia_pilot import load_residuals, quality_bins
+from gaia_starfield import EPSF_SOLVER_RANK_REVEALING
 from matched_filter_scan import (
     fixed_positions_exact_matched_values_gpu,
     prepare_matched_filter_frames,
@@ -46,8 +47,16 @@ def quadratic_design(step_xy=0.5, step_v=0.04):
 
 def fit_score_quadratic(offsets, scores):
     offsets = np.asarray(offsets, dtype=float)
+    scores = np.asarray(scores, dtype=float)
+    finite = np.isfinite(scores)
+    if not finite[0]:
+        raise ValueError("center score is not finite at the required scan coverage")
+    offsets = offsets[finite]
+    scores = scores[finite]
+    if len(scores) < 15:
+        raise ValueError(f"only {len(scores)} finite quadratic score samples remain")
     # For a normalized Gaussian score z, negative log likelihood is z^2 / 2.
-    q = 0.5 * np.asarray(scores, dtype=float) ** 2
+    q = 0.5 * scores ** 2
     columns = [np.ones(len(offsets))]
     columns.extend(offsets[:, i] for i in range(4))
     columns.extend(-0.5 * offsets[:, i] ** 2 for i in range(4))
@@ -55,6 +64,9 @@ def fit_score_quadratic(offsets, scores):
         for j in range(i + 1, 4):
             columns.append(-offsets[:, i] * offsets[:, j])
     design = np.column_stack(columns)
+    design_rank = int(np.linalg.matrix_rank(design))
+    if design_rank < design.shape[1]:
+        raise ValueError(f"finite quadratic score samples are rank deficient ({design_rank}/{design.shape[1]})")
     coefficients, *_ = np.linalg.lstsq(design, q, rcond=None)
     gradient = coefficients[1:5]
     hessian = np.diag(coefficients[5:9])
@@ -81,6 +93,8 @@ def fit_score_quadratic(offsets, scores):
         "positive_definite_before_floor": positive_definite,
         "min_hessian_eigenvalue_before_floor": float(np.min(eigenvalues)),
         "design_condition_number": float(np.linalg.cond(design)),
+        "finite_score_count": int(len(scores)),
+        "dropped_nonfinite_score_count": int(np.count_nonzero(~finite)),
     }
 
 
@@ -119,6 +133,7 @@ def scan_reconstruction_settings(scan_metrics, ephemeris_step_hours=3.0):
         "max_speed": float(speed_range[1]),
         "parallactic_cone_deg": float(domain.get("parallactic_cone_deg", 30.0)),
         "ephemeris_step_hours": float(scan_metrics.get("ephemeris_step_hours", ephemeris_step_hours)),
+        "epsf_solver": str(scan_metrics.get("epsf_solver", EPSF_SOLVER_RANK_REVEALING)),
     }
 
 
@@ -126,7 +141,8 @@ def scan_reconstruction_settings(scan_metrics, ephemeris_step_hours=3.0):
 def prepare_context(fits_path, gaia_cache, residual_cache, ephemeris_cache, ephemeris_cache_only=True, settings=None):
     settings = dict(settings or {})
     source, wcs, meta, residuals, coefficients = load_residuals(
-        fits_path, gaia_cache, residual_cache, bin_hours=settings.get("bin_hours", 3.0)
+        fits_path, gaia_cache, residual_cache, bin_hours=settings.get("bin_hours", 3.0),
+        epsf_solver=settings.get("epsf_solver", EPSF_SOLVER_RANK_REVEALING),
     )
     use_bins, rejection_meta = quality_bins(
         residuals, coefficients,

@@ -79,6 +79,78 @@ class GaiaStarfield(unittest.TestCase):
         self.assertAlmostEqual(float(table["tess_flux_ratio"][0]), 1.0)
         self.assertGreater(query_radius_deg(85), 0.3)
 
+    def test_quality_bins_retain_partially_covered_frames(self):
+        from gaia_pilot import quality_bins
+
+        residuals = np.ones((4, 4, 4), dtype=float)
+        residuals[0, :, -2:] = np.nan
+        residuals[1] = np.nan
+        coefficients = np.ones((4, 3), dtype=float)
+        use, meta = quality_bins(residuals, coefficients, background_sigma=0.0)
+        self.assertEqual(use.tolist(), [True, False, True, True])
+        self.assertEqual(meta["finite_residual_bins"], 3)
+        self.assertEqual(meta["min_finite_fraction"], 0.5)
+
+    def test_quality_bins_reject_nonfinite_coefficients(self):
+        from gaia_pilot import quality_bins
+
+        residuals = np.ones((2, 3, 3), dtype=float)
+        coefficients = np.ones((2, 2), dtype=float)
+        coefficients[1, 0] = np.nan
+        use, meta = quality_bins(residuals, coefficients, background_sigma=0.0)
+        self.assertEqual(use.tolist(), [True, False])
+        self.assertEqual(meta["coefficient_nonfinite_rejected_bin_indices"], [1])
+
+    def test_clean_preserves_partial_coverage_mask(self):
+        import pilot
+
+        rng = np.random.default_rng(4)
+        flux = rng.normal(size=(7, 8, 8))
+        flux[:, :, -2:] = np.nan
+        cleaned, scale, weights = pilot.clean(flux, np.arange(7.0))
+        self.assertTrue(np.isnan(cleaned[:, :, -2:]).all())
+        self.assertTrue(np.isfinite(cleaned[:, :, :-2]).all())
+        self.assertTrue(np.isfinite(scale[:, :-2]).all())
+        self.assertTrue(np.isfinite(weights).all())
+
+    def test_fast_epsf_solver_matches_strict_solver_on_static_star(self):
+        from types import SimpleNamespace
+
+        from gaia_starfield import EPSF_SOLVER_FAST_NORMAL_EQUATIONS, EPSF_SOLVER_RANK_REVEALING
+
+        size = 21
+        y, x = np.indices((size, size))
+        cx, cy = 10.2, 9.8
+        psf = np.exp(-((x - cx) ** 2 + (y - cy) ** 2) / (2 * .8 ** 2))
+        psf /= psf.sum()
+        flux = np.array([5 + .02 * x + .01 * y + (100 + 2 * t) * psf for t in range(4)]).astype("f4")
+        gaia = Table({
+            "DESIGNATION": ["synthetic"],
+            "tess_mag": [10.0],
+            "tess_flux": [1.0],
+            "tess_flux_ratio": [1.0],
+            "sector_1_x": [cx],
+            "sector_1_y": [cy],
+        })
+        source = SimpleNamespace(
+            size=size,
+            sector=1,
+            time=np.arange(4.0),
+            flux=flux,
+            quality=np.zeros(4, dtype=np.int32),
+            mask=np.ma.masked_array(np.ones((size, size)), mask=np.zeros((size, size), dtype=bool)),
+            gaia=gaia,
+        )
+        strict_residuals, _, strict_coefficients, _ = subtract_gaia_model(
+            source, epsf_solver=EPSF_SOLVER_RANK_REVEALING,
+        )
+        fast_residuals, _, fast_coefficients, diagnostics = subtract_gaia_model(
+            source, epsf_solver=EPSF_SOLVER_FAST_NORMAL_EQUATIONS,
+        )
+        np.testing.assert_allclose(fast_coefficients, strict_coefficients, rtol=1e-6, atol=3e-6)
+        np.testing.assert_allclose(fast_residuals, strict_residuals, rtol=1e-5, atol=1e-6)
+        self.assertEqual(diagnostics["epsf_solver"], EPSF_SOLVER_FAST_NORMAL_EQUATIONS)
+
     def test_static_star_is_forward_modeled_and_subtracted(self):
         from types import SimpleNamespace
 

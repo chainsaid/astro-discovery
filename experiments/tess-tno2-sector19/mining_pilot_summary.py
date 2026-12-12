@@ -200,7 +200,7 @@ def build_summary(config_path):
             "physical_chain_count": physical_count,
             "top_physical_chi2": (chain.get("top_physical_chain") or {}).get("chi2"),
             "screened_candidate_count": int(screened.get("candidate_count") or 0),
-            "archive_index_present": archive_index_path(config, field).exists(),
+            "archive_index_present": archive_index_path(config, field).exists() if archive_enabled else False,
         })
     pixel_scale = float(np.median(pixel_scales)) if pixel_scales else 21.0 / 3600.0
     approximate_field_areas = []

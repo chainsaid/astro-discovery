@@ -123,10 +123,14 @@ class MiningPilotSummaryTest(unittest.TestCase):
             (injection_dir / "curve-injection-metrics-s19.json").write_text(json.dumps({
                 "flux_summary": {"0.8": {"count": 99, "recovered": 99, "recovery_fraction": 1.0}},
             }), encoding="utf-8")
+            index_dir = root / "work" / "fields" / "default" / "archive"
+            index_dir.mkdir(parents=True)
+            (index_dir / "archive-validation-index.json").write_text("{}", encoding="utf-8")
             summary = mining_pilot_summary.build_summary(config_path)
             self.assertFalse(summary["stage_enabled"]["injection"])
             self.assertEqual(summary["injection"]["missing_epochs"], [])
             self.assertEqual(summary["injection"]["by_flux"], {})
+            self.assertFalse(summary["fields"][0]["archive_index_present"])
 
 
 

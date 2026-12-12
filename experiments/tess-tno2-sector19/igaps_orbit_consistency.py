@@ -18,7 +18,7 @@ from igaps_archive_probe import (
     broad_rows,
     exact_moving_coverage,
 )
-from igaps_catalog_validation import tangent_offsets_arcsec
+from igaps_catalog_validation import INT_POSITION_SIGMA_ARCSEC, tangent_offsets_arcsec
 from orbit_ephemeris import cartesian_posterior_states
 from orbit_fit import SkyObservation, json_ready, topocentric_observer_state_ecliptic
 from orbit_state_fit import evaluate_state, fit_state_orbit
@@ -29,7 +29,6 @@ PAPER_ELEMENTS = {
     "inclination_deg": 16.40040,
     "perihelion_au": 34.388,
 }
-INT_POSITION_SIGMA_ARCSEC = 0.2
 CONTROL_DIRECTIONS_DEG = tuple(range(0, 360, 45))
 
 
@@ -257,6 +256,35 @@ def validate(args):
     )
     initial_int_residual = residual_from_fit(with_int_initial, actual.label)
 
+    strong_prediction = None
+    if args.strong_sensitivity_orbit is not None:
+        if not args.strong_sensitivity_orbit.exists():
+            raise FileNotFoundError(f"missing strong-sensitivity orbit input: {args.strong_sensitivity_orbit}")
+        strong_exact, _ = exact_moving_coverage(rows, args.strong_sensitivity_orbit)
+        reference_run = int(str(actual.label).rsplit("-", 1)[-1])
+        strong_row = next(row for row in strong_exact if int(row["run"]) == reference_run)
+        extended_row = next(row for row in exact if int(row["run"]) == reference_run)
+        strong_east, strong_north, strong_separation = tangent_offsets_arcsec(
+            actual.ra_deg,
+            actual.dec_deg,
+            strong_row["predicted_ra_deg"],
+            strong_row["predicted_dec_deg"],
+        )
+        _, _, model_separation = tangent_offsets_arcsec(
+            strong_row["predicted_ra_deg"],
+            strong_row["predicted_dec_deg"],
+            extended_row["predicted_ra_deg"],
+            extended_row["predicted_dec_deg"],
+        )
+        strong_prediction = {
+            "orbit_input": str(args.strong_sensitivity_orbit),
+            "first_r_offset_east_arcsec": strong_east,
+            "first_r_offset_north_arcsec": strong_north,
+            "first_r_position_residual_arcsec": strong_separation,
+            "first_r_position_residual_sigma": float(strong_separation / INT_POSITION_SIGMA_ARCSEC),
+            "strong_extended_prediction_separation_arcsec": model_separation,
+        }
+
     if args.workers > 1:
         with multiprocessing.get_context("fork").Pool(processes=args.workers) as pool:
             results = pool.map(fit_case, cases)
@@ -328,6 +356,33 @@ def validate(args):
             )
 
     elements = actual_fit["fit"]["elements"]
+    initial_candidate_chi2_excess = float(with_int_initial["chi2"] - base_eval["chi2"])
+    initial_normalized_residual = [
+        float(value / INT_POSITION_SIGMA_ARCSEC)
+        for value in initial_int_residual["position_residual_arcsec"]
+    ]
+    small_prediction = bool(
+        initial_int_residual["position_separation_arcsec"] <= 2.0 * INT_POSITION_SIGMA_ARCSEC
+    )
+    posterior_data = json.loads(args.posterior.read_text(encoding="utf-8"))
+    posterior_label = "extended-posterior" if posterior_data.get("extended_refit") is not None else "TESS+PS1 posterior"
+    if small_prediction:
+        conclusion = (
+            f"The {posterior_label} orbit already predicts the IGAPS candidate within twice the conservative per-coordinate astrometric sigma before "
+            "the candidate is used in any refit, and adding it increases chi2 by only the amount expected from that small residual. "
+            "The joint refit is therefore a consistency diagnostic rather than the source of the validation. Because same-radius "
+            "control positions are also sub-sigma, they are weak directional discriminators here; the decisive evidence is the small "
+            "predictive positional coincidence plus the independent multi-filter detection and local false-match density. The single-night "
+            "sequence still does not independently measure the object's rate."
+        )
+    else:
+        conclusion = (
+            "Adding the IGAPS candidate to the orbit fit yields a planetary orbit very close to the published TNO-2 elements with small "
+            "residuals at the candidate. This is strong evidence that a single physically consistent orbit can describe the candidate and "
+            "the existing TESS/PS1 evidence, but because the candidate participates in that refit it is not independent validation by itself. "
+            "Same-radius directional controls and held-out PS1-night predictions provide the non-circular consistency diagnostics reported here."
+        )
+
     output = {
         "mode": "post-association IGAPS/INT orbit consistency and control refits",
         "posterior": str(args.posterior),
@@ -341,10 +396,14 @@ def validate(args):
         "initial_orbit_at_candidate": {
             "chi2_including_candidate": with_int_initial["chi2"],
             "dof_including_candidate": with_int_initial["dof"],
+            "chi2_excess_over_baseline": initial_candidate_chi2_excess,
+            "degrees_of_freedom_added": int(with_int_initial["dof"] - base_eval["dof"]),
             "int_position_residual": initial_int_residual,
+            "int_position_residual_sigma": initial_normalized_residual,
             "candidate_offset_from_prediction": actual_offset,
         },
         "actual_candidate_joint_refit": actual_fit,
+        "strong_ps1_prediction_sensitivity": strong_prediction,
         "paper_element_comparison": {
             key: {
                 "paper": PAPER_ELEMENTS[key],
@@ -378,7 +437,7 @@ def validate(args):
         },
         "multi_detection_joint_refits": multi_detection,
         "leave_one_ps1_night_out": loo_rows,
-        "conclusion": "Adding the IGAPS candidate to the orbit fit yields a planetary orbit very close to the published TNO-2 elements with small residuals at the candidate. This is strong evidence that a single physically consistent orbit can describe the candidate and the existing TESS/PS1 evidence, but because the candidate participates in that refit it is not independent validation by itself. Same-radius directional controls and held-out PS1-night predictions provide the non-circular consistency diagnostics reported here.",
+        "conclusion": conclusion,
         "leave_one_out_initialization": "TESS-only posterior least-squares state, so omitted PS1 nights cannot leak through the optimizer initialization",
         "limitations": [
             "The primary IGAPS position uses the catalog coordinate as the first r_U exposure detection; residual catalog astrometric systematics are conservatively approximated by a 0.2 arcsec uncertainty.",
@@ -405,6 +464,7 @@ def main():
     parser.add_argument("--posterior", type=Path, default=Path("orbit-state-posterior-joint-imagelevel.json"))
     parser.add_argument("--catalog-metrics", type=Path, default=Path("igaps-catalog-validation-metrics.json"))
     parser.add_argument("--tess-only-posterior", type=Path, default=Path("orbit-state-posterior-exact-final.json"))
+    parser.add_argument("--strong-sensitivity-orbit", type=Path, default=None)
     parser.add_argument("--cache-dir", type=Path, default=Path("igaps-validation"))
     parser.add_argument("--out", type=Path, default=Path("igaps-orbit-consistency-metrics.json"))
     parser.add_argument("--workers", type=int, default=8)

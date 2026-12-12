@@ -124,6 +124,8 @@ def main():
     igaps = load("igaps-archive-audit-metrics.json")
     igaps_catalog = load("igaps-catalog-validation-metrics.json")
     igaps_orbit = load("igaps-orbit-consistency-metrics.json")
+    igaps_extended_catalog = load("igaps-extendedps1-catalog-validation-metrics.json")
+    igaps_extended_orbit = load("igaps-extendedps1-orbit-consistency-metrics.json")
     jpl_ident = load("jpl-smallbody-identification-metrics.json")
     mpec_crosscheck = load("mpec-crosscheck-metrics.json")
     ps1_extended = load("ps1-extended-validation-metrics.json")
@@ -141,6 +143,8 @@ def main():
     production_permutation_chain_control_best = best_finite_chain(production_permutation_chain_control_exhaustive)
     production_permutation_chain_candidates = {sec: load(f"false-alarm-permutation-candidates-s{sec}-metrics.json") for sec in (19, 59, 73)}
     igaps_posterior_spread = igaps_catalog.get("posterior_predictive_spread_at_first_r_exposure") or {}
+    igaps_extended_spread = igaps_extended_catalog.get("posterior_predictive_spread_at_first_r_exposure") or {}
+    igaps_extended_strong = igaps_extended_orbit.get("strong_ps1_prediction_sensitivity") or {}
 
     def posterior_state(scan, name):
         row = next((item for item in scan.get("state_results", []) if item["state_name"] == name), None)
@@ -783,6 +787,34 @@ def main():
                 "expected_v_mag_no_phase": igaps_catalog["photometric_consistency"]["expected_v_mag_no_phase"],
                 "posterior_max_separation_arcsec": igaps_posterior_spread.get("posterior_max_separation_arcsec"),
                 "gaussian_mahalanobis_radius": igaps_posterior_spread.get("gaussian_mahalanobis_radius"),
+                "extended_posterior_validation": {
+                    "posterior": igaps_extended_catalog["posterior"],
+                    "posterior_guided": True,
+                    "separation_from_median_frame_prediction_arcsec": igaps_extended_catalog["association"]["separation_arcsec"],
+                    "first_r_position_residual_arcsec": igaps_extended_spread.get("candidate_separation_arcsec"),
+                    "strong_ps1_first_r_position_residual_arcsec": igaps_extended_strong.get("first_r_position_residual_arcsec"),
+                    "strong_extended_prediction_separation_arcsec": igaps_extended_strong.get("strong_extended_prediction_separation_arcsec"),
+                    "int_position_sigma_arcsec": igaps_extended_spread.get("measurement_sigma_arcsec"),
+                    "posterior_sample_count": igaps_extended_spread.get("sample_count"),
+                    "posterior_q90_separation_arcsec": igaps_extended_spread.get("posterior_q90_separation_arcsec"),
+                    "sample_fraction_at_or_beyond_candidate": igaps_extended_spread.get("sample_fraction_at_or_beyond_candidate"),
+                    "candidate_within_central90_posterior_cloud": igaps_extended_spread.get("candidate_within_central90_posterior_cloud"),
+                    "posterior_plus_measurement_mahalanobis_radius": igaps_extended_spread.get("posterior_plus_measurement_mahalanobis_radius"),
+                    "strict_background_count": igaps_extended_catalog["selection"]["background_strict_source_count"],
+                    "uniform_poisson_upper_at_observed_separation": igaps_extended_catalog["local_false_match_density"]["uniform_poisson_upper_at_observed_separation"],
+                    "minimum_forced_photometry_z": min(
+                        row["z"] for row in igaps_extended_catalog["forced_photometry_at_catalog_position"].values()
+                    ),
+                    "initial_chi2_excess_over_baseline": igaps_extended_orbit["initial_orbit_at_candidate"]["chi2_excess_over_baseline"],
+                    "degrees_of_freedom_added": igaps_extended_orbit["initial_orbit_at_candidate"]["degrees_of_freedom_added"],
+                    "initial_position_residual_sigma": igaps_extended_orbit["initial_orbit_at_candidate"]["int_position_residual_sigma"],
+                    "joint_refit_chi2": igaps_extended_orbit["actual_candidate_joint_refit"]["fit"]["chi2"],
+                    "same_radius_actual_chi2_rank_lowest_first": igaps_extended_orbit["same_radius_direction_controls"]["actual_chi2_rank_lowest_first"],
+                    "direction_controls_discriminative": False,
+                    "independent_position_photometry_evidence": True,
+                    "moving_population_false_alarm_model_complete": False,
+                    "complete_multi_night_orbit_confirmation": False,
+                },
                 "association_counted": False,
                 "post_designation_identity_check": jpl_identity_summary(jpl_ident),
                 "post_designation_mpec_crosscheck": {
@@ -883,7 +915,7 @@ def main():
             "smoka_reachable": subaru["smoka_https_probe"]["reachable"],
             "hsc_das_status": subaru["hsc_pdr3_das_probe"].get("status"),
         },
-        "limitations": "Summary of benchmark-scale validation. The all-sky scan is an extrapolation rather than an executed survey; Subaru validation is access-blocked; the public IGAPS/INT catalog contains a strong single-night duplicate-source association supported by orbit-consistency controls, and a post-designation JPL cross-identification confirms that source is 2010 WD81; because that database record is post-discovery truth and the INT sequence still lacks a multi-night arc, the cross-identification and MPEC astrometry cross-check are not counted as additional independent validation, and the extended scan recovers all eight official MPEC PS1 nights but remains a narrow posterior-guided benchmark rather than an all-sky archival search; single-sector scan false alarms remain contaminated by artifacts/asteroids; scan z values are empirical maxima rather than calibrated global false-alarm probabilities; production-chain circular-shift and block-permutation controls still reuse the same finite noise realizations rather than unlimited independent fresh-scramble trials, so their zero-exceedance bootstrap/exhaustive-mixture rates remain benchmark-scale diagnostics rather than a formal global false-alarm budget; ZTF spatial inverse-variance weighting is an interpolated empirical approximation; the 2023 ZTF season remains inconclusive because posterior-orbit extrapolation uncertainty dilutes a likely real zr signal and conservative multi-orbit controls remain high; a reference-only empirical drift correction gives positive zg cross-filter consistency, but it remains parameter-sensitive/model-dependent same-survey evidence, and post-designation official-track audits explain the systematics without counting as independent validation.",
+        "limitations": "Summary of benchmark-scale validation. The all-sky scan is an extrapolation rather than an executed survey; Subaru validation is access-blocked; the extended-posterior IGAPS/INT sequence is posterior-guided independent positional and photometric evidence, but it remains a single approximately eight-minute sequence that cannot measure the slow rate or provide a multi-night orbit confirmation, and its moving-population false-alarm model remains incomplete; post-designation JPL/MPEC checks confirm identity and astrometric consistency but are not counted as additional independent validation; the extended scan recovers all eight official MPEC PS1 nights but remains a narrow posterior-guided benchmark rather than an all-sky archival search; single-sector scan false alarms remain contaminated by artifacts/asteroids; scan z values are empirical maxima rather than calibrated global false-alarm probabilities; production-chain circular-shift and block-permutation controls still reuse the same finite noise realizations rather than unlimited independent fresh-scramble trials, so their zero-exceedance bootstrap/exhaustive-mixture rates remain benchmark-scale diagnostics rather than a formal global false-alarm budget; ZTF spatial inverse-variance weighting is an interpolated empirical approximation; the extended-posterior 2023 zr assessment is positive under conservative controls, but uniform persistence in the sparse late-season subset and an independent zg detection remain missing; zg fixed-position cross-filter consistency is supporting same-survey evidence rather than an independent detection, and post-designation official-track audits explain residual systematics without counting as independent validation.",
     }
     out = ROOT / "paper-level-validation-summary.json"
     out.write_text(json.dumps(json_ready(output), separators=(",", ":"), allow_nan=False) + "\n", encoding="utf-8")

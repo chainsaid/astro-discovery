@@ -41,6 +41,7 @@ CANONICAL_QUERY_DEC_DEG = 38.6616149633967
 # mirror is HTTP-only from this environment, so the digest prevents an on-path
 # substitution of catalog rows while ignoring volatile VOTable timestamps.
 CATALOG_TABLE_SHA256 = "3d0b3b4d661939a5a0dce7da1c16759f0b715fb8b4067fb36a302339573c445b"
+INT_POSITION_SIGMA_ARCSEC = 0.2
 STATIC_DETECTION_COLUMNS = ("DetIDi", "DetIDHa", "DetIDrI", "DetIDi2", "DetIDHa2", "DetIDrI2")
 RU_COLUMNS = ("DetIDrU", "DetIDrU2")
 G_COLUMNS = ("DetIDg", "DetIDg2")
@@ -231,7 +232,20 @@ def catalog_row_summary(row):
     }
 
 
-def posterior_predictive_spread(posterior_path, jd, candidate_ra, candidate_dec, sample_count):
+def posterior_cloud_note(candidate_separation, sample_separations):
+    separations = np.asarray(sample_separations, dtype=float)
+    fraction = float(np.mean(separations >= candidate_separation))
+    within_cloud = bool(candidate_separation <= np.quantile(separations, 0.9))
+    if not within_cloud:
+        note = "The central 90% formal posterior cloud does not include the catalog source; the offset therefore requires orbit systematics or missing constraints rather than the sampled formal uncertainty alone."
+    elif fraction <= 0.25:
+        note = "The catalog source lies within the central 90% sampled formal posterior cloud, but close to its outer edge; residual orbit systematics remain important even though unmodeled uncertainty is not required by the sampled cloud alone."
+    else:
+        note = "The catalog source lies within the central 90% sampled formal posterior cloud; unmodeled orbit systematics are not required by the sampled formal uncertainty alone."
+    return note, within_cloud, fraction
+
+
+def posterior_predictive_spread(posterior_path, jd, candidate_ra, candidate_dec, sample_count, measurement_sigma_arcsec=0.0):
     data = json.loads(Path(posterior_path).read_text(encoding="utf-8"))
     states = cartesian_posterior_states(data, sample_count)
     if not states or len(states) < 3:
@@ -254,8 +268,12 @@ def posterior_predictive_spread(posterior_path, jd, candidate_ra, candidate_dec,
     mean = xy.mean(axis=0)
     covariance = np.cov(xy.T) + np.eye(2) * 1e-8
     vector = np.array([candidate_east, candidate_north], dtype=float) - mean
-    mahalanobis = float(np.sqrt(vector @ np.linalg.inv(covariance) @ vector))
+    inverse_covariance = np.linalg.inv(covariance)
+    mahalanobis = float(np.sqrt(vector @ inverse_covariance @ vector))
+    combined_covariance = covariance + np.eye(2) * float(measurement_sigma_arcsec) ** 2
+    combined_mahalanobis = float(np.sqrt(vector @ np.linalg.inv(combined_covariance) @ vector))
     separations = np.asarray(sample_separations, dtype=float)
+    note, within_cloud, fraction = posterior_cloud_note(candidate_separation, separations)
     return {
         "sample_count": int(len(sample_offsets)),
         "reference_jd": float(jd),
@@ -265,9 +283,12 @@ def posterior_predictive_spread(posterior_path, jd, candidate_ra, candidate_dec,
         "posterior_median_separation_arcsec": float(np.median(separations)),
         "posterior_q90_separation_arcsec": float(np.quantile(separations, 0.9)),
         "posterior_max_separation_arcsec": float(np.max(separations)),
-        "sample_fraction_at_or_beyond_candidate": float(np.mean(separations >= candidate_separation)),
+        "sample_fraction_at_or_beyond_candidate": fraction,
+        "candidate_within_central90_posterior_cloud": within_cloud,
         "gaussian_mahalanobis_radius": mahalanobis,
-        "note": "The formal posterior cloud does not include the catalog source; the offset therefore requires orbit systematics or missing constraints rather than the sampled formal uncertainty alone.",
+        "measurement_sigma_arcsec": float(measurement_sigma_arcsec),
+        "posterior_plus_measurement_mahalanobis_radius": combined_mahalanobis,
+        "note": note,
     }
 
 
@@ -398,9 +419,55 @@ def validate(args):
         candidate["RAJ2000"],
         candidate["DEJ2000"],
         args.posterior_samples,
+        measurement_sigma_arcsec=INT_POSITION_SIGMA_ARCSEC,
     )
+    if predictive_spread is None:
+        raise RuntimeError("IGAPS validation requires at least two posterior samples for the predictive-cloud assessment")
+
     photometric = photometric_consistency(exact, candidate)
     static_coverage = static_position_coverage(sqlite_path, candidate["RAJ2000"], candidate["DEJ2000"])
+
+    posterior_data = json.loads(args.posterior.read_text(encoding="utf-8"))
+    posterior_label = "extended TESS+PS1" if posterior_data.get("extended_refit") is not None else "TESS+PS1-only"
+    within_cloud = bool(predictive_spread.get("candidate_within_central90_posterior_cloud"))
+    if within_cloud:
+        conclusion = (
+            "The public IGAPS catalog contains a stellar, zero-error-bit source detected independently in both r_U frames and both g frames "
+            "on 2014-08-30, with no IPHAS i/Ha/r_I counterpart. Direct forced photometry at the catalog position is positive in all four "
+            f"science frames, and its r_U brightness is consistent with the paper H_V reference. The source is {separation:.2f} arcsec from "
+            f"the {posterior_label} prediction and lies within the central 90% sampled formal posterior cloud. It is therefore strong independent "
+            "positional and photometric INT/IGAPS validation of the predicting arc, although not a complete multi-night orbit confirmation."
+        )
+    else:
+        conclusion = (
+            "The public IGAPS catalog contains a stellar, zero-error-bit source detected independently in both r_U frames and both g frames "
+            "on 2014-08-30, with no IPHAS i/Ha/r_I counterpart. Direct forced photometry at the catalog position is positive in all four "
+            f"science frames, and its r_U brightness is consistent with the paper H_V reference. The source is {separation:.2f} arcsec from "
+            f"the {posterior_label} prediction, outside the central 90% sampled formal posterior cloud. It is therefore a strong but unconfirmed "
+            "association, not yet countable as secure INT/IGAPS validation."
+        )
+    cloud_limitation = None
+    if within_cloud:
+        fraction = predictive_spread["sample_fraction_at_or_beyond_candidate"]
+        if fraction <= 0.25:
+            cloud_limitation = (
+                "The association lies close to the outer edge of the central 90% sampled formal posterior cloud, so residual orbit systematics can "
+                "still affect the association strength even though unmodeled uncertainty is not required by the cloud alone."
+            )
+    else:
+        cloud_limitation = (
+            "The association lies outside the central 90% sampled formal posterior cloud, showing that the posterior position uncertainty is "
+            "underestimated or that the orbit is missing constraints."
+        )
+
+    limitations = [
+        "All IGAPS detections are on one night, so this does not provide a multi-night INT arc.",
+        "The within-sequence motion is much smaller than the catalog astrometric noise, so the sequence does not independently measure the object's rate.",
+        "The catalog-based background density is a local uniform-Poisson diagnostic; a full slow-moving asteroid/TNO population false-alarm model is not implemented.",
+    ]
+    if cloud_limitation is not None:
+        limitations.append(cloud_limitation)
+    limitations.append("A distant asteroid or variable source with similar brightness cannot be excluded from this single-night sequence alone.")
 
     output = {
         "mode": "IGAPS catalog non-recurring duplicate-source validation",
@@ -446,14 +513,8 @@ def validate(args):
             "uniform_poisson_upper_within_10_arcsec": float(1.0 - np.exp(-poisson_at_10arcsec)),
             "note": "Density is estimated from other strict non-recurring duplicate catalog sources in the same local overlap. This is a conservative Poisson upper diagnostic, not a full asteroid-population false-alarm model; the overlap area uses rectangular metadata footprints.",
         },
-        "conclusion": f"The public IGAPS catalog contains a stellar, zero-error-bit source detected independently in both r_U frames and both g frames on 2014-08-30, with no IPHAS i/Ha/r_I counterpart. Direct forced photometry at the catalog position is positive in all four science frames, and its r_U brightness is consistent with the paper H_V reference. The source is {separation:.2f} arcsec from the TESS+PS1-only prediction, outside the sampled formal posterior cloud. It is therefore a strong but unconfirmed association, not yet countable as secure INT/IGAPS validation.",
-        "limitations": [
-            "All IGAPS detections are on one night, so this does not provide a multi-night INT arc.",
-            "The within-sequence motion is much smaller than the catalog astrometric noise, so the sequence does not independently measure the object's rate.",
-            "The catalog-based background density is a local uniform-Poisson diagnostic; a full slow-moving asteroid/TNO population false-alarm model is not implemented.",
-            "The association lies outside both the original +/-1.5 x +/-0.75 arcsec forced-photometry scan grid and the sampled formal posterior cloud, showing that the TESS+PS1-only position uncertainty is underestimated or that the orbit is missing constraints such as the ZTF image likelihood.",
-            "A distant asteroid or variable source with similar brightness cannot be excluded from this single-night sequence alone.",
-        ],
+        "conclusion": conclusion,
+        "limitations": limitations,
     }
     args.out.write_text(json.dumps(json_ready(output), separators=(",", ":"), allow_nan=False) + "\n", encoding="utf-8")
     print(json.dumps(json_ready({

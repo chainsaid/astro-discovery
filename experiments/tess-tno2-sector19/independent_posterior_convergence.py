@@ -170,6 +170,25 @@ def independent_diagnostics(chain, log_prob, burn):
     return chain_by_step, log_prob_by_step, flat, diagnostics
 
 
+def stratified_thin_indices(steps, chains, max_samples):
+    steps = int(steps)
+    chains = int(chains)
+    max_samples = int(max_samples)
+    if steps <= 0 or chains <= 0 or max_samples <= 0:
+        return np.array([], dtype=int)
+    base = max_samples // chains
+    remainder = max_samples % chains
+    selected = []
+    for chain in range(chains):
+        count = base + (1 if chain < remainder else 0)
+        count = min(count, steps)
+        if count <= 0:
+            continue
+        step_indices = np.unique(np.linspace(0, steps - 1, count).round().astype(int))
+        selected.extend(int(step) * chains + chain for step in step_indices)
+    return np.array(sorted(selected), dtype=int)
+
+
 def covariance_comparison(candidate_samples, reference_samples):
     candidate = np.cov(np.asarray(candidate_samples, dtype=float), rowvar=False)
     reference = np.cov(np.asarray(reference_samples, dtype=float), rowvar=False)
@@ -287,9 +306,13 @@ def run_independent_convergence(
         )
 
     chain_by_step, log_prob_by_step, flat, diagnostics = independent_diagnostics(chain, log_prob, burn)
-    thin_indices = np.unique(np.linspace(0, len(flat) - 1, min(1000, len(flat))).round().astype(int))
+    thin_indices = stratified_thin_indices(
+        chain_by_step.shape[0],
+        chain_by_step.shape[1],
+        min(1000, len(flat)),
+    )
     thinned = [list(map(float, row)) for row in flat[thin_indices]]
-    orbital_summary = summarize_state_samples(flat[thin_indices])
+    orbital_summary = summarize_state_samples(flat)
     comparison = None
     covariance_metrics = None
     materially_shifted = None
@@ -310,8 +333,8 @@ def run_independent_convergence(
             for row in comparison.values()
             if row["sigma68_ratio"] is not None
         ]
-        covariance_metrics = covariance_comparison(thinned, production_posterior["thinned_state_samples"])
-        covariance_metrics["candidate_sample_count"] = int(len(thinned))
+        covariance_metrics = covariance_comparison(flat, production_posterior["thinned_state_samples"])
+        covariance_metrics["candidate_sample_count"] = int(len(flat))
         covariance_metrics["reference_sample_count"] = int(len(production_posterior["thinned_state_samples"]))
         materially_shifted = bool(ratios and max(ratios) > 1.0)
         widths_materially_different = bool(

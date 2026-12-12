@@ -1503,6 +1503,13 @@ class ArchivalValidationHelpers(unittest.TestCase):
         np.testing.assert_array_equal(chain, repeat_chain)
         np.testing.assert_array_equal(log_prob, repeat_log_prob)
 
+    def test_stratified_thinning_represents_every_chain(self):
+        indices = independent_posterior_convergence.stratified_thin_indices(9990, 8, 1000)
+        counts = np.bincount(indices % 8, minlength=8)
+        np.testing.assert_array_equal(counts, np.full(8, 125))
+        self.assertEqual(len(np.unique(indices)), len(indices))
+        self.assertTrue(np.all(np.diff(indices) > 0))
+
     def test_covariance_comparison_is_zero_for_identical_samples(self):
         rng = np.random.default_rng(5)
         samples = rng.multivariate_normal([0.0, 1.0], [[1.0, 0.3], [0.3, 2.0]], size=200)

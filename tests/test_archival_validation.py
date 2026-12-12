@@ -34,6 +34,9 @@ try:
     import ps1_extended_orbit_refit
     import ps1_orbit_sensitivity
     import ps1_extended_control_summary
+    import joint_state_posterior
+    import orbit_state_posterior
+    import posterior_initial_covariance
     import mpec_orbit_diagnostic
 except ImportError as exc:
     np = None
@@ -1143,6 +1146,109 @@ class ArchivalValidationHelpers(unittest.TestCase):
         selected = ps1_extended_orbit_refit.select_extension_tracks(scan, 20.0)
         self.assertEqual(len(selected), 1)
         self.assertEqual(selected[0][0], "2010-11-17")
+
+    def test_ps1_extended_orbit_refit_can_require_strong_tracks(self):
+        scan = {
+            "accepted_tracks": [
+                {"residual_arcsec": 5.0, "strong_accepted": False, "track": {"center_mjd": 55517.5}},
+                {"residual_arcsec": 6.0, "strong_accepted": True, "track": {"center_mjd": 55518.5}},
+            ]
+        }
+        selected = ps1_extended_orbit_refit.select_extension_tracks(scan, 20.0, require_strong=True)
+        self.assertEqual(len(selected), 1)
+        self.assertEqual(selected[0][0], "2010-11-18")
+
+    def test_strong_refit_scan_posterior_payload_is_least_squares_only(self):
+        fit = {
+            "initial_state_ecliptic": {"jd": 2450000.5},
+            "state_vector": {"r_au": [1.0, 2.0, 3.0], "v_au_day": [0.1, 0.2, 0.3]},
+        }
+        payload = ps1_extended_orbit_refit.least_squares_scan_posterior_payload(fit, [])
+        self.assertEqual(payload["planetary_state_posterior"]["thinned_state_samples"], [])
+        self.assertEqual(payload["planetary_state_posterior"]["best_state_vector"]["r_au"], [1.0, 2.0, 3.0])
+        self.assertIs(payload["planetary_state_least_squares"], fit)
+
+    def test_sensitivity_modes_do_not_overwrite_baseline_default_outputs(self):
+        self.assertEqual(
+            ps1_extended_orbit_refit.default_output_path(require_strong=True),
+            Path("ps1-extended-orbit-refit-strong-metrics.json"),
+        )
+        self.assertEqual(
+            ps1_extended_orbit_refit.default_output_path(require_strong=False),
+            Path("ps1-extended-orbit-refit-metrics.json"),
+        )
+        self.assertEqual(
+            joint_state_posterior.default_output_path(Path("ps1-extended-orbit-refit-metrics.json")),
+            Path("orbit-state-posterior-joint-extendedps1-imagelevel.json"),
+        )
+        self.assertEqual(
+            joint_state_posterior.default_output_path(),
+            Path("orbit-state-posterior-joint-exact-final.json"),
+        )
+
+    def test_seeded_ensemble_sampler_reuses_seed_for_proposal_rng(self):
+        first = orbit_state_posterior.seeded_ensemble_sampler(4, 2, 123)
+        second = orbit_state_posterior.seeded_ensemble_sampler(4, 2, 123)
+        different = orbit_state_posterior.seeded_ensemble_sampler(4, 2, 124)
+        np.testing.assert_array_equal(first.random_state[1], second.random_state[1])
+        self.assertFalse(np.array_equal(first.random_state[1], different.random_state[1]))
+
+    def test_wide_seeded_ensemble_sampler_preserves_small_seed_compatibility(self):
+        small = orbit_state_posterior.seeded_ensemble_sampler(4, 2, 123)
+        np.testing.assert_array_equal(small.random_state[1], np.random.RandomState(123).get_state()[1])
+        wide = orbit_state_posterior.seeded_ensemble_sampler(4, 2, 2**32 + 123)
+        wide_repeat = orbit_state_posterior.seeded_ensemble_sampler(4, 2, 2**32 + 123)
+        different_wide = orbit_state_posterior.seeded_ensemble_sampler(4, 2, 2**32 + 124)
+        np.testing.assert_array_equal(wide.random_state[1], wide_repeat.random_state[1])
+        self.assertFalse(np.array_equal(wide.random_state[1], different_wide.random_state[1]))
+
+    def test_posterior_sampling_diagnostics_keep_walker_and_step_axes(self):
+        chain = np.zeros((4, 2, 6))
+        for step in range(4):
+            chain[step, 0, 0] = 1.0 + 0.01 * step
+            chain[step, 1, 0] = 3.0 + 0.01 * step
+        log_prob = np.zeros((4, 2))
+        with mock.patch.object(
+            orbit_state_posterior,
+            "orbit_elements",
+            side_effect=lambda r, v: {"semimajor_axis_au": float(r[0]), "eccentricity": 0.0},
+        ):
+            diagnostics = orbit_state_posterior.sampling_diagnostics_from_chain(chain, log_prob)
+        np.testing.assert_allclose([row["semimajor_axis_au"] for row in diagnostics["walker_element_medians"]], [1.015, 3.015])
+        np.testing.assert_allclose(
+            [row["semimajor_axis_au"] for row in diagnostics["temporal_half_element_medians"]],
+            [2.005, 2.025],
+        )
+
+    def test_posterior_initial_covariance_scales_sample_covariance(self):
+        rows = [
+            [0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+            [1.0, 2.0, 1.0, 1.0, 2.0, 1.0],
+            [2.0, 4.0, 0.5, 2.0, 4.0, 0.5],
+        ]
+        path = write_temp_json({"planetary_state_posterior": {"thinned_state_samples": rows}})
+        covariance = posterior_initial_covariance.covariance_from_posterior(path, scale=1.5)
+        np.testing.assert_allclose(covariance[0, 0], 1.5)
+        np.testing.assert_allclose(covariance[0, 1], 3.0)
+        with self.assertRaisesRegex(ValueError, "positive"):
+            posterior_initial_covariance.covariance_from_posterior(path, scale=0.0)
+
+    def test_joint_posterior_uses_extended_refit_observations(self):
+        row = {"label": "base", "jd": 2450000.5, "ra_deg": 1.0, "dec_deg": 2.0, "dra_deg_day": 0.0, "ddec_deg_day": 0.0}
+        extended_row = {**row, "label": "extension", "jd": 2450001.5}
+        validation_path = write_temp_json({
+            "input_observations": [row],
+            "final_planetary_state_fit": {"initial_state_ecliptic": {"jd": 2450000.5, "r_au": [1, 2, 3], "v_au_day": [0, 0, 0]}},
+        })
+        extended_path = write_temp_json({
+            "input_observations": [row, extended_row],
+            "fit": {"initial_state_ecliptic": {"jd": 2450000.5, "r_au": [1, 2, 3], "v_au_day": [0, 0, 0]}},
+        })
+        _, extended, observations, fit = joint_state_posterior.load_joint_inputs(validation_path, extended_path)
+        self.assertIsNotNone(extended)
+        self.assertEqual(len(observations), 2)
+        self.assertEqual(observations[1].label, "extension")
+        self.assertIn("initial_state_ecliptic", fit)
 
     def test_ps1_orbit_position_only_strips_tess_covariance(self):
         from orbit_fit import SkyObservation

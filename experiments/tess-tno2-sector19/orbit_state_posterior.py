@@ -25,6 +25,20 @@ def initialize_mcmc_worker(context):
     _MCMC_CONTEXT = context
 
 
+def proposal_random_state(seed):
+    seed = int(seed)
+    if 0 <= seed < 2**32:
+        return np.random.RandomState(seed).get_state()
+    seed_material = np.random.SeedSequence(seed).generate_state(4, dtype=np.uint32)
+    return np.random.RandomState(seed_material).get_state()
+
+
+def seeded_ensemble_sampler(walkers, ndim, seed, pool=None):
+    sampler = emcee.EnsembleSampler(int(walkers), int(ndim), state_log_probability, pool=pool)
+    sampler.random_state = proposal_random_state(seed)
+    return sampler
+
+
 def state_log_probability(parameters):
     context = _MCMC_CONTEXT
     if context is None:
@@ -49,6 +63,42 @@ def state_log_probability(parameters):
     if not result["physical"]:
         return -np.inf
     return -0.5 * result["chi2"]
+
+
+def sampling_diagnostics_from_chain(chain_by_step, log_prob_by_step):
+    """Compute walker and temporal diagnostics without flattening away step/walker axes."""
+    chain_by_step = np.asarray(chain_by_step, dtype=float)
+    log_prob_by_step = np.asarray(log_prob_by_step, dtype=float)
+    walker_medians = []
+    for walker in range(chain_by_step.shape[1]):
+        walker_rows = chain_by_step[:, walker, :][np.isfinite(log_prob_by_step[:, walker])]
+        if len(walker_rows) == 0:
+            continue
+        elements = [orbit_elements(row[:3], row[3:]) for row in walker_rows]
+        walker_medians.append({
+            "walker": int(walker),
+            "semimajor_axis_au": float(np.median([row["semimajor_axis_au"] for row in elements])),
+            "eccentricity": float(np.median([row["eccentricity"] for row in elements])),
+        })
+    half_step = chain_by_step.shape[0] // 2
+    temporal_halves = []
+    for part_chain, part_log_prob in (
+        (chain_by_step[:half_step], log_prob_by_step[:half_step]),
+        (chain_by_step[half_step:], log_prob_by_step[half_step:]),
+    ):
+        part = part_chain.reshape(-1, part_chain.shape[-1])[np.isfinite(part_log_prob.reshape(-1))]
+        if len(part) == 0:
+            continue
+        elements = [orbit_elements(row[:3], row[3:]) for row in part]
+        temporal_halves.append({
+            "semimajor_axis_au": float(np.median([row["semimajor_axis_au"] for row in elements])),
+            "eccentricity": float(np.median([row["eccentricity"] for row in elements])),
+        })
+    return {
+        "walker_element_medians": walker_medians,
+        "temporal_half_element_medians": temporal_halves,
+        "note": "Ensemble spread and temporal-half comparisons are diagnostics only; they are not a formal convergence proof.",
+    }
 
 
 def summarize_state_samples(samples):
@@ -135,14 +185,16 @@ def run_state_posterior(
             initargs=(context,),
         ) as pool:
             initialize_mcmc_worker(context)
-            sampler = emcee.EnsembleSampler(int(walkers), len(center), state_log_probability, pool=pool)
+            sampler = seeded_ensemble_sampler(int(walkers), len(center), int(seed), pool=pool)
             sampler.run_mcmc(initial, int(steps), progress=False)
     else:
         initialize_mcmc_worker(context)
-        sampler = emcee.EnsembleSampler(int(walkers), len(center), state_log_probability)
+        sampler = seeded_ensemble_sampler(int(walkers), len(center), int(seed))
         sampler.run_mcmc(initial, int(steps), progress=False)
-    chain = sampler.get_chain(discard=int(burn), flat=True)
-    log_prob = sampler.get_log_prob(discard=int(burn), flat=True)
+    chain_by_step = sampler.get_chain(discard=int(burn), flat=False)
+    log_prob_by_step = sampler.get_log_prob(discard=int(burn), flat=False)
+    chain = chain_by_step.reshape(-1, chain_by_step.shape[-1])
+    log_prob = log_prob_by_step.reshape(-1)
     finite = np.isfinite(log_prob)
     chain = chain[finite]
     log_prob = log_prob[finite]
@@ -173,31 +225,10 @@ def run_state_posterior(
             "sigma68_low": float(median - np.percentile(values, 16)),
             "sigma68_high": float(np.percentile(values, 84) - median),
         }
-    stride = max(1, len(chain) // 1000)
-    thinned = [list(map(float, row)) for row in chain[::stride]]
+    thin_indices = np.unique(np.linspace(0, len(chain) - 1, min(1000, len(chain))).round().astype(int))
+    thinned = [list(map(float, row)) for row in chain[thin_indices]]
 
-    walker_medians = []
-    walker_ids = np.arange(len(chain)) % int(walkers)
-    for walker in range(int(walkers)):
-        walker_rows = chain[walker_ids == walker]
-        if len(walker_rows) == 0:
-            continue
-        elements = [orbit_elements(row[:3], row[3:]) for row in walker_rows[::max(1, len(walker_rows) // 25)]]
-        walker_medians.append({
-            "walker": int(walker),
-            "semimajor_axis_au": float(np.median([row["semimajor_axis_au"] for row in elements])),
-            "eccentricity": float(np.median([row["eccentricity"] for row in elements])),
-        })
-    half = len(chain) // 2
-    temporal_halves = []
-    for part in (chain[:half], chain[half:]):
-        if len(part) == 0:
-            continue
-        elements = [orbit_elements(row[:3], row[3:]) for row in part[::max(1, len(part) // 100)]]
-        temporal_halves.append({
-            "semimajor_axis_au": float(np.median([row["semimajor_axis_au"] for row in elements])),
-            "eccentricity": float(np.median([row["eccentricity"] for row in elements])),
-        })
+    sampling_diagnostics = sampling_diagnostics_from_chain(chain_by_step, log_prob_by_step)
     return {
         "model": "planetary-perturbed Cartesian-state posterior; retarded light time; TESS spacecraft observer states; astrometric sector-position/mean-motion likelihood",
         "walkers": int(walkers),
@@ -219,7 +250,7 @@ def run_state_posterior(
         "sample_count": int(len(chain)),
         "parameter_names": labels,
         "parameter_summary": parameter_summary,
-        "orbital_element_summary": summarize_state_samples(chain[::stride]),
+        "orbital_element_summary": summarize_state_samples(chain[thin_indices]),
         "best_posterior_sample": best_result,
         "best_state_vector": {
             "jd": state_jd,
@@ -227,11 +258,7 @@ def run_state_posterior(
             "v_au_day": [float(x) for x in best_state[3:]],
         },
         "thinned_state_samples": thinned,
-        "sampling_diagnostics": {
-            "walker_element_medians": walker_medians,
-            "temporal_half_element_medians": temporal_halves,
-            "note": "Ensemble spread and temporal-half comparisons are diagnostics only; they are not a formal convergence proof.",
-        },
+        "sampling_diagnostics": sampling_diagnostics,
     }
 
 

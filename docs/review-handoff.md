@@ -68,3 +68,7 @@ git diff --check
 ## Suggested first refactor after review
 
 Keep the scientific pipeline frozen as the benchmark reference, then create a small production search core beside it: typed exposure/track/orbit schemas, a scan backend interface with CPU and CUDA implementations, explicit control-generation contracts, and a runner that writes content-addressed artifacts. Port one validation stage at a time and keep numerical regression tests against the frozen benchmark outputs.
+
+## Review outcome
+
+The detailed architecture/code findings are in `architecture-review.md`. Its highest-priority conclusion is narrower than the preliminary refactor suggestion above: first close the blind-chain-to-measurement lineage gap in the existing reproduction, then schema/manifest the pipeline, and only then extract the production search core.

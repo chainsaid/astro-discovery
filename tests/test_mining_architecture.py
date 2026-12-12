@@ -68,6 +68,20 @@ class MiningConfigTest(unittest.TestCase):
                 load_config(path)
 
 
+
+    def test_benchmark_diagnostics_cannot_overwrite_production_chain(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            payload = json.loads(write_config(Path(tmp)).read_text())
+            payload["stages"]["truth_score"] = True
+            payload["benchmark"] = {
+                "enabled": True,
+                "diagnostics_out": "production-chain-validation-metrics.json",
+            }
+            path = Path(tmp) / "bad-benchmark.json"
+            path.write_text(json.dumps(payload), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "must not overwrite"):
+                load_config(path)
+
     def test_chain_requires_at_least_two_epochs_per_field(self):
         with tempfile.TemporaryDirectory() as tmp:
             payload = json.loads(write_config(Path(tmp)).read_text())

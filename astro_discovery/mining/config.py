@@ -223,6 +223,16 @@ def load_config(path: str | Path) -> MiningPilotConfig:
         enabled=_bool(benchmark_raw.get("enabled", False), "benchmark.enabled"),
         diagnostics_out=str(benchmark_raw.get("diagnostics_out", BenchmarkConfig.diagnostics_out)),
     )
+    diagnostics_name = benchmark.diagnostics_out
+    if (
+        not diagnostics_name
+        or Path(diagnostics_name).name != diagnostics_name
+        or "\\" in diagnostics_name
+        or diagnostics_name in {".", ".."}
+    ):
+        raise ValueError("benchmark.diagnostics_out must be a plain output filename")
+    if diagnostics_name == "production-chain-validation-metrics.json":
+        raise ValueError("benchmark.diagnostics_out must not overwrite the production chain artifact")
     if stages.get("truth_score") and not benchmark.enabled:
         raise ValueError("truth_score stage requires benchmark.enabled=true")
     if benchmark.enabled and not stages.get("truth_score", False):

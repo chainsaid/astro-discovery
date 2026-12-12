@@ -90,6 +90,28 @@ class MatchedFilterScan(unittest.TestCase):
         self.assertAlmostEqual(out["score"], 10.0)
         self.assertAlmostEqual(out["inverse_variance"], 25.0)
 
+    def test_zero_inverse_variance_frames_do_not_count_as_coverage(self):
+        nt, ny, nx = 4, 15, 15
+        numerator = np.ones((nt, ny, nx))
+        inverse_variance = np.ones((nt, ny, nx))
+        inverse_variance[0] = 0.0
+        weights = np.ones(nt)
+        tau = np.arange(nt, dtype=float)
+        vxs = np.array([0.0])
+        vys = np.array([0.0])
+        dx = np.zeros((nt, 1))
+        dy = np.zeros((nt, 1))
+        cpu = fixed_position_exact_matched_values(numerator, inverse_variance, weights, tau, 7.0, 7.0, vxs, vys, dx, dy)
+        self.assertAlmostEqual(cpu[0, 2], 0.75)
+        try:
+            import cupy  # noqa: F401
+        except Exception:
+            return
+        gpu = fixed_positions_exact_matched_values_gpu(
+            numerator, inverse_variance, weights, tau, np.array([[7.0, 7.0]]), vxs, vys, dx, dy
+        )
+        self.assertAlmostEqual(float(gpu[0, 0, 2]), 0.75)
+
     def test_gpu_matches_cpu_when_available(self):
         try:
             import cupy  # noqa: F401

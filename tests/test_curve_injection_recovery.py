@@ -87,7 +87,8 @@ class CurveInjectionRecovery(unittest.TestCase):
             "dx_offsets": np.zeros((1, 3)),
             "dy_offsets": np.zeros((1, 3)),
         }
-        positions, velocities = random_injection_trials(context, (80, 90), 5, 11, 8)
+        inverse_variance = np.ones((1, 80, 90))
+        positions, velocities = random_injection_trials(context, inverse_variance, (80, 90), 5, 11, 8)
         self.assertEqual(len(positions), 5)
         self.assertEqual(len(velocities), 5)
         self.assertTrue(all(12 <= x <= 77 and 12 <= y <= 67 for x, y in positions))
@@ -102,9 +103,23 @@ class CurveInjectionRecovery(unittest.TestCase):
             "dx_offsets": np.zeros((2, 1)),
             "dy_offsets": np.zeros((2, 1)),
         }
-        self.assertEqual(track_coverage_fraction(context, (80, 90), 45.0, 40.0, 0), 0.0)
+        inverse_variance = np.ones((2, 80, 90))
+        self.assertEqual(track_coverage_fraction(context, inverse_variance, (80, 90), 45.0, 40.0, 0), 0.0)
         with self.assertRaisesRegex(ValueError, "unobservable tracks"):
-            random_injection_trials(context, (80, 90), 1, 11, 8)
+            random_injection_trials(context, inverse_variance, (80, 90), 1, 11, 8)
+
+    def test_track_coverage_requires_positive_inverse_variance(self):
+        context = {
+            "vxs": np.array([0.0]),
+            "vys": np.array([0.0]),
+            "tau": np.array([0.0, 1.0]),
+            "weights": np.array([1.0, 1.0]),
+            "dx_offsets": np.zeros((2, 1)),
+            "dy_offsets": np.zeros((2, 1)),
+        }
+        inverse_variance = np.ones((2, 80, 90))
+        inverse_variance[1] = 0.0
+        self.assertEqual(track_coverage_fraction(context, inverse_variance, (80, 90), 45.0, 40.0, 0), 0.5)
 
     def test_best_injection_match_respects_velocity_tolerance(self):
         candidates = [{"rank": 1, "x": 10, "y": 11, "vx": -2.0, "vy": 0.0, "z": 8.0}]

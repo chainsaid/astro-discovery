@@ -467,6 +467,7 @@ def run_cross_epoch_injection(states, tangent_reference, tracks, fluxes, use_gpu
                     state["raw_flux"], state, track, tangent_reference, float(flux),
                 )
                 injected_residuals = injected_raw - state["static_models"]
+                ScanArgs.margin = int(state["settings"]["margin"])
                 summary, numerator, inverse_variance, weights, _ = scan_residuals(
                     injected_residuals, state["tm"], state["context"], state["noise_scale_factor"],
                     filter_sigma=state["settings"]["filter_sigma"],

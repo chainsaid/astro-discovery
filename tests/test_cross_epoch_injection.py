@@ -1,6 +1,7 @@
 import json
 import sys
 import unittest
+from unittest import mock
 from pathlib import Path
 
 EXPERIMENT = Path(__file__).resolve().parents[1] / "experiments" / "tess-tno2-sector19"
@@ -11,6 +12,7 @@ try:
     from astropy.wcs import WCS
 
     import link_epochs as le
+    import cross_epoch_injection_recovery as ci
     from cross_epoch_injection_recovery import (
         best_chain_match,
         exact_track_centers,
@@ -99,6 +101,42 @@ class CrossEpochInjectionTest(unittest.TestCase):
         self.assertAlmostEqual(row["eta_deg"], -0.1 + 0.2, places=12)
         self.assertAlmostEqual(row["vxi_deg_day"], 0.001 - 0.008, places=12)
         self.assertAlmostEqual(row["veta_deg_day"], -0.0002 - 0.016, places=12)
+
+    def test_cross_epoch_scan_restores_each_epoch_margin(self):
+        states = []
+        for label, margin in (("a", 5), ("b", 9)):
+            states.append({
+                "label": label,
+                "raw_flux": np.zeros((1, 4, 4)),
+                "static_models": np.zeros((1, 4, 4)),
+                "tm": np.array([100.0]),
+                "context": {"weights": np.array([1.0])},
+                "noise_scale_factor": 1.0,
+                "settings": {"margin": margin, "filter_sigma": 0.8, "calibrate_candidates": 10},
+                "fits_path": Path(f"{label}.fits"),
+                "reference_epoch_btjd": 100.0,
+                "time_offset_range_days": [-1.0, 1.0],
+                "ephemeris_cache": "cache",
+                "ephemeris_step_hours": 3.0,
+                "ephemeris_cache_only": True,
+            })
+        track = {
+            "distance_au": 50.0,
+            "first_pixel": {"x": 1.0, "y": 1.0, "vx": 1.0, "vy": 1.0},
+            "epochs": [{"label": "a", "x": 1.0, "y": 1.0}, {"label": "b", "x": 1.0, "y": 1.0}],
+        }
+        margins = []
+
+        def fake_scan(*args, **kwargs):
+            margins.append(ci.ScanArgs.margin)
+            return {"clustered_candidates": []}, None, None, None, None
+
+        with mock.patch.object(ci, "inject_physical_track", side_effect=lambda raw, *args, **kwargs: (raw, {})), \
+             mock.patch.object(ci, "scan_residuals", side_effect=fake_scan), \
+             mock.patch.object(ci, "production_consistency_rows", return_value=[]), \
+             mock.patch.object(ci, "link_injected_candidates", return_value=([], {"ra_deg": 80.0, "dec_deg": 20.0})):
+            ci.run_cross_epoch_injection(states, {"ra_deg": 80.0, "dec_deg": 20.0}, [track], [1.0], use_gpu=False)
+        self.assertEqual(margins, [5, 9])
 
     def test_fixed_field_geometry_artifact_records_zero_usable_tracks(self):
         path = EXPERIMENT / "mining-pilot-fixed-field-cross-epoch-geometry.json"

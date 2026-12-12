@@ -275,6 +275,7 @@ def build_archive(args):
         "size_arcsec": int(args.size_arcsec),
         "metadata_size_deg": float(args.metadata_size_deg),
         "seasons": sorted(seasons),
+        "season_windows": {str(season): [float(start), float(end)] for season, (start, end) in sorted(seasons.items())},
         "groups": groups,
         "caveats": [
             "The posterior ephemeris is frozen before querying these ZTF exposures; no image residuals are used to select exposures.",

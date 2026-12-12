@@ -11,6 +11,11 @@ def load(name):
     return json.loads((ROOT / name).read_text(encoding="utf-8"))
 
 
+def best_finite_chain(metrics):
+    rows = metrics.get("bootstrap_best_finite_chains") or []
+    return rows[0] if rows else {}
+
+
 def jpl_identity_summary(jpl_ident):
     best = jpl_ident.get("best_match") or {}
     return {
@@ -98,9 +103,11 @@ def main():
     production_chain = load("production-chain-validation-metrics.json")
     production_chain_control = load("production-chain-false-alarm-metrics.json")
     production_chain_control_exhaustive = load("production-chain-false-alarm-exhaustive-metrics.json")
+    production_chain_control_best = best_finite_chain(production_chain_control_exhaustive)
     production_chain_candidates = {sec: load(f"false-alarm-chain-candidates-s{sec}-metrics.json") for sec in (19, 59, 73)}
     production_permutation_chain_control = load("production-permutation-chain-false-alarm-metrics.json")
     production_permutation_chain_control_exhaustive = load("production-permutation-chain-false-alarm-exhaustive-metrics.json")
+    production_permutation_chain_control_best = best_finite_chain(production_permutation_chain_control_exhaustive)
     production_permutation_chain_candidates = {sec: load(f"false-alarm-permutation-candidates-s{sec}-metrics.json") for sec in (19, 59, 73)}
     igaps_posterior_spread = igaps_catalog.get("posterior_predictive_spread_at_first_r_exposure") or {}
 
@@ -367,8 +374,8 @@ def main():
                 "chi2_max": production_chain_control_exhaustive["bootstrap_chi2_max"],
                 "exceedances": production_chain_control_exhaustive["bootstrap_exceedances_chi2_le_observed"],
                 "exact_control_ensemble_rate": production_chain_control_exhaustive["bootstrap_empirical_exceedance_rate"],
-                "best_finite_chain_distance_au": production_chain_control_exhaustive["bootstrap_best_finite_chains"][0]["distance_au"],
-                "best_finite_chain_physical_distance": production_chain_control_exhaustive["bootstrap_best_finite_chains"][0]["physical_distance"],
+                "best_finite_chain_distance_au": production_chain_control_best.get("distance_au"),
+                "best_finite_chain_physical_distance": production_chain_control_best.get("physical_distance"),
             },
             "statistical_interpretation": production_chain_control_exhaustive["limitation"],
             "block_permutation_control_candidate_generation": {
@@ -411,8 +418,8 @@ def main():
                 "chi2_max": production_permutation_chain_control_exhaustive["bootstrap_chi2_max"],
                 "exceedances": production_permutation_chain_control_exhaustive["bootstrap_exceedances_chi2_le_observed"],
                 "exact_control_ensemble_rate": production_permutation_chain_control_exhaustive["bootstrap_empirical_exceedance_rate"],
-                "best_finite_chain_distance_au": production_permutation_chain_control_exhaustive["bootstrap_best_finite_chains"][0]["distance_au"],
-                "best_finite_chain_physical_distance": production_permutation_chain_control_exhaustive["bootstrap_best_finite_chains"][0]["physical_distance"],
+                "best_finite_chain_distance_au": production_permutation_chain_control_best.get("distance_au"),
+                "best_finite_chain_physical_distance": production_permutation_chain_control_best.get("physical_distance"),
             },
             "block_permutation_statistical_interpretation": production_permutation_chain_control_exhaustive["limitation"],
         },

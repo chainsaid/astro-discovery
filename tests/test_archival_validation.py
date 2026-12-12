@@ -38,6 +38,7 @@ try:
     import orbit_state_posterior
     import posterior_initial_covariance
     import ps1_detection_orbit_crosscheck
+    import paper_level_summary
     import mpec_orbit_diagnostic
 except ImportError as exc:
     np = None
@@ -623,6 +624,12 @@ class ArchivalValidationHelpers(unittest.TestCase):
         self.assertEqual(jobs[0], (0, [0, 0]))
         self.assertEqual(jobs[-1], (5, [1, 2]))
         self.assertIn("exhaustive", method)
+
+    def test_paper_summary_best_finite_chain_tolerates_empty_controls(self):
+        self.assertEqual(paper_level_summary.best_finite_chain({"bootstrap_best_finite_chains": []}), {})
+        self.assertEqual(paper_level_summary.best_finite_chain({}), {})
+        row = {"distance_au": 60.0}
+        self.assertEqual(paper_level_summary.best_finite_chain({"bootstrap_best_finite_chains": [row]}), row)
 
     def test_chain_bootstrap_summary_streams_generator_jobs(self):
         jobs = ((index, [index]) for index in range(5))

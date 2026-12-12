@@ -102,30 +102,59 @@ def pixel_measurement_transform(wcs, x, y):
     transform[2:, 2:] = angular
     return transform
 
+def scan_reconstruction_settings(scan_metrics, ephemeris_step_hours=3.0):
+    """Return the image/scan settings needed to rebuild a scan-consistent measurement context."""
+    domain = scan_metrics.get("search_domain", {}) or {}
+    speed_range = domain.get("speed_range_px_day", [1.0, 6.0])
+    rejection = scan_metrics.get("scattered_light_rejection", {}) or {}
+    matched_filter = scan_metrics.get("matched_filter", {}) or {}
+    return {
+        "bin_hours": float(scan_metrics.get("bin_hours", 3.0)),
+        "background_outlier_sigma": float(rejection.get("sigma", 3.0)),
+        "filter_sigma": float(matched_filter.get("filter_sigma_px", 0.8)),
+        "velocity_step": float(domain.get("velocity_step_px_day", 0.04)),
+        "min_speed": float(speed_range[0]),
+        "max_speed": float(speed_range[1]),
+        "parallactic_cone_deg": float(domain.get("parallactic_cone_deg", 30.0)),
+        "ephemeris_step_hours": float(scan_metrics.get("ephemeris_step_hours", ephemeris_step_hours)),
+    }
 
-def prepare_context(fits_path, gaia_cache, residual_cache, ephemeris_cache, ephemeris_cache_only=True, bin_hours=3.0):
+
+
+def prepare_context(fits_path, gaia_cache, residual_cache, ephemeris_cache, ephemeris_cache_only=True, settings=None):
+    settings = dict(settings or {})
     source, wcs, meta, residuals, coefficients = load_residuals(
-        fits_path, gaia_cache, residual_cache, bin_hours=bin_hours
+        fits_path, gaia_cache, residual_cache, bin_hours=settings.get("bin_hours", 3.0)
     )
-    use_bins, rejection_meta = quality_bins(residuals, coefficients)
+    use_bins, rejection_meta = quality_bins(
+        residuals, coefficients,
+        background_sigma=settings.get("background_outlier_sigma", 3.0),
+    )
     tm = source.time[use_bins]
-    numerator, inverse_variance, weights, noise_scale, filter_meta = prepare_matched_filter_frames(residuals[use_bins], tm)
+    numerator, inverse_variance, weights, noise_scale, filter_meta = prepare_matched_filter_frames(
+        residuals[use_bins], tm,
+        filter_sigma=settings.get("filter_sigma", 0.8),
+    )
     reference_epoch = float(np.median(source.time))
     tau = tm - reference_epoch
     reference_jd = reference_epoch + 2457000.0
     half_span = float(np.max(np.abs(tau)) + 1.0)
     ephemeris = TessEphemeris.load(
         reference_jd - half_span, reference_jd + half_span,
-        cache_dir=ephemeris_cache, step_hours=3.0, cache_only=ephemeris_cache_only,
+        cache_dir=ephemeris_cache, step_hours=settings.get("ephemeris_step_hours", 3.0), cache_only=ephemeris_cache_only,
     )
     geometry = blind_search.parallax_geometry(
         wcs, reference_epoch, numerator.shape[1:], observer_position_at=ephemeris.position_equatorial,
         fit_offsets=tau, fit_weights=weights,
     )
     scale = blind_search.pixel_scale_deg(wcs, numerator.shape[1:])
-    vxs_all, vys_all = blind_search.velocity_grid(-6.0, 0.0, 0.04, -3.2, 3.2, 0.04)
+    velocity_step = settings.get("velocity_step", 0.04)
+    vxs_all, vys_all = blind_search.velocity_grid(-6.0, 0.0, velocity_step, -3.2, 3.2, velocity_step)
     domain_all = blind_search.cone_domain(
-        vxs_all, vys_all, geometry["parallax_direction_px_day"], min_speed=1.0, max_speed=6.0, max_angle_deg=30.0,
+        vxs_all, vys_all, geometry["parallax_direction_px_day"],
+        min_speed=settings.get("min_speed", 1.0),
+        max_speed=settings.get("max_speed", 6.0),
+        max_angle_deg=settings.get("parallactic_cone_deg", 30.0),
     )
     indices = np.flatnonzero(domain_all)
     vxs = np.ascontiguousarray(vxs_all[indices])
@@ -381,6 +410,7 @@ def main():
     parser.add_argument("--residual-cache", type=Path, default=Path("gaia-residual-cache.npz"))
     parser.add_argument("--ephemeris-cache", type=Path, default=Path("tess-ephemeris-cache"))
     parser.add_argument("--ephemeris-cache-only", action="store_true")
+    parser.add_argument("--ephemeris-step-hours", type=float, default=3.0)
     parser.add_argument("--label", default="tess")
     parser.add_argument("--chain-epoch-label", default=None)
     parser.add_argument("--allow-missing-chain", action="store_true")
@@ -425,7 +455,7 @@ def main():
             return
     context = prepare_context(
         args.fits, args.gaia_cache, args.residual_cache, args.ephemeris_cache, args.ephemeris_cache_only,
-        bin_hours=float(scan_metrics.get("bin_hours", 3.0)),
+        settings=scan_reconstruction_settings(scan_metrics, ephemeris_step_hours=args.ephemeris_step_hours),
     )
     measurement = measure_candidate(
         context, candidate, scan_metrics["noise_calibration"]["noise_scale_factor"],

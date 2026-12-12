@@ -9,7 +9,7 @@ try:
     import numpy as np
 
     from curve_refine import candidate_from_production_chain as curve_candidate_from_production_chain
-    from image_likelihood_measurement import candidate_from_production_chain, candidate_near_truth, fit_score_quadratic, nonlinear_endpoint_rate_correction, quadratic_design
+    from image_likelihood_measurement import candidate_from_production_chain, candidate_near_truth, fit_score_quadratic, nonlinear_endpoint_rate_correction, quadratic_design, scan_reconstruction_settings
 except ImportError as exc:
     np = None
     IMPORT_ERROR = exc
@@ -38,6 +38,28 @@ class ImageLikelihoodMeasurement(unittest.TestCase):
         self.assertLess(np.max(np.abs(fit["peak_correction"] - true_peak)), 1e-8)
 
 
+
+
+    def test_scan_reconstruction_settings_follow_scan_metrics(self):
+        settings = scan_reconstruction_settings({
+            "bin_hours": 6.0,
+            "ephemeris_step_hours": 1.5,
+            "scattered_light_rejection": {"sigma": 4.0},
+            "matched_filter": {"filter_sigma_px": 1.1},
+            "search_domain": {
+                "speed_range_px_day": [0.5, 8.0],
+                "parallactic_cone_deg": 20.0,
+                "velocity_step_px_day": 0.08,
+            },
+        })
+        self.assertEqual(settings["bin_hours"], 6.0)
+        self.assertEqual(settings["background_outlier_sigma"], 4.0)
+        self.assertEqual(settings["filter_sigma"], 1.1)
+        self.assertEqual(settings["velocity_step"], 0.08)
+        self.assertEqual(settings["min_speed"], 0.5)
+        self.assertEqual(settings["max_speed"], 8.0)
+        self.assertEqual(settings["parallactic_cone_deg"], 20.0)
+        self.assertEqual(settings["ephemeris_step_hours"], 1.5)
 
     def test_candidate_near_truth_reads_separate_score_artifact(self):
         candidate = candidate_near_truth({

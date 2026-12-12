@@ -221,6 +221,7 @@ def build_plan(config: MiningPilotConfig, python: str | None = None) -> PilotPla
                 "--out", str(chain_metrics_path(config, field)),
                 "--ephemeris-cache", str(config.ephemeris_cache),
                 "--max-output-chains", str(output_chain_count),
+                "--ephemeris-step-hours", str(config.scan_options.get("ephemeris_step_hours", 3.0)),
             )
             inputs = []
             for epoch in field.epochs:
@@ -257,6 +258,7 @@ def build_plan(config: MiningPilotConfig, python: str | None = None) -> PilotPla
                 python, _script(config, "scan_truth_scoring.py"),
                 "--out-dir", str(field_root(config, field) / "truth"),
                 "--ephemeris-cache", str(config.ephemeris_cache),
+                "--ephemeris-step-hours", str(config.scan_options.get("ephemeris_step_hours", 3.0)),
             )
             inputs = []
             for epoch in field.epochs:
@@ -306,6 +308,7 @@ def build_plan(config: MiningPilotConfig, python: str | None = None) -> PilotPla
                         "--gaia-cache", str(metrics.parent / "gaia-dr3-cache.ecsv"),
                         "--residual-cache", str(metrics.parent / "gaia-residual-cache.npz"),
                         "--ephemeris-cache", str(config.ephemeris_cache),
+                        "--ephemeris-step-hours", str(config.scan_options.get("ephemeris_step_hours", 3.0)),
                         "--label", epoch.label,
                         "--out", str(out),
                     )

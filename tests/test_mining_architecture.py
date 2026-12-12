@@ -155,6 +155,8 @@ class MiningPlannerTest(unittest.TestCase):
             scan = plan.stages[0]
             self.assertIn("--no-time-controls", scan.command)
             self.assertIn("--velocity-step", scan.command)
+            chain = next(stage for stage in plan.stages if stage.name == "chain")
+            self.assertIn("--ephemeris-step-hours", chain.command)
             chain_command = next(stage for stage in plan.stages if stage.name == "chain").command
             max_index = chain_command.index("--max-output-chains")
             self.assertEqual(chain_command[max_index + 1], "10")
@@ -173,6 +175,11 @@ class MiningPlannerTest(unittest.TestCase):
             self.assertTrue(any("matched-filter-scan-metrics-s19.json" in path for path in chain.inputs))
 
 
+
+
+    def test_tangent_reference_ra_uses_circular_mean(self):
+        ra = production_chain_validation.circular_mean_ra_deg([359.9, 0.1])
+        self.assertTrue(ra < 0.01 or ra > 359.99)
 
     def test_scan_metrics_fits_identity_is_validated(self):
         with tempfile.TemporaryDirectory() as tmp:

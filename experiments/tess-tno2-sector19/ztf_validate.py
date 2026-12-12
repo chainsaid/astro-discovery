@@ -559,6 +559,16 @@ def automatic_jd_window(fits_metrics_epochs, window_epoch_label, pad_days=2.0):
     }
 
 
+def resolve_manual_jd_window(jd_min, jd_max):
+    """Fill legacy single-bound windows with their historical default counterpart."""
+    default_min, default_max = 2458790.0, 2458825.0
+    if jd_min is None:
+        jd_min = default_min
+    if jd_max is None:
+        jd_max = default_max
+    return float(jd_min), float(jd_max)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--link-metrics", type=Path, default=Path("link-metrics.json"))
@@ -597,10 +607,8 @@ def main():
         args.jd_min, args.jd_max, window_metadata = automatic_jd_window(
             fits_metrics_epochs, args.window_epoch_label, pad_days=args.window_pad_days,
         )
-    elif args.jd_min is None and args.jd_max is None:
-        args.jd_min, args.jd_max = 2458790.0, 2458825.0
-    elif args.jd_min is None or args.jd_max is None:
-        raise ValueError("--jd-min and --jd-max must be supplied together")
+    else:
+        args.jd_min, args.jd_max = resolve_manual_jd_window(args.jd_min, args.jd_max)
     center_jd = 0.5 * (args.jd_min + args.jd_max)
     center_ra, center_dec = predict_position(ephemeris, center_jd)
     rows = query_ztf_metadata_tap(

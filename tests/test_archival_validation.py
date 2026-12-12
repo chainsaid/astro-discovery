@@ -415,6 +415,12 @@ class ArchivalValidationHelpers(unittest.TestCase):
             self.assertEqual(cached[0]["expid"], rows[0]["expid"])
 
 
+
+    def test_ztf_manual_window_single_bound_uses_legacy_default_counterpart(self):
+        self.assertEqual(ztf_validate.resolve_manual_jd_window(None, 2458880.0), (2458790.0, 2458880.0))
+        self.assertEqual(ztf_validate.resolve_manual_jd_window(2458800.0, None), (2458800.0, 2458825.0))
+        self.assertEqual(ztf_validate.resolve_manual_jd_window(None, None), (2458790.0, 2458825.0))
+
     def test_ztf_tap_spatial_query_wraps_ra_zero_meridian(self):
         columns = ztf_validate.ZTF_TAP_COLUMNS.split(",")
         text = ",".join(columns) + "\n"

@@ -309,6 +309,8 @@ def evaluate_file(args):
         top = finite_scan_top(summary)
         if top is None:
             skipped_controls += 1
+            if args.export_control_candidates or args.production_candidates_only:
+                control_candidates.append([])
             print(f"control {index + 1}/{len(shifts)} skipped: no finite scan maximum", flush=True)
             continue
         calibration_noise_scale = noise_scale_factor if args.production_candidates_only else 1.0
@@ -428,6 +430,7 @@ def evaluate_file(args):
             "enabled": bool(args.export_control_candidates or args.production_candidates_only),
             "candidate_consistency_count": int(args.candidate_consistency_count),
             "passing_candidate_counts": [len(candidates) for candidates in control_candidates],
+            "control_index_aligned": True,
             "max_raw_scan_z": None if not production_maxima else float(np.max(production_maxima)),
             "median_raw_scan_z": None if not production_maxima else float(np.median(production_maxima)),
             "selection_model": "production raw-scan clustered candidates passing Han-style calibrated-S/N and segment-consistency cuts",

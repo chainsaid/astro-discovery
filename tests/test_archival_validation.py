@@ -1017,6 +1017,15 @@ class ArchivalValidationHelpers(unittest.TestCase):
         self.assertFalse(canonical)
         self.assertNotEqual(ra, igaps_catalog_validation.CANONICAL_QUERY_RA_DEG)
 
+    def test_false_alarm_target_matches_accept_truth_sidecar_without_scan_metrics(self):
+        truth = {
+            "candidate_matches": [{"position_error_px": 0.2, "z": 7.1}],
+            "two_stage_matches": [{"position_error_px": 0.1, "z": 8.2}],
+        }
+        raw, normalized = false_alarm_ensemble.target_matches(None, truth)
+        self.assertEqual(raw, truth["candidate_matches"])
+        self.assertEqual(normalized, truth["two_stage_matches"])
+
     def test_lineage_downstream_paths_are_relative_to_experiment_root(self):
         self.assertEqual(
             run_lineage_downstream.experiment_path("lineage-audit-metrics.json"),

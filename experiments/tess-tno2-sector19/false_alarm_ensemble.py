@@ -185,6 +185,20 @@ def scan_control(numerator, inverse_variance, weights, tau, vxs, vys, dx_offsets
     return summary
 
 
+def target_matches(scan_metrics, truth_score_metrics):
+    if truth_score_metrics is not None:
+        return (
+            truth_score_metrics.get("candidate_matches", []),
+            truth_score_metrics.get("two_stage_matches") or [],
+        )
+    if scan_metrics is not None:
+        return (
+            scan_metrics.get("post_selection_candidate_matches", []),
+            scan_metrics.get("post_selection_two_stage_matches") or [],
+        )
+    return [], []
+
+
 def evaluate_file(args):
     source, wcs, meta, residuals, coefficients = load_residuals(
         args.fits, args.gaia_cache, args.residual_cache, bin_hours=args.bin_hours
@@ -236,25 +250,21 @@ def evaluate_file(args):
     if getattr(args, "truth_score", None) is not None and args.truth_score.exists():
         truth_score_metrics = json.loads(args.truth_score.read_text(encoding="utf-8"))
     target_z = None
-    if scan_metrics is not None:
-        target_matches = scan_metrics.get("post_selection_candidate_matches", [])
-        normalized_matches = scan_metrics.get("post_selection_two_stage_matches") or []
-        if truth_score_metrics is not None:
-            target_matches = truth_score_metrics.get("candidate_matches", [])
-            normalized_matches = truth_score_metrics.get("two_stage_matches") or []
-        if args.production_candidates_only and target_matches:
-            best = min(target_matches, key=lambda row: row["position_error_px"])
+    if scan_metrics is not None or truth_score_metrics is not None:
+        target_rows, normalized_rows = target_matches(scan_metrics, truth_score_metrics)
+        if args.production_candidates_only and target_rows:
+            best = min(target_rows, key=lambda row: row["position_error_px"])
             target_z = float(best["z"])
-        elif not args.cpu and normalized_matches:
-            best = min(normalized_matches, key=lambda row: row["position_error_px"])
+        elif not args.cpu and normalized_rows:
+            best = min(normalized_rows, key=lambda row: row["position_error_px"])
             target_z = float(best["z"])
-        elif args.cpu and target_matches:
-            best = min(target_matches, key=lambda row: row["position_error_px"])
+        elif args.cpu and target_rows:
+            best = min(target_rows, key=lambda row: row["position_error_px"])
             target_z = float(best["z"])
-        elif scan_metrics.get("scan_backend"):
+        elif scan_metrics is not None and scan_metrics.get("scan_backend"):
             raise ValueError(
-                "scan metrics do not contain the target statistic matching this control backend; "
-                "GPU ensembles require post_selection_two_stage_matches and CPU ensembles require post_selection_candidate_matches"
+                "scan/truth-score metrics do not contain the target statistic matching this control backend; "
+                "GPU ensembles require two-stage normalized matches and CPU ensembles require forward-scan matches"
             )
     if target_z is None:
         target_z = float(args.threshold_z)

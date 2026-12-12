@@ -48,6 +48,17 @@ def main():
     ztf_extended_injections = {str(year): load(f"ztf-extended-injection-{year}-metrics.json") for year in range(2020, 2025)}
     ztf_extended_2023_injection = ztf_extended_injections["2023"]
     ztf_ablation = load("ztf-extended-ablation-metrics.json")
+    ztf_2023_dense_scan = load("ztf-extended-scan-2023-s160-metrics.json")
+    ztf_2023_coverage = load("ztf-2023-posterior-track-coverage-metrics.json")
+    ztf_2023_official = {band: load(f"ztf-2023-official-track-{band}-metrics.json") for band in ("zr", "zg")}
+    ztf_2023_cross_filter = load("ztf-2023-cross-filter-metrics.json")
+    ztf_2023_cross_filter_early = load("ztf-2023-cross-filter-early-metrics.json")
+    ztf_2023_empirical_crossfilter = load("ztf-2023-empirical-track-crossfilter-metrics.json")
+    ztf_2023g_archive = load("ztf-2023g-archive-metrics.json")
+    ztf_2023g_scan = load("ztf-2023g-scan-metrics.json")
+    ztf_2023g_injection = load("ztf-2023g-local-injection-faint-metrics.json")
+    ztf_2023g_injection_early = load("ztf-2023g-local-injection-early-metrics.json")
+    ztf_2023r_injection = load("ztf-2023r-local-injection-faint-metrics.json")
     ztf_2025_archives = {band: load(f"ztf-2025-archive-{band}-metrics.json") for band in ("zr", "zg")}
     ztf_2025_scans = {band: load(f"ztf-2025{'g' if band == 'zg' else ''}-scan-metrics.json") for band in ("zr", "zg")}
     ztf_2025_subsets = {band: load(f"ztf-2025{'g' if band == 'zg' else ''}-scan-subsets-metrics.json") for band in ("zr", "zg")}
@@ -207,6 +218,57 @@ def main():
                 "above_control": row["above_control"],
             }
             for row in rows
+        }
+
+    def ztf2023_official_summary(metrics):
+        scan = metrics["scan"]
+        return {
+            "target_z": scan["target"]["z"],
+            "target_center_z": scan["target"]["center_z"],
+            "target_peak_xy": [scan["target"]["x"], scan["target"]["y"]],
+            "control_max_z": scan["control_max_z"],
+            "control_center_max_z": scan["control_center_max_z"],
+            "track_first_xy": metrics["official_track_offset_pixels"]["first_xy"],
+            "track_last_xy": metrics["official_track_offset_pixels"]["last_xy"],
+            "track_x_span": metrics["official_track_offset_pixels"]["x_span"],
+            "track_x_slope_per_day": metrics["official_track_offset_pixels"]["x_slope_per_day"],
+            "track_y_slope_per_day": metrics["official_track_offset_pixels"]["y_slope_per_day"],
+        }
+
+    def ztf2023_cross_filter_band_summary(result):
+        aperture = result["aperture_flux"]
+        return {
+            "target_center_z": result["target_center_z"],
+            "control_center_max_z": result["control_center_max_z"],
+            "target_peak_z": result["target_peak_z"],
+            "control_peak_max_z": result["control_peak_max_z"],
+            "aperture_flux_radius3": aperture["flux_by_radius"]["3"],
+            "aperture_flux_radius5": aperture["flux_by_radius"]["5"],
+            "control_aperture_flux_radius3_median": result["control_aperture_flux_radius3_median"],
+            "control_aperture_flux_radius3_mad": result["control_aperture_flux_radius3_mad"],
+            "control_aperture_flux_radius3_max": result["control_aperture_flux_radius3_max"],
+            "exposure_count": result["exposure_count"],
+        }
+
+    def ztf2023_cross_filter_summary(metrics):
+        loo = metrics.get("leave_one_shared_date_out", [])
+        return {
+            "end_date": metrics.get("end_date"),
+            "fixed_offset_xy": metrics["fixed_offset_xy_from_reference_scan"],
+            "fixed_offset_source": metrics.get("fixed_offset_source"),
+            "reference_center_margin_z": metrics["reference_center_margin_z"],
+            "comparison_center_margin_z": metrics["comparison_center_margin_z"],
+            "comparison_confirms": metrics["comparison_confirms_fixed_position"],
+            "shared_date_leave_one_out_pass_count": sum(row["comparison_passes_center_control"] for row in loo),
+            "shared_date_leave_one_out_count": len(loo),
+            "shared_date_leave_one_out_min_margin_z": min(
+                (row["comparison_center_margin_z"] for row in loo if row["comparison_center_margin_z"] is not None),
+                default=None,
+            ),
+            "bands": {
+                band: ztf2023_cross_filter_band_summary(result)
+                for band, result in sorted(metrics["results"].items())
+            },
         }
 
     output = {
@@ -389,6 +451,63 @@ def main():
                 "control_max_z": [row["scan_control_max_z"] for row in ztf_extended_2023_injection["results"]],
             },
         },
+        "ztf_2023_systematics_diagnostic": {
+            "dense_posterior_scan": ztf2025_scan_summary(ztf_2023_dense_scan) | {
+                "same_state_control_pass_count": sum(
+                    row["target"]["z"] is not None
+                    and row["control_max_z"] is not None
+                    and row["target"]["z"] > row["control_max_z"]
+                    for row in ztf_2023_dense_scan["state_results"]
+                ),
+                "same_state_control_test_count": len(ztf_2023_dense_scan["state_results"]),
+                "closest_official_posterior_state": ztf_2023_coverage["coverage"]["best_state"],
+            },
+            "posterior_track_coverage": ztf_2023_coverage["coverage"],
+            "empirical_reference_track_crossfilter": {
+                "frozen_correction_xy_slope": ztf_2023_empirical_crossfilter["frozen_correction_xy_slope"],
+                "reference_fit_center_z": ztf_2023_empirical_crossfilter["fit"]["best_target"]["center_z"],
+                "reference_fit_control_max_center_z": ztf_2023_empirical_crossfilter["fit"]["control_max_center_z"],
+                "reference_fit_grid_size": ztf_2023_empirical_crossfilter["fit"]["grid_size"],
+                "comparison_track_first_last_xy": ztf_2023_empirical_crossfilter["comparison_track_first_last_xy"],
+                "comparison_center_z": ztf_2023_empirical_crossfilter["comparison_fixed_track"]["target_center_z"],
+                "comparison_control_center_max_z": ztf_2023_empirical_crossfilter["comparison_fixed_track"]["control_center_max_z"],
+                "comparison_center_margin_z": ztf_2023_empirical_crossfilter["comparison_center_margin_z"],
+                "comparison_passes_center_control": ztf_2023_empirical_crossfilter["comparison_passes_center_control"],
+                "reference_night_leave_one_out_pass_count": sum(
+                    row["comparison_passes_center_control"] for row in ztf_2023_empirical_crossfilter["reference_night_leave_one_out"]
+                ),
+                "reference_night_leave_one_out_count": len(ztf_2023_empirical_crossfilter["reference_night_leave_one_out"]),
+                "reference_night_leave_one_out_min_margin_z": min(
+                    (row["comparison_center_margin_z"] for row in ztf_2023_empirical_crossfilter["reference_night_leave_one_out"]),
+                    default=None,
+                ),
+                "reference_night_leave_one_out_failures": [
+                    row["omitted_reference_date"] for row in ztf_2023_empirical_crossfilter["reference_night_leave_one_out"]
+                    if not row["comparison_passes_center_control"]
+                ],
+                "reference_fit_neighborhood_evaluated_count": ztf_2023_empirical_crossfilter["reference_fit_neighborhood"]["evaluated_count"],
+                "reference_fit_neighborhood_comparison_pass_count": ztf_2023_empirical_crossfilter["reference_fit_neighborhood"]["comparison_pass_count"],
+                "reference_fit_neighborhood_min_margin_z": ztf_2023_empirical_crossfilter["reference_fit_neighborhood"]["comparison_min_margin_z"],
+                "comparison_fixed_track_injections": ztf_2023_empirical_crossfilter["comparison_fixed_track_injections"]["results"],
+            },
+            "official_track_post_designation_audit": {
+                band: ztf2023_official_summary(metrics)
+                for band, metrics in sorted(ztf_2023_official.items())
+            },
+            "cross_filter_fixed_position_full_window": ztf2023_cross_filter_summary(ztf_2023_cross_filter),
+            "cross_filter_fixed_position_early_window": ztf2023_cross_filter_summary(ztf_2023_cross_filter_early),
+            "zg_archive": {
+                "footprint_exposures": ztf_2023g_archive["groups"]["2023"]["predicted_positions_in_footprints"],
+                "used_exposures": ztf_2023g_archive["groups"]["2023"]["exposure_count"],
+                "failure_count": ztf_2023g_archive["groups"]["2023"]["failure_count"],
+                "obsdates": [row["obsdate"] for row in ztf_2023g_archive["groups"]["2023"]["used"]],
+            },
+            "zg_scan": ztf2025_scan_summary(ztf_2023g_scan),
+            "zg_local_injection_recovery_full_window": injection_summary(ztf_2023g_injection),
+            "zg_local_injection_recovery_early_window": injection_summary(ztf_2023g_injection_early),
+            "zr_local_injection_recovery_full_window": injection_summary(ztf_2023r_injection),
+            "interpretation": "The 2023 zr season is best characterized as orbit-extrapolation/systematics limited rather than a simple negative or artifact-only result. A denser 160-sample pre-2023 posterior scan finds broad marginal signal (92/161 states exceed their own same-state controls), but none exceeds the conservative all-state/all-control maximum. Post-designation official-track auditing gives strong zr evidence (z=8.30 versus control 5.96), while the official track moves from +3.7 to -6.4 pixels relative to the frozen predictor across the season and the closest of 160 posterior samples is still 2.90 px RMS (4.76 px maximum) away. Thus fixed-orbit and sparse-posterior scans dilute real signal. The full-window constant-offset zg test is negative because the real track drifts away from that constant position. A reduced linear drift correction fitted only to zr pixels selects ox=+5.5 px and vx=-0.12 px/day; when frozen, zg follows the same drifted track with center z=4.27 versus center-control maximum z=3.56. Fixed-track injections in zg exceed controls even at 0.05x reference flux, all 12 zr-night omission refits leave zg positive, and 8/9 near-best correction parameter sets remain positive. Thus 2023 now has modest same-survey cross-filter support, but it is parameter-sensitive/model-dependent and the season is still not counted as independent validation or a robust positive season. These post-designation audits explain the systematics but are not counted as independent validation.",
+        },
         "ztf_2025_validation": {
             "archive_availability": {
                 band: ztf2025_archive_summary(metrics)
@@ -557,7 +676,7 @@ def main():
             "smoka_reachable": subaru["smoka_https_probe"]["reachable"],
             "hsc_das_status": subaru["hsc_pdr3_das_probe"].get("status"),
         },
-        "limitations": "Summary of benchmark-scale validation. The all-sky scan is an extrapolation rather than an executed survey; Subaru validation is access-blocked; the public IGAPS/INT catalog contains a strong single-night duplicate-source association supported by orbit-consistency controls, and a post-designation JPL cross-identification confirms that source is 2010 WD81; because that database record is post-discovery truth and the INT sequence still lacks a multi-night arc, the cross-identification and MPEC astrometry cross-check are not counted as additional independent validation, and the extended scan recovers all eight official MPEC PS1 nights but remains a narrow posterior-guided benchmark rather than an all-sky archival search; single-sector scan false alarms remain contaminated by artifacts/asteroids; scan z values are empirical maxima rather than calibrated global false-alarm probabilities; production-chain circular-shift and block-permutation controls still reuse the same finite noise realizations rather than unlimited independent fresh-scramble trials, so their zero-exceedance bootstrap rates remain benchmark-scale diagnostics rather than a formal global false-alarm budget; ZTF spatial inverse-variance weighting is an interpolated empirical approximation; the 2023 ZTF season remains an unresolved injection-sensitive inconclusive/systematics-limited window.",
+        "limitations": "Summary of benchmark-scale validation. The all-sky scan is an extrapolation rather than an executed survey; Subaru validation is access-blocked; the public IGAPS/INT catalog contains a strong single-night duplicate-source association supported by orbit-consistency controls, and a post-designation JPL cross-identification confirms that source is 2010 WD81; because that database record is post-discovery truth and the INT sequence still lacks a multi-night arc, the cross-identification and MPEC astrometry cross-check are not counted as additional independent validation, and the extended scan recovers all eight official MPEC PS1 nights but remains a narrow posterior-guided benchmark rather than an all-sky archival search; single-sector scan false alarms remain contaminated by artifacts/asteroids; scan z values are empirical maxima rather than calibrated global false-alarm probabilities; production-chain circular-shift and block-permutation controls still reuse the same finite noise realizations rather than unlimited independent fresh-scramble trials, so their zero-exceedance bootstrap rates remain benchmark-scale diagnostics rather than a formal global false-alarm budget; ZTF spatial inverse-variance weighting is an interpolated empirical approximation; the 2023 ZTF season remains inconclusive because posterior-orbit extrapolation uncertainty dilutes a likely real zr signal and conservative multi-orbit controls remain high; a reference-only empirical drift correction gives positive zg cross-filter consistency, but it remains parameter-sensitive/model-dependent same-survey evidence, and post-designation official-track audits explain the systematics without counting as independent validation.",
     }
     out = ROOT / "paper-level-validation-summary.json"
     out.write_text(json.dumps(json_ready(output), separators=(",", ":"), allow_nan=False) + "\n", encoding="utf-8")

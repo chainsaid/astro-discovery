@@ -69,12 +69,26 @@ def artifact_mask(cube, raw_cube, noise, rows, strong_sigma, repeated_sigma, rep
     return mask, noise_for_mask
 
 
+def select_exposures_before_date(cube, rows, end_date):
+    if end_date is None:
+        return cube, rows
+    indices = [
+        index
+        for index, row in enumerate(rows)
+        if str(row["obsdate"])[:10] <= str(end_date)
+    ]
+    if not indices:
+        raise ValueError(f"no exposures on or before {end_date}")
+    return cube[indices], [rows[index] for index in indices]
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--stacks", type=Path, default=Path("ztf-validation-14d-all/ztf-stacks.npz"))
     parser.add_argument("--validation-metrics", type=Path, default=Path("ztf-validation-14d-all/ztf-validation-metrics.json"))
     parser.add_argument("--posterior", type=Path, default=Path("orbit-state-posterior-joint-imagelevel.json"))
     parser.add_argument("--groups", nargs="*", default=None)
+    parser.add_argument("--end-date", help="optional inclusive UTC YYYY-MM-DD cutoff applied after group selection")
     parser.add_argument("--samples", type=int, default=2)
     parser.add_argument("--workers", type=int, default=8)
     parser.add_argument("--flux-scales", type=float, nargs="+", default=[0.5, 1.0, 2.0])
@@ -92,6 +106,7 @@ def main():
 
     started = time.time()
     raw_cube, rows = load_exposures(args.stacks, args.validation_metrics, groups=args.groups)
+    raw_cube, rows = select_exposures_before_date(raw_cube, rows, args.end_date)
     states, light_time, planetary = posterior_states(args.posterior, args.samples)
     injection_state = states[0]
     dx, dy, _ = orbit_pixel_track(injection_state[2], rows, light_time=light_time, planetary=planetary, topocentric=True)
@@ -161,6 +176,7 @@ def main():
         "mode": "ZTF posterior-orbit injection-recovery sensitivity diagnostic",
         "posterior": str(args.posterior),
         "groups": [str(group) for group in args.groups] if args.groups else "all",
+        "end_date": args.end_date,
         "exposure_count": int(len(rows)),
         "injected_state": injection_state[0],
         "psf_sigma_pixel": float(args.psf_sigma_pixel),

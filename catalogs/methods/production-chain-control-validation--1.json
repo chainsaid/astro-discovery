@@ -21,5 +21,9 @@
     "https://www.anthropic.com/research/new-dwarf-planet-hidden-in-public-data"
   ],
   "title": "Production consistency-filtered cross-epoch chain controls",
-  "version": 1
+  "version": 1,
+  "speed_px_day": [
+    1.0,
+    6.0
+  ]
 }

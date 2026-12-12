@@ -867,12 +867,15 @@ def matched_random_path_calibration(candidate, numerator, inverse_variance, weig
         )
     snr_values = values[:, 0]
     finite = snr_values[np.isfinite(snr_values)]
-    if len(finite) < 10:
-        return {"random_path_score": None, "same_path_local_score": None}
-    target = float(snr_values[index])
-    random_median = float(np.median(finite))
-    random_scatter = float(pilot.mad(finite))
-    random_score = (target - random_median) / random_scatter if random_scatter > 0 else np.nan
+    target = float(snr_values[index]) if np.isfinite(snr_values[index]) else np.nan
+    if len(finite) >= 10:
+        random_median = float(np.median(finite))
+        random_scatter = float(pilot.mad(finite))
+        random_score = (target - random_median) / random_scatter if random_scatter > 0 else np.nan
+    else:
+        random_median = np.nan
+        random_scatter = np.nan
+        random_score = np.nan
     dx = dx_offsets[:, index]
     dy = dy_offsets[:, index]
     snr_map, _, _ = single_trial_matched_map(

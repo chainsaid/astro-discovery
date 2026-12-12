@@ -13,6 +13,7 @@ try:
         fixed_position_exact_matched_values,
         fixed_positions_exact_matched_values_gpu,
         gaussian_kernel1d,
+        matched_random_path_calibration,
         paper_consistency_verdict,
         prepare_matched_filter_frames,
         scan_exact_matched_cube_gpu,
@@ -111,6 +112,24 @@ class MatchedFilterScan(unittest.TestCase):
             numerator, inverse_variance, weights, tau, np.array([[7.0, 7.0]]), vxs, vys, dx, dy
         )
         self.assertAlmostEqual(float(gpu[0, 0, 2]), 0.75)
+
+    def test_random_path_calibration_retains_fixed_trial_with_sparse_velocity_coverage(self):
+        nt, ny, nx = 10, 15, 15
+        numerator = np.ones((nt, ny, nx))
+        inverse_variance = np.ones((nt, ny, nx))
+        weights = np.ones(nt)
+        tau = np.linspace(-4.5, 4.5, nt)
+        vxs = np.array([0.0, 100.0, -100.0])
+        vys = np.zeros(3)
+        dx = np.zeros((nt, 3))
+        dy = np.zeros((nt, 3))
+        candidate = {"x": 7.0, "y": 7.0, "vx": 0.0, "vy": 0.0}
+        calibration = matched_random_path_calibration(
+            candidate, numerator, inverse_variance, weights, tau, vxs, vys, dx, dy,
+        )
+        self.assertIsNone(calibration["random_path_score"])
+        self.assertIsNotNone(calibration.get("fixed_trial"))
+        self.assertTrue(np.isfinite(calibration["fixed_trial"]["raw_matched_filter_snr"]))
 
     def test_gpu_matches_cpu_when_available(self):
         try:

@@ -174,6 +174,8 @@ def main():
         "sectors": {row["sector"]: row["passed"] for row in result["sectors"]},
         "downstream_posterior_inputs": result["downstream_posterior_inputs"]["all_passed"],
     }, separators=(",", ":")), flush=True)
+    if not result["all_passed"]:
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

@@ -1017,6 +1017,51 @@ class ArchivalValidationHelpers(unittest.TestCase):
         self.assertFalse(canonical)
         self.assertNotEqual(ra, igaps_catalog_validation.CANONICAL_QUERY_RA_DEG)
 
+    def test_lineage_audit_cli_fails_when_audit_fails(self):
+        failed = {
+            "all_passed": False,
+            "sectors": [],
+            "downstream_posterior_inputs": {"all_passed": False},
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "audit.json"
+            argv = ["lineage_audit.py", "--root", tmp, "--out", str(out)]
+            with mock.patch.object(lineage_audit, "audit_lineage", return_value=failed), \
+                 mock.patch.object(sys, "argv", argv), self.assertRaises(SystemExit) as caught:
+                lineage_audit.main()
+        self.assertEqual(caught.exception.code, 1)
+
+    def test_igaps_predictive_cloud_includes_measurement_uncertainty(self):
+        posterior = {"planetary_state_least_squares": {"light_time": True}}
+        with tempfile.TemporaryDirectory() as tmp:
+            posterior_path = Path(tmp) / "posterior.json"
+            posterior_path.write_text(json.dumps(posterior), encoding="utf-8")
+            states = list(range(6))
+            positions = {
+                0: (0.0, 0.0),
+                1: (1e-7, 0.0),
+                2: (-1e-7, 0.0),
+                3: (0.0, 1e-7),
+                4: (0.0, -1e-7),
+                5: (5e-8, 5e-8),
+            }
+
+            def fake_ephemeris(state, jds, light_time=True, planetary=True):
+                ra, dec = positions[state]
+                return [{"ra_deg": ra, "dec_deg": dec} for _ in jds]
+
+            with mock.patch.object(igaps_catalog_validation, "cartesian_posterior_states", return_value=states), \
+                 mock.patch.object(igaps_catalog_validation, "int_topocentric_ephemeris", side_effect=fake_ephemeris):
+                spread = igaps_catalog_validation.posterior_predictive_spread(
+                    posterior_path, 2456899.0, 0.214 / 3600.0, 0.0, 6, measurement_sigma_arcsec=0.2
+                )
+        self.assertFalse(spread["candidate_within_central90_posterior_cloud"])
+        self.assertTrue(spread["candidate_within_posterior_plus_measurement_90"])
+        self.assertLess(
+            spread["posterior_plus_measurement_mahalanobis_radius"],
+            spread["central90_mahalanobis_radius_2d"],
+        )
+
     def test_igaps_catalog_digest_ignores_votable_timestamps(self):
         import tempfile
 

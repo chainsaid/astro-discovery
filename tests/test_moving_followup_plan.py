@@ -8,6 +8,7 @@ EXPERIMENT = Path(__file__).resolve().parents[1] / "experiments" / "tess-tno2-se
 sys.path.insert(0, str(EXPERIMENT))
 
 import moving_followup_plan as plan  # noqa: E402
+from moving_followup_plan_validation import validate_response_scan_lineage  # noqa: E402
 
 
 def test_tile_centers_cover_wide_interval():
@@ -31,6 +32,22 @@ def test_plan_windows_cover_input_points_and_radius():
 def test_velocity_radius_positive_definite():
     radius = plan.velocity_envelope_radius_deg(np.eye(2) * 0.015**2, 0.005, 1000.0, coverage_sigma=2.0)
     assert radius == pytest.approx(0.15)
+
+
+def test_followup_response_scan_lineage_rejects_stale_response(tmp_path):
+    import hashlib
+
+    scan = tmp_path / "scan.json"
+    scan.write_bytes(b"current scan")
+    stale = {"scan_metrics_sha256": "0" * 64}
+    try:
+        validate_response_scan_lineage(stale, scan)
+    except ValueError as exc:
+        assert "scan-metrics hash" in str(exc)
+    else:
+        raise AssertionError("stale tracklet response was accepted")
+    current = {"scan_metrics_sha256": hashlib.sha256(b"current scan").hexdigest()}
+    assert validate_response_scan_lineage(current, scan) == current["scan_metrics_sha256"]
 
 
 def test_tno2_moving_followup_plan_artifact():

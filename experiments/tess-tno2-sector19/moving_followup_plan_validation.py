@@ -43,6 +43,14 @@ def load_wcs(path):
         return WCS(hdul[2].header).celestial
 
 
+def validate_response_scan_lineage(response, scan_metrics_path):
+    actual = hashlib.sha256(Path(scan_metrics_path).read_bytes()).hexdigest()
+    expected = response.get("scan_metrics_sha256")
+    if expected != actual:
+        raise ValueError("tracklet-response scan-metrics hash does not match the discovery scan artifact")
+    return actual
+
+
 def production_detection(scan_metrics):
     rows = scan_metrics.get("post_selection_consistency_filtered_candidates")
     if not rows:
@@ -72,6 +80,7 @@ def main():
     discovery_wcs = load_wcs(experiment / EPOCHS["s19"]["fits"])
     response_path = experiment / "tracklet-response-tno2-validation.json"
     response = json.loads(response_path.read_text())
+    validate_response_scan_lineage(response, experiment / EPOCHS["s19"]["scan_metrics"])
     refs = [metrics["reference_epoch_btjd"] for metrics in scan_metrics.values()]
     ephemeris = TessEphemeris.load_windows(
         [(min(refs) + 2457000.0 - 15.0, max(refs) + 2457000.0 + 15.0)],

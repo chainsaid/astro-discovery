@@ -226,9 +226,12 @@ def select_fields(config: dict[str, Any], coverage_query: Callable[[float, float
     if not isinstance(scan_options, dict):
         raise ValueError("pilot.scan_options must be an object")
     scan_margin = int(scan_options.get("margin", 8))
-    if scan_margin < 0 or size <= 2 * scan_margin:
-        raise ValueError("selection.cutout_size must exceed twice the scan margin")
-    injection_enabled = bool((config["pilot"].get("stages", {}) or {}).get("injection", False))
+    stages = config["pilot"].get("stages", {}) or {}
+    scan_enabled = bool(stages.get("scan", False))
+    injection_enabled = bool(stages.get("injection", False))
+    if scan_enabled or injection_enabled:
+        if scan_margin < 0 or size <= 2 * scan_margin:
+            raise ValueError("selection.cutout_size must exceed twice the scan margin")
     if injection_enabled and size < 2 * scan_margin + 10:
         raise ValueError("selection.cutout_size is too small for scan-matched random injection positions")
     max_abs_beta = float(selection.get("max_abs_ecliptic_latitude_deg", 20.0))

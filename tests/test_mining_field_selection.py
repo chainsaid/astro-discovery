@@ -156,6 +156,16 @@ class MiningFieldSelectionTest(unittest.TestCase):
         self.assertEqual(len(values), 50)
         self.assertAlmostEqual(values[-1], 352.8)
 
+    def test_acquisition_only_selection_does_not_apply_dormant_scan_margin(self):
+        payload = selection_payload()
+        payload["grid"]["ecliptic_longitude_deg"] = {"values": [0.0]}
+        payload["selection"]["cutout_size"] = 21
+        payload["pilot"]["stages"] = {"acquire": True}
+        payload["pilot"]["scan_options"] = {"margin": 20}
+        config = dict(payload)
+        config["_path"] = Path("/tmp/selection.json")
+        self.assertEqual(select_fields(config, coverage_query=lambda ra, dec: [1, 2])["selected_field_count"], 1)
+
     def test_injection_rejects_cutouts_without_valid_random_starting_positions(self):
         payload = selection_payload()
         payload["grid"]["ecliptic_longitude_deg"] = {"values": [0.0]}

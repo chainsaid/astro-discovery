@@ -1,13 +1,16 @@
 """Sequential, resumable execution for mining pilot plans."""
 from __future__ import annotations
 
+from contextlib import ExitStack
 import hashlib
 import json
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 from typing import Iterable
+from urllib.parse import quote
 
 from .planner import PilotPlan, PlannedStage, code_inputs_for_stages
 
@@ -41,8 +44,7 @@ def input_state(path_value: str) -> dict:
     if path.exists() and path.is_file():
         stat = path.stat()
         row.update({"bytes": stat.st_size, "mtime_ns": stat.st_mtime_ns})
-        if stat.st_size <= 100 * 1024 * 1024:
-            row["sha256"] = sha256_file(path)
+        row["sha256"] = sha256_file(path)
     return row
 
 
@@ -57,7 +59,7 @@ def stage_fingerprint(plan: PilotPlan, stage: PlannedStage) -> dict:
 
 
 def fingerprint_path(plan: PilotPlan, stage: PlannedStage) -> Path:
-    safe = stage.name.replace(":", "-").replace("/", "-")
+    safe = quote(stage.name, safe="")
     return plan.work_root / "state" / f"{safe}.fingerprint.json"
 
 
@@ -69,7 +71,7 @@ def read_json(path: Path):
 
 
 def _log_path(plan: PilotPlan, stage: PlannedStage) -> Path:
-    safe = stage.name.replace(":", "-").replace("/", "-")
+    safe = quote(stage.name, safe="")
     return plan.work_root / "logs" / f"{safe}.log"
 
 
@@ -82,7 +84,7 @@ def run_stage(plan: PilotPlan, stage: PlannedStage, force: bool = False) -> dict
     fingerprint = stage_fingerprint(plan, stage)
     fingerprint["output_states"] = [input_state(value) for value in stage.outputs]
     fingerprint_file = fingerprint_path(plan, stage)
-    if outputs and not force and stage.skip_if_outputs_exist and all(path.exists() for path in outputs):
+    if outputs and not force and stage.skip_if_outputs_exist and all(path.is_file() and not path.is_symlink() for path in outputs):
         if read_json(fingerprint_file) == fingerprint:
             return {"name": stage.name, "status": "skipped-existing", "elapsed_seconds": 0.0}
     missing = _missing_inputs(stage)
@@ -92,37 +94,59 @@ def run_stage(plan: PilotPlan, stage: PlannedStage, force: bool = False) -> dict
         path.parent.mkdir(parents=True, exist_ok=True)
     log_path = _log_path(plan, stage)
     log_path.parent.mkdir(parents=True, exist_ok=True)
-    started = time.time()
-    with log_path.open("w", encoding="utf-8") as log:
-        log.write("$ " + " ".join(stage.command) + "\n\n")
-        log.flush()
-        completed = subprocess.run(
-            list(stage.command),
-            cwd=Path(__file__).resolve().parents[2],
-            stdout=log,
-            stderr=subprocess.STDOUT,
-            text=True,
-            check=False,
-        )
-    elapsed = time.time() - started
-    result = {
-        "name": stage.name,
-        "status": "completed" if completed.returncode == 0 else "failed",
-        "returncode": int(completed.returncode),
-        "elapsed_seconds": float(elapsed),
-        "log": str(log_path),
-    }
-    if completed.returncode == 0:
-        missing_outputs = [str(path) for path in outputs if not path.exists()]
-        if missing_outputs:
-            result["status"] = "failed-missing-outputs"
-            result["missing_outputs"] = missing_outputs
-        else:
-            fingerprint["optional_input_states"] = [input_state(value) for value in stage.optional_inputs]
-            fingerprint["output_states"] = [input_state(value) for value in stage.outputs]
-            fingerprint_file.parent.mkdir(parents=True, exist_ok=True)
-            fingerprint_file.write_text(json.dumps(fingerprint, separators=(",", ":"), allow_nan=False) + "\n", encoding="utf-8")
-    return result
+    started = time.monotonic()
+    # Do not let a successful exit with no new output certify files from a previous
+    # run. Preserve the last outputs if the attempted replacement fails.
+    backups = {}
+    committed = False
+    with ExitStack() as cleanup:
+        try:
+            for path in outputs:
+                backup = None
+                if path.exists() or path.is_symlink():
+                    directory = cleanup.enter_context(tempfile.TemporaryDirectory(prefix=".previous-", dir=path.parent))
+                    backup = Path(directory) / path.name
+                    path.replace(backup)
+                backups[path] = backup
+            with log_path.open("w", encoding="utf-8") as log:
+                log.write("$ " + " ".join(stage.command) + "\n\n")
+                log.flush()
+                completed = subprocess.run(
+                    list(stage.command),
+                    cwd=Path(__file__).resolve().parents[2],
+                    stdout=log,
+                    stderr=subprocess.STDOUT,
+                    text=True,
+                    check=False,
+                )
+            result = {
+                "name": stage.name,
+                "status": "completed" if completed.returncode == 0 else "failed",
+                "returncode": int(completed.returncode),
+                "elapsed_seconds": time.monotonic() - started,
+                "log": str(log_path),
+            }
+            if completed.returncode == 0:
+                missing_outputs = [str(path) for path in outputs if not path.is_file() or path.is_symlink()]
+                if missing_outputs:
+                    result["status"] = "failed-missing-outputs"
+                    result["missing_outputs"] = missing_outputs
+                else:
+                    fingerprint["optional_input_states"] = [input_state(value) for value in stage.optional_inputs]
+                    fingerprint["output_states"] = [input_state(value) for value in stage.outputs]
+                    fingerprint_file.parent.mkdir(parents=True, exist_ok=True)
+                    fingerprint_file.write_text(
+                        json.dumps(fingerprint, separators=(",", ":"), allow_nan=False) + "\n", encoding="utf-8",
+                    )
+                    committed = True
+            return result
+        finally:
+            if not committed:
+                for path, backup in backups.items():
+                    if path.is_file() or path.is_symlink():
+                        path.unlink()
+                    if backup is not None:
+                        backup.replace(path)
 
 
 def select_stages(plan: PilotPlan, only: Iterable[str] | None = None) -> list[PlannedStage]:

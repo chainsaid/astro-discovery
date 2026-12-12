@@ -108,7 +108,7 @@ class MiningPilotConfig:
 def parse_epoch(raw: dict[str, Any], base: Path) -> EpochConfig:
     _require_mapping(raw, "epoch")
     label = str(raw.get("label", ""))
-    if not label or not LABEL_RE.match(label):
+    if label in {".", ".."} or not LABEL_RE.fullmatch(label):
         raise ValueError(f"invalid epoch label {label!r}")
     fits = _resolve(base, raw.get("fits"))
     scan_metrics = _resolve(base, raw.get("scan_metrics"))
@@ -194,7 +194,7 @@ def load_config(path: str | Path) -> MiningPilotConfig:
         for field_raw in fields_raw:
             _require_mapping(field_raw, "field")
             field_label = str(field_raw.get("label", ""))
-            if not field_label or not LABEL_RE.match(field_label):
+            if field_label in {".", ".."} or not LABEL_RE.fullmatch(field_label):
                 raise ValueError(f"invalid field label {field_label!r}")
             field_epochs_raw = field_raw.get("epochs")
             if not isinstance(field_epochs_raw, list) or not field_epochs_raw:
@@ -212,6 +212,21 @@ def load_config(path: str | Path) -> MiningPilotConfig:
         labels = [epoch.label for epoch in field.epochs]
         if len(labels) != len(set(labels)):
             raise ValueError(f"epoch labels must be unique within field {field.label}")
+        if stages.get("chain"):
+            for attr, input_name in (("fits", "FITS"), ("scan_metrics", "scan metrics")):
+                if attr == "scan_metrics" and stages.get("scan"):
+                    continue  # Live scans do not consume the precomputed paths.
+                paths_by_epoch = {}
+                for epoch in field.epochs:
+                    value = getattr(epoch, attr)
+                    if value is None:
+                        continue
+                    if value in paths_by_epoch:
+                        raise ValueError(
+                            f"field {field.label}: epochs {paths_by_epoch[value]} and "
+                            f"{epoch.label} use the same {input_name} input"
+                        )
+                    paths_by_epoch[value] = epoch.label
     epochs = tuple(epoch for field in fields for epoch in field.epochs)
 
     scan_options, scan_flags = validate_scan_options(

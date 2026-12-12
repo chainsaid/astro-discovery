@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import shutil
+import tempfile
 import zipfile
 from pathlib import Path
 
@@ -33,27 +34,33 @@ def materialize_tesscut_download(download_result, out: str | Path) -> Path:
     out.parent.mkdir(parents=True, exist_ok=True)
     rows = _download_rows(download_result)
     fits_rows = [row for row in rows if row.suffix.lower() == ".fits"]
-    if fits_rows:
-        source = fits_rows[0]
-        if source.resolve() != out.resolve():
-            shutil.copyfile(source, out)
-        return out
-    zip_rows = [row for row in rows if row.suffix.lower() == ".zip"]
-    if not zip_rows:
-        raise ValueError(f"Tesscut download produced no FITS or zip artifact: {rows}")
-    extract_dir = out.parent / f"{out.stem}-extracted"
-    extract_dir.mkdir(parents=True, exist_ok=True)
-    extract_root = extract_dir.resolve()
-    with zipfile.ZipFile(zip_rows[0]) as archive:
-        for member in archive.infolist():
-            target = (extract_dir / member.filename).resolve()
-            if not target.is_relative_to(extract_root):
-                raise ValueError(f"unsafe path in Tesscut zip: {member.filename}")
-            archive.extract(member, extract_dir)
-    extracted = sorted(extract_dir.rglob("*.fits"))
-    if not extracted:
-        raise ValueError(f"Tesscut zip contained no FITS files: {zip_rows[0]}")
-    shutil.copyfile(extracted[0], out)
+    with tempfile.TemporaryDirectory(prefix=".tesscut-", dir=out.parent) as tmp:
+        staged = Path(tmp) / "cutout.fits"
+        if fits_rows:
+            source = fits_rows[0]
+            if source.resolve() == out.resolve():
+                return out
+            shutil.copyfile(source, staged)
+        else:
+            zip_rows = [row for row in rows if row.suffix.lower() == ".zip"]
+            if not zip_rows:
+                raise ValueError(f"Tesscut download produced no FITS or zip artifact: {rows}")
+            root = Path(tmp).resolve()
+            with zipfile.ZipFile(zip_rows[0]) as archive:
+                members = archive.infolist()
+                for member in members:
+                    if not (root / member.filename).resolve().is_relative_to(root):
+                        raise ValueError(f"unsafe path in Tesscut zip: {member.filename}")
+                cutouts = sorted(
+                    (member for member in members
+                     if not member.is_dir() and Path(member.filename).suffix.lower() == ".fits"),
+                    key=lambda member: member.filename,
+                )
+                if not cutouts:
+                    raise ValueError(f"Tesscut zip contained no FITS files: {zip_rows[0]}")
+                with archive.open(cutouts[0]) as src, staged.open("wb") as dst:
+                    shutil.copyfileobj(src, dst)
+        staged.replace(out)
     return out
 
 
@@ -71,10 +78,11 @@ def acquire_tess_cutout(ra_deg: float, dec_deg: float, size: int, sector: int, o
         raise ValueError(f"TESScut does not report sector {sector} for ({ra_deg}, {dec_deg}); available={available}")
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
-    download = Tesscut.download_cutouts(
-        coordinates=coordinates,
-        size=int(size),
-        sector=int(sector),
-        path=str(out.parent),
-    )
-    return materialize_tesscut_download(download, out)
+    with tempfile.TemporaryDirectory(prefix=".tesscut-download-", dir=out.parent) as download_dir:
+        download = Tesscut.download_cutouts(
+            coordinates=coordinates,
+            size=int(size),
+            sector=int(sector),
+            path=download_dir,
+        )
+        return materialize_tesscut_download(download, out)

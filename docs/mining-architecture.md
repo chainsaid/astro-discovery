@@ -119,6 +119,14 @@ triage/candidate-triage-index.json   cross-field review queue
 
 Working outputs are ignored by Git. Commit only compact metrics that are deliberately promoted into an experiment evidence chain.
 
+## Observation-channel boundaries
+
+A field/epoch label names a channel; it is not evidence that the underlying observation is unique. The pilot stores generated scans and mutable Gaia/residual caches under that channel's run directory, even when a precomputed scan is read from an external location.
+
+- The linker accepts only production scan artifacts with a matching FITS SHA-256. The scan sector and any configured sector must agree with the raw FITS header. It rejects repeated files, repeated scans, and overlapping raw TESS cadence windows within a field, including cutouts repackaged under different names. This is deliberately conservative: overlapping observations must not be represented as separate epochs in this pilot.
+- The production chain records which FITS and scan bytes were used for each epoch. Production image measurement accepts only that same pair from a truth-free chain. Regenerate older chain JSON before passing it to the measurement command; do not relabel benchmark diagnostics as production evidence.
+- TESScut starts with a clean download directory. When rerunning a stage, its previous outputs cannot satisfy the new run; if the attempt fails, the previous files are restored rather than relabeled as newly produced.
+
 ## Regression contract
 
 `experiments/tess-tno2-sector19/mining-pilot-tno2-regression.json` is a scanless regression config using the committed TNO-2 scan metrics and local FITS cutouts. Its chain stage must reproduce the frozen production chain exactly. The current smoke result is:

@@ -1133,6 +1133,7 @@ def scan_file(args):
         },
         "input_bins": int(len(source.time)),
         "retained_bins": int(len(tm)),
+        "calibrate_candidates": int(args.calibrate_candidates),
         "reference_epoch_btjd": reference_epoch,
         "ephemeris_step_hours": float(args.ephemeris_step_hours),
         "margin_px": float(args.margin),

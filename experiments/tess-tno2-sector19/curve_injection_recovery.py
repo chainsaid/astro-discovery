@@ -156,6 +156,7 @@ def reconstruction_settings(scan_metrics_path=None):
             "margin": 8,
             "noise_grid_count": 5,
             "noise_scale_factor": None,
+            "calibrate_candidates": 10,
             "oriented_velocity_grid": False,
             "epsf_solver": EPSF_SOLVER_RANK_REVEALING,
         }
@@ -179,6 +180,7 @@ def reconstruction_settings(scan_metrics_path=None):
         "margin": int(metrics.get("margin_px", 8)),
         "noise_grid_count": int(noise_calibration.get("grid_count", inferred_noise_grid)),
         "noise_scale_factor": None if noise_calibration.get("noise_scale_factor") is None else float(noise_calibration["noise_scale_factor"]),
+        "calibrate_candidates": int(metrics.get("calibrate_candidates", 10)),
         "oriented_velocity_grid": domain.get("velocity_plane", "legacy-westward") == "oriented-parallax",
         "epsf_solver": str(metrics.get("epsf_solver", EPSF_SOLVER_RANK_REVEALING)),
     }
@@ -355,7 +357,7 @@ def main():
                 "input_total_e_per_s": total_flux,
                 "recovered": match is not None and match["rank"] <= 5,
                 "consistency_filtered_recovered": (
-                    match is not None and match["rank"] <= 10
+                    match is not None and match["rank"] <= int(settings["calibrate_candidates"])
                     and consistency_verdict is not None and consistency_verdict["passed"]
                 ),
                 "match": match,

@@ -176,10 +176,11 @@ def select_physical_chain(production_chain_metrics, physical_chain_rank=1):
     if physical_chain_rank < 1:
         raise ValueError("physical_chain_rank must be positive")
     chains = production_chain_metrics.get("top_physical_chains") or []
-    matches = [row for row in chains if int(row.get("physical_chain_rank", -1)) == physical_chain_rank]
-    if len(matches) == 1:
-        return matches[0]
-    if physical_chain_rank == 1 and production_chain_metrics.get("top_physical_chain"):
+    if chains:
+        matches = [row for row in chains if int(row.get("physical_chain_rank", -1)) == physical_chain_rank]
+        if len(matches) == 1:
+            return matches[0]
+    elif physical_chain_rank == 1 and production_chain_metrics.get("top_physical_chain"):
         return production_chain_metrics["top_physical_chain"]
     raise ValueError(f"production-chain metrics do not contain exactly one physical chain rank {physical_chain_rank}")
 

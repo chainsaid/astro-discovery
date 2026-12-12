@@ -16,6 +16,12 @@ from production_chain_validation import annotate_benchmark
 def annotate_chain_artifact(chain_metrics, truth_scores, truth_score_files=None):
     if chain_metrics.get("schema") != "tno2-production-chain-validation-v2-truthfree":
         raise ValueError("chain diagnostics require a truth-free production-chain artifact")
+    bad_scores = sorted(
+        label for label, score in truth_scores.items()
+        if score.get("schema") != "tno2-scan-truth-score-v1"
+    )
+    if bad_scores:
+        raise ValueError(f"benchmark truth scores have unsupported schema for epochs: {bad_scores}")
     annotated = annotate_benchmark(copy.deepcopy(chain_metrics.get("top_physical_chains", [])), truth_scores)
     result = copy.deepcopy(chain_metrics)
     result.update({

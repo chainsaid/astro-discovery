@@ -281,14 +281,18 @@ def summarize_chain_bootstrap(prepared, templates, jobs, expected_count, ra_ref,
                 chi2_values.append(chi2)
                 if observed_chi2 is not None and chi2 <= float(observed_chi2):
                     exceedances += 1
-                entry = (-chi2, int(row["trial"]), row)
+                trial = int(row["trial"])
+                entry = (-chi2, -trial, row)
                 if len(best_heap) < 10:
                     heapq.heappush(best_heap, entry)
-                elif entry[0] > best_heap[0][0]:
+                elif entry[:2] > best_heap[0][:2]:
                     heapq.heapreplace(best_heap, entry)
             if progress_interval and count % int(progress_interval) == 0:
                 print(f"evaluated chain controls: {count}/{expected_count}", flush=True)
-        finite_rows = sorted((entry[2] for entry in best_heap), key=lambda item: item["chi2"])
+        finite_rows = sorted(
+            (entry[2] for entry in best_heap),
+            key=lambda item: (item["chi2"], int(item["trial"])),
+        )
         return {
             "count": count,
             "expected_count": int(expected_count),

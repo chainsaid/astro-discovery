@@ -635,7 +635,7 @@ class ArchivalValidationHelpers(unittest.TestCase):
         jobs = ((index, [index]) for index in range(5))
 
         def fake_scan(job):
-            chi2 = [None, 5.0, 1.0, 9.0, 3.0][job[0]]
+            chi2 = [None, 5.0, 1.0, 1.0, 3.0][job[0]]
             return {"trial": job[0], "source_trials": job[1], "chi2": chi2, "chain_count": int(chi2 is not None)}
 
         with mock.patch.object(chain_false_alarm, "_scan_chain_bootstrap", side_effect=fake_scan):
@@ -646,9 +646,22 @@ class ArchivalValidationHelpers(unittest.TestCase):
         self.assertEqual(summary["count"], 5)
         self.assertEqual(summary["empty_count"], 1)
         self.assertEqual(summary["finite_count"], 4)
-        self.assertEqual(summary["exceedances"], 2)
-        self.assertEqual([row["chi2"] for row in summary["best_finite_rows"]], [1.0, 3.0, 5.0, 9.0])
-        self.assertEqual(chain_false_alarm.chi2_values_summary(summary["chi2_values"])["median"], 4.0)
+        self.assertEqual(summary["exceedances"], 3)
+        self.assertEqual([row["chi2"] for row in summary["best_finite_rows"]], [1.0, 1.0, 3.0, 5.0])
+        self.assertEqual([row["trial"] for row in summary["best_finite_rows"]], [2, 3, 4, 1])
+        self.assertEqual(chain_false_alarm.chi2_values_summary(summary["chi2_values"])["median"], 2.0)
+
+        tie_jobs = ((index, [index]) for index in range(12))
+        with mock.patch.object(
+            chain_false_alarm,
+            "_scan_chain_bootstrap",
+            side_effect=lambda job: {"trial": job[0], "source_trials": job[1], "chi2": 1.0, "chain_count": 1},
+        ):
+            tie_summary = chain_false_alarm.summarize_chain_bootstrap(
+                [], [], tie_jobs, 12, 0.0, 0.0, 0.003, 0.0002,
+                workers=1, observed_chi2=0.0,
+            )
+        self.assertEqual([row["trial"] for row in tie_summary["best_finite_rows"]], list(range(10)))
 
     def test_two_exposure_group_retains_cube_without_robust_stack(self):
         rows = [

@@ -64,8 +64,6 @@ def select_chain_for_archive(link_metrics, physical_chain_rank=1):
         return matches[0]
     if rank == 1 and not rows and link_metrics.get("top_physical_chain"):
         return link_metrics["top_physical_chain"]
-    if rank == 1 and link_metrics.get("top_physical_chain") and int(link_metrics["top_physical_chain"].get("physical_chain_rank", 1)) == 1:
-        return link_metrics["top_physical_chain"]
     raise ValueError(f"chain metrics do not contain exactly one physical chain rank {rank}")
 
 
@@ -225,11 +223,11 @@ def parse_ztf_metadata_rows(text):
 
 
 def query_ztf_metadata_tap(ra, dec, size_deg, jd_min, jd_max, cache_path, fields=None, timeout=240):
-    """Query current ZTF image metadata through IRSA TAP using fixed target fields.
+    """Query current ZTF image metadata through IRSA TAP.
 
-    The TAP cone/center search is slow for month-scale moving-object windows, so
-    this experiment queries the small set of ZTF fields covering the TNO-2
-    opposition track and filters exact quadrant footprints locally.
+    Explicit field lists remain available for fixed-target archival experiments.
+    Without them, use a padded exposure-center RA/Dec box appropriate for a
+    generalized moving candidate and filter exact quadrant footprints locally.
     """
     fields = None if fields is None else tuple(int(field) for field in fields)
     query = {
@@ -559,7 +557,6 @@ def automatic_jd_window(fits_metrics_epochs, window_epoch_label, pad_days=2.0):
         "scan_time_offset_range_days": [float(min(offsets)), float(max(offsets))],
         "pad_days": float(pad_days),
     }
-
 
 
 def main():

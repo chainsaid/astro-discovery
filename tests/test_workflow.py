@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from astro_discovery import CatalogError, curate, discover, record_outcome
+from astro_discovery import CatalogError, curate, discover, record_outcome, validate
 
 def region(ra=359.9):
     return dict(ra=ra, dec=2, radius=.2, start="2019-12-01", end="2019-12-03")
@@ -24,6 +24,13 @@ class Workflow(unittest.TestCase):
         self.h=rec("hypotheses","slow",discovery=region(.1),validation=region(.1),discovery_capabilities=["ffi"],validation_capabilities=["astrometry"],speed_px_day=[2,3],prediction="A source follows the track.",alternative="A residual mimics motion.",rejection="A sufficiently deep holdout rules out the signal.")
         for x in [self.data,self.method,self.h]:
             self.assertTrue(curate(self.root,x))
+
+    def test_repository_catalogs_validate(self):
+        catalog_root = Path(__file__).resolve().parents[1] / "catalogs"
+        records = sorted(catalog_root.glob("*/*.json"))
+        self.assertGreater(len(records), 0)
+        for path in records:
+            validate(json.loads(path.read_text(encoding="utf-8")))
 
     def test_incremental_reopen_and_no_duplicates(self):
         self.assertFalse(curate(self.root,self.h))

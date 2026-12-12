@@ -22,6 +22,7 @@ from ztf_validate import ZTF_OUTPUT_CD_DEG_PIXEL, robust_mad
 # The CD fallbacks below are only for legacy unresampled archive metrics.
 ZTF_CD_DEG_PIXEL = ZTF_OUTPUT_CD_DEG_PIXEL
 ZTF_CD_INVERSE = np.linalg.inv(ZTF_CD_DEG_PIXEL)
+DEFAULT_POSTERIOR = Path("orbit-state-posterior-joint-imagelevel.json")
 
 
 def row_cd_inverse(row):
@@ -463,7 +464,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--stacks", type=Path, default=Path("ztf-validation-14d-all/ztf-stacks.npz"))
     parser.add_argument("--validation-metrics", type=Path, default=Path("ztf-validation-14d-all/ztf-validation-metrics.json"))
-    parser.add_argument("--posterior", type=Path, default=Path("orbit-posterior-metrics.json"))
+    parser.add_argument("--posterior", type=Path, default=DEFAULT_POSTERIOR)
     parser.add_argument("--groups", nargs="*", default=None)
     parser.add_argument("--samples", type=int, default=40)
     parser.add_argument("--workers", type=int, default=6)

@@ -23,6 +23,10 @@ try:
     import ztf_subset_validation
     import ztf_ablation_validation
     import ztf_injection_recovery
+    import ztf_cross_filter_check
+    import ztf_official_track_audit
+    import ztf_posterior_track_coverage
+    import ztf_empirical_track_crossfilter
     import ztf_validate
     import jpl_smallbody_identification
     import mpec_crosscheck
@@ -176,11 +180,126 @@ class ArchivalValidationHelpers(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "backend unavailable"):
                 ztf_validate.query_ztf_metadata(80.0, 38.0, 0.1, 1.0, 2.0, Path("unused-cache.csv"))
 
+    def test_ztf_posterior_scan_defaults_to_imagelevel_cartesian_posterior(self):
+        self.assertEqual(
+            ztf_posterior_scan.DEFAULT_POSTERIOR.name,
+            "orbit-state-posterior-joint-imagelevel.json",
+        )
+
     def test_injection_peak_localization_accepts_exactly_centered_peak(self):
         self.assertTrue(ztf_injection_recovery.peak_within_pixels({"x": 0.0, "y": 0.0}))
         self.assertTrue(ztf_injection_recovery.peak_within_pixels({"x": -2.0, "y": 1.5}))
         self.assertFalse(ztf_injection_recovery.peak_within_pixels({"x": 2.5, "y": 0.0}))
         self.assertFalse(ztf_injection_recovery.peak_within_pixels({"x": None, "y": 0.0}))
+
+    def test_date_filtered_exposure_selection(self):
+        cube = np.arange(12).reshape(3, 2, 2)
+        rows = [
+            {"obsdate": "2023-11-03 08:00:00+00"},
+            {"obsdate": "2023-11-05 08:00:00+00"},
+            {"obsdate": "2023-11-13 08:00:00+00"},
+        ]
+        selected, selected_rows = ztf_cross_filter_check.select_exposures_by_date(
+            cube, rows, end_date="2023-11-05"
+        )
+        self.assertEqual([row["obsdate"][:10] for row in selected_rows], ["2023-11-03", "2023-11-05"])
+        self.assertTrue(np.array_equal(selected, cube[:2]))
+        selected, selected_rows = ztf_cross_filter_check.select_exposures_by_date(
+            cube, rows, end_date="2023-11-13", omit_date="2023-11-05"
+        )
+        self.assertEqual([row["obsdate"][:10] for row in selected_rows], ["2023-11-03", "2023-11-13"])
+        self.assertTrue(np.array_equal(selected, cube[[0, 2]]))
+        selected, selected_rows = ztf_injection_recovery.select_exposures_before_date(
+            cube, rows, "2023-11-05"
+        )
+        self.assertEqual(len(selected_rows), 2)
+        self.assertTrue(np.array_equal(selected, cube[:2]))
+
+    def test_cross_filter_aperture_flux_recovers_injected_total_flux(self):
+        shape = (1, 41, 41)
+        yy, xx = np.indices(shape[1:])
+        center_x = (shape[2] - 1) / 2.0
+        center_y = (shape[1] - 1) / 2.0
+        total_flux = 12.0
+        image = total_flux / (2.0 * np.pi) * np.exp(-0.5 * ((xx - center_x) ** 2 + (yy - center_y) ** 2))
+        cube = image.reshape(shape)
+        profile = ztf_cross_filter_check.aperture_flux_profile(cube[0])
+        self.assertAlmostEqual(profile["flux_by_radius"]["3"], total_flux, delta=0.2)
+        self.assertAlmostEqual(profile["background_median_per_pixel"], 0.0, places=7)
+
+    def test_fixed_track_scan_detects_central_point_source(self):
+        rng = np.random.default_rng(1)
+        shape = (2, 81, 81)
+        yy, xx = np.indices(shape[1:])
+        center_x = (shape[2] - 1) / 2.0
+        center_y = (shape[1] - 1) / 2.0
+        cube = rng.normal(0.0, 0.02, size=shape)
+        cube += 3.0 * np.exp(-0.5 * ((xx - center_x) ** 2 + (yy - center_y) ** 2))[None, :, :]
+        inverse_variance = np.ones(shape)
+        result = ztf_official_track_audit.scan_fixed_track(
+            cube, inverse_variance, np.zeros(shape[0]), np.zeros(shape[0])
+        )
+        self.assertGreater(result["target"]["center_z"], 10.0)
+        self.assertGreater(result["target"]["center_z"], result["control_center_max_z"])
+
+    def test_empirical_track_correction_is_linear_in_time(self):
+        dx, dy = ztf_empirical_track_crossfilter.correction_track(
+            np.array([1.0, 2.0]), np.array([-1.0, -2.0]), np.array([0.0, 10.0]), (5.5, -0.12, -0.5, 0.01)
+        )
+        self.assertTrue(np.allclose(dx, [6.5, 6.3]))
+        self.assertTrue(np.allclose(dy, [-1.5, -2.4]))
+
+    def test_empirical_correction_scan_recovers_linear_drift(self):
+        rng = np.random.default_rng(3)
+        shape = (3, 81, 81)
+        yy, xx = np.indices(shape[1:])
+        center_x = (shape[2] - 1) / 2.0
+        center_y = (shape[1] - 1) / 2.0
+        time_days = np.array([0.0, 10.0, 20.0])
+        cube = rng.normal(0.0, 0.01, size=shape)
+        for index, tval in enumerate(time_days):
+            x0 = center_x + 2.0 + 0.1 * tval
+            cube[index] += 3.0 * np.exp(-0.5 * ((xx - x0) ** 2 + (yy - center_y) ** 2))
+        grid = [
+            (ox, vx, 0.0, 0.0)
+            for ox in (1.0, 2.0)
+            for vx in (0.0, 0.1)
+        ]
+        result = ztf_empirical_track_crossfilter.scan_correction_family(
+            cube, np.ones(shape), np.zeros(3), np.zeros(3), time_days, grid,
+            workers=1, include_controls=False,
+        )
+        self.assertEqual(result["best_target"]["ox"], 2.0)
+        self.assertAlmostEqual(result["best_target"]["vx"], 0.1)
+        self.assertEqual(result["best_target"]["peak_xy"], [0.0, 0.0])
+
+    def test_empirical_fixed_track_evaluation_detects_central_point_source(self):
+        rng = np.random.default_rng(2)
+        shape = (2, 81, 81)
+        yy, xx = np.indices(shape[1:])
+        center_x = (shape[2] - 1) / 2.0
+        center_y = (shape[1] - 1) / 2.0
+        cube = rng.normal(0.0, 0.02, size=shape)
+        cube += 3.0 * np.exp(-0.5 * ((xx - center_x) ** 2 + (yy - center_y) ** 2))[None, :, :]
+        inverse_variance = np.ones(shape)
+        result = ztf_empirical_track_crossfilter.evaluate_fixed_track(
+            cube, inverse_variance, np.zeros(shape[0]), np.zeros(shape[0])
+        )
+        self.assertGreater(result["target_center_z"], 10.0)
+        self.assertGreater(result["target_center_z"], result["control_center_max_z"])
+
+    def test_posterior_track_coverage_preserves_state_names(self):
+        rows = [{"jd": 1.0}]
+        with mock.patch.object(
+            ztf_posterior_track_coverage, "official_pixel_track", return_value=(np.zeros(1), np.zeros(1), [])
+        ), mock.patch.object(
+            ztf_posterior_track_coverage, "posterior_states", return_value=([("least_squares", None, "state")], True, True)
+        ), mock.patch.object(
+            ztf_posterior_track_coverage, "orbit_pixel_track", return_value=(np.zeros(1), np.zeros(1), [])
+        ):
+            result = ztf_posterior_track_coverage.coverage(rows, "unused.json", 0)
+        self.assertEqual(result["best_state"]["state_name"], "least_squares")
+        self.assertEqual(result["best_state"]["rms_separation_pixel"], 0.0)
 
     def test_ztf_tap_metadata_query_parses_and_caches_rows(self):
         columns = ztf_validate.ZTF_TAP_COLUMNS.split(",")

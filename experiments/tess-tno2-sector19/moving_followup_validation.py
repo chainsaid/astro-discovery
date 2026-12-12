@@ -100,8 +100,22 @@ def main():
             "corrected_orbit_error_px": orbit_error / pixel_scale,
             "raw_scan_error_deg": raw_error,
             "raw_scan_error_px": raw_error / pixel_scale,
-            "linear_within_centered_85px_cutout": bool(corrected_error / pixel_scale <= 42.5),
-            "orbit_within_centered_85px_cutout": bool(orbit_error / pixel_scale <= 42.5),
+            "corrected_linear_abs_error_px": [
+                abs(corrected_linear[label]["x"] - float(actual["x"])),
+                abs(corrected_linear[label]["y"] - float(actual["y"])),
+            ],
+            "corrected_orbit_abs_error_px": [
+                abs(corrected_orbit[label]["x"] - float(actual["x"])),
+                abs(corrected_orbit[label]["y"] - float(actual["y"])),
+            ],
+            "linear_within_centered_85px_cutout": bool(max(
+                abs(corrected_linear[label]["x"] - float(actual["x"])),
+                abs(corrected_linear[label]["y"] - float(actual["y"])),
+            ) <= 42.5),
+            "orbit_within_centered_85px_cutout": bool(max(
+                abs(corrected_orbit[label]["x"] - float(actual["x"])),
+                abs(corrected_orbit[label]["y"] - float(actual["y"])),
+            ) <= 42.5),
         }
     envelope = prediction_envelope(
         detection, scan_metrics["s19"], wcs["s19"], target_epochs, wcs, ephemeris, tangent_reference,

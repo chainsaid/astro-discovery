@@ -85,11 +85,12 @@ class MovingFollowupTest(unittest.TestCase):
         artifact = json.loads((EXPERIMENT / "moving-followup-tno2-validation.json").read_text(encoding="utf-8"))
         self.assertEqual(artifact["schema"], "astro-moving-followup-validation-v1")
         self.assertTrue(artifact["interpretation"]["corrected_orbit_geometry_feasible_for_85px_followup"])
-        self.assertFalse(artifact["interpretation"]["corrected_linear_geometry_feasible_for_85px_followup"])
+        self.assertTrue(artifact["interpretation"]["corrected_linear_geometry_feasible_for_85px_followup"])
         self.assertTrue(artifact["interpretation"]["raw_scan_coefficients_are_not_followup_ephemerides"])
         comparisons = artifact["comparisons"]
         self.assertLess(comparisons["s59"]["corrected_orbit_error_px"], 42.5)
         self.assertLess(comparisons["s73"]["corrected_orbit_error_px"], 42.5)
+        self.assertLess(max(comparisons["s73"]["corrected_linear_abs_error_px"]), 42.5)
         self.assertGreater(comparisons["s73"]["corrected_linear_error_px"], 42.5)
         self.assertGreater(comparisons["s73"]["raw_scan_error_px"], 1000.0)
         envelope = artifact["prediction_envelope"]

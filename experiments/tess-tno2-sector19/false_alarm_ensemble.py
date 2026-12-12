@@ -372,7 +372,18 @@ def evaluate_file(args):
         "elapsed_seconds": float(elapsed),
         "scan_backend": "cpu-numba" if args.cpu else "gpu-cupy-float32",
         "threshold_z": float(target_z),
-        "threshold_source": (("post-selection benchmark target production raw-scan z when available" if args.production_candidates_only else "post-selection benchmark target two-stage normalized scan z when available") if scan_metrics is not None else "manual threshold"),
+        "threshold_source": (
+            "post-selection benchmark truth-score production raw-scan z when available"
+            if truth_score_metrics is not None and args.production_candidates_only
+            else "post-selection benchmark truth-score two-stage normalized scan z when available"
+            if truth_score_metrics is not None
+            else "post-selection benchmark target production raw-scan z when available"
+            if scan_metrics is not None and args.production_candidates_only
+            else "post-selection benchmark target two-stage normalized scan z when available"
+            if scan_metrics is not None
+            else "manual threshold"
+        ),
+        "truth_score": str(args.truth_score) if getattr(args, "truth_score", None) is not None else None,
         "empirical_exceedances": int(exceed),
         "empirical_one_sided_rate_plus_one": float(empirical),
         **consistency_control_summary(rows, control_candidates, target_z, args.production_candidates_only),

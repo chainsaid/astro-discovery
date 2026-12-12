@@ -179,8 +179,14 @@ From the repository root:
 
 # Execute or resume a run. Existing stage outputs are reused only when their stage
 # fingerprint matches; fingerprints cover command, config, scanner/orchestrator code,
-# and input state. Rebuildable measurement/injection caches are optional fingerprint inputs:
-# they may be absent on a cold run, but later changes still invalidate dependent outputs.
+# and input state. Experiment-script fingerprints include the script and its transitive
+# flat local Python dependencies rather than every experiment script. Small inputs are
+# content-hashed; inputs larger than 100 MiB use
+# size plus nanosecond mtime for cache invalidation because the science-stage
+# validators content-bind immutable FITS where required. Repeated inputs are hashed
+# at most once per runner invocation. Rebuildable measurement/injection caches are
+# optional fingerprint inputs: they may be absent on a cold run, but later changes
+# still invalidate dependent outputs.
 .venv/bin/python -m astro_discovery.mining run experiments/tess-tno2-sector19/mining-pilot-tno2-regression.json
 
 # Rerun one stage, assuming inputs already exist.
@@ -204,7 +210,23 @@ fields/<field>/archive/                   screened archive validations and index
 triage/candidate-triage-index.json        cross-field review queue
 ```
 
-Working outputs are ignored by Git. Commit only compact metrics that are deliberately promoted into an experiment evidence chain.
+Working outputs are ignored by Git. Commit only compact metrics that are deliberately promoted into an experiment evidence chain. `experiments/tess-tno2-sector19/mining_pilot_summary.py` summarizes scan consistency, injection completeness, chain/triage/archive states, approximate unique area, and missing epochs into compact schema `astro-mining-pilot-summary-v1` without reading benchmark truth.
+
+## Controlled v0 pilot outcome
+
+The first ten-field/30-epoch ecliptic pilot completed acquisition, corrected partial-coverage scanning, scan-matched injection, chain, screening, measurement, and archive-index stages with no missing scan or injection epochs. The compact machine-readable result is `experiments/tess-tno2-sector19/mining-pilot-ecliptic-multiepoch-v0-summary.json`.
+
+Key outcomes:
+
+- approximate nonoverlapping unique sky area: 2.443 deg²;
+- retained time bins: 4775/5592 (85.4%), with partial-cutout finite fractions as low as 0.847 handled explicitly;
+- injection recovery: 52/60 at flux 0.8, 59/60 at flux 1.5, and 60/60 at flux 3.0;
+- scan consistency funnel: 300 calibrated top candidate rows, 106 with calibrated S/N at least 7, and 8 isolated single-epoch consistency passers; dominant rejections were flux-shape chi2 (224), calibrated S/N (194), and strongest-segment ablation (116);
+- zero complete cross-epoch chains and zero physical chains, so all 30 measurement artifacts are explicit `unavailable` artifacts and all 30 archive validations are explicit `skipped` artifacts rather than silent omissions.
+
+The only field with passers in two epochs was field-006 (s1 and s95). A manual truth-free two-epoch diagnostic linked those positions only with a poor chi2 of 535.4 for 3 dof. Its s68 prediction was pixel approximately (66.5, 49.3) with velocity approximately (1.63, -0.02) px/day; no s68 scan candidate matched both position and velocity. The nearest spatial candidate was 4.16 px away with velocity (1.48, -0.49), while the closest x-velocity candidate was 7.84 px away with velocity (1.62, +0.74). This is therefore not currently a reviewable lead. The other six passers are isolated single-epoch detections and are not discovery leads without cross-epoch lineage. Inputs, positions, residuals, prediction, and nearest s68 candidates are recorded compactly in `experiments/tess-tno2-sector19/mining-pilot-ecliptic-multiepoch-v0-field006-twoepoch-diagnostic.json`.
+
+This null result is a useful calibration outcome, not a failure of execution: it shows that the pipeline can complete batch scanning and reject artifact-like or unlinked high-S/N scan events before archive work is wasted. It is not an all-sky non-detection constraint because the pilot covers only about 2.44 deg² and uses conditional empirical scan statistics.
 
 ## Observation-channel boundaries
 
@@ -241,12 +263,12 @@ Solved now:
 - screened ranked-chain ZTF archive validation with explicit skipped/failed states;
 - lineage-linked measurement of configurable physical-chain ranks, with explicit unavailable artifacts when a field has fewer physical chains than requested;
 - explicit post-selection benchmark namespace;
-- ordered execution with resumable outputs, per-stage input/output fingerprint invalidation, optional rebuildable-cache provenance, and content hashes;
+- ordered execution with resumable outputs, per-stage input/output fingerprint invalidation, transitive script-dependency fingerprints, optional rebuildable-cache provenance, small-input content hashes, large-input size/mtime invalidation, and repeated-input hash reuse;
 - a regression path proving the existing TNO-2 chain survives the new architecture.
 
 Still open before scale-up:
 
-1. **Batch acquisition.** TESScut acquisition is sequential and unthrottled; a real pilot needs stronger checksum and partial-failure handling. Field-selection coverage queries have retry/delay/cache controls, but image acquisition does not yet enforce them.
+1. **Batch acquisition/data lifecycle.** TESScut acquisition is sequential and unthrottled; a real pilot needs stronger checksum and partial-failure handling. Field-selection coverage queries have retry/delay/cache controls, but image acquisition does not yet enforce them. Raw cutouts also remain on disk after scanning, so large batches still need either chunked execution with manual cleanup or an evidence-safe retention/cleanup stage.
 2. **Scan kernel extraction.** CPU/GPU kernels remain inside experiment scripts. Extract them only after pilot throughput measurements show which interface is actually needed.
 3. **Additional archives.** PS1/IGAPS validation remains expert-driven and posterior-guided; only ZTF has a generalized adapter.
 4. **Formal coverage and false-alarm semantics.** Mining-pilot scan/control/injection statistics remain conditional empirical diagnostics, not all-sky probabilities.

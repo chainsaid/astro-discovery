@@ -87,7 +87,7 @@ def summarize_scan_metrics(rows):
     }
 
 
-def summarize_injections(rows, fluxes):
+def summarize_injections(rows, fluxes, expected_epoch_counts=None):
     by_flux = {}
     missing_epoch_count = 0
     for flux in fluxes:
@@ -125,7 +125,12 @@ def summarize_injections(rows, fluxes):
                         "count": summary.get("count"),
                     })
         joint_estimates = {}
+        incomplete_joint_fields = []
         for field_label, epoch_fractions in sorted(consistency_epoch_fractions.items()):
+            expected_count = None if expected_epoch_counts is None else expected_epoch_counts.get(field_label)
+            if expected_count is not None and len(epoch_fractions) < int(expected_count):
+                incomplete_joint_fields.append(field_label)
+                continue
             joint = 1.0
             for fraction in epoch_fractions.values():
                 joint *= fraction
@@ -142,6 +147,7 @@ def summarize_injections(rows, fluxes):
             "consistency_incomplete_epochs": consistency_incomplete_epochs,
             "independent_epoch_joint_recovery_estimate": {
                 "by_field": joint_estimates,
+                "incomplete_fields": incomplete_joint_fields,
                 "mean": float(np.mean(joint_values)) if joint_values else None,
                 "min": min(joint_values) if joint_values else None,
                 "max": max(joint_values) if joint_values else None,
@@ -228,7 +234,8 @@ def build_summary(config_path):
         side = (max(sizes) if sizes else 85.0) * pixel_scale
         approximate_field_areas.append(side * side)
     scan_summary = summarize_scan_metrics(scan_rows)
-    injection_summary = summarize_injections(injection_rows, config.injection.fluxes) if injection_enabled else {"by_flux": {}, "missing_flux_summary_count": 0}
+    expected_epoch_counts = {field.label: len(field.epochs) for field in config.fields}
+    injection_summary = summarize_injections(injection_rows, config.injection.fluxes, expected_epoch_counts) if injection_enabled else {"by_flux": {}, "missing_flux_summary_count": 0}
     return {
         "schema": SUMMARY_SCHEMA,
         "config_name": config.name,

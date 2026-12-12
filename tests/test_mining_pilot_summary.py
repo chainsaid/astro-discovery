@@ -136,6 +136,23 @@ class MiningPilotSummaryTest(unittest.TestCase):
             self.assertFalse(summary["fields"][0]["archive_index_present"])
 
 
+    def test_joint_injection_estimate_omits_fields_with_missing_epochs(self):
+        metrics = {"flux_summary": {"0.8": {
+            "count": 2,
+            "recovered": 2,
+            "recovery_fraction": 1.0,
+            "consistency_filtered_recovered": 2,
+            "consistency_filtered_recovery_fraction": 1.0,
+        }}}
+        summary = mining_pilot_summary.summarize_injections(
+            [("field-a", "s1", metrics)], [0.8], {"field-a": 2},
+        )
+        joint = summary["by_flux"]["0.8"]["independent_epoch_joint_recovery_estimate"]
+        self.assertEqual(joint["by_field"], {})
+        self.assertEqual(joint["incomplete_fields"], ["field-a"])
+        self.assertIsNone(joint["mean"])
+
+
 
 if __name__ == "__main__":
     unittest.main()

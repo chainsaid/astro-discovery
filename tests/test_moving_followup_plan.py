@@ -27,6 +27,10 @@ def test_plan_windows_cover_input_points_and_radius():
     assert len(result["windows"]) >= 2
     for point in points:
         assert any(plan.window_contains(window, point["ra_deg"], point["dec_deg"]) for window in result["windows"])
+    for xi in result["inflated_bounds_deg"]["xi"]:
+        for eta in result["inflated_bounds_deg"]["eta"]:
+            ra, dec = plan.inverse_tangent_offsets(xi, eta, result["reference_ra_deg"], result["reference_dec_deg"])
+            assert any(plan.window_contains(window, ra, dec) for window in result["windows"])
 
 
 def test_velocity_radius_positive_definite():

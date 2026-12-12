@@ -77,6 +77,8 @@ def plan_tangent_windows(points, radius_deg, window_width_deg, reference_ra_deg,
                 "window_index": len(windows),
                 "tile_x_index": xi,
                 "tile_y_index": yi,
+                "reference_ra_deg": float(reference_ra_deg),
+                "reference_dec_deg": float(reference_dec_deg),
                 "center_ra_deg": ra,
                 "center_dec_deg": dec,
                 "center_xi_deg": float(x),
@@ -103,5 +105,14 @@ def plan_tangent_windows(points, radius_deg, window_width_deg, reference_ra_deg,
 
 
 def window_contains(window, ra_deg, dec_deg):
+    if "reference_ra_deg" in window and "tangent_bounds_deg" in window:
+        xi, eta = tangent_offsets(ra_deg, dec_deg, window["reference_ra_deg"], window["reference_dec_deg"])
+        x_bounds = window["tangent_bounds_deg"]["xi"]
+        y_bounds = window["tangent_bounds_deg"]["eta"]
+        tolerance = 1e-12
+        return bool(
+            x_bounds[0] - tolerance <= xi <= x_bounds[1] + tolerance
+            and y_bounds[0] - tolerance <= eta <= y_bounds[1] + tolerance
+        )
     xi, eta = tangent_offsets(ra_deg, dec_deg, window["center_ra_deg"], window["center_dec_deg"])
     return bool(abs(xi) <= 0.5 * float(window["width_deg"]) and abs(eta) <= 0.5 * float(window["height_deg"]))

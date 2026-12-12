@@ -462,15 +462,16 @@ def generate_pilot(selection_path: str | Path, out: str | Path, metrics_out: str
         result["pilot_config_status"] = "not-generated-no-selected-fields"
         write_json(metrics_out, result)
         return {"pilot_config": None, "selection_result": result}
+    output_path = Path(out).expanduser().resolve()
     pilot = pilot_config_from_selection(
         result,
         config["pilot"],
         template_base=config["_path"].parent,
-        output_base=Path(out).expanduser().resolve().parent,
+        output_base=output_path.parent,
     )
     from .config import load_config
 
-    write_json_atomic(out, pilot, validate=load_config)
+    write_json_atomic(output_path, pilot, validate=load_config)
     result["pilot_config_status"] = "generated-and-validated"
     write_json(metrics_out, result)
     return {"pilot_config": pilot, "selection_result": result}

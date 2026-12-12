@@ -113,6 +113,26 @@ class MiningFieldSelectionTest(unittest.TestCase):
             self.assertEqual(loaded.work_root, root / "mining-runs/test-pilot")
             self.assertEqual(loaded.ephemeris_cache, root / "tess-ephemeris-cache")
 
+    def test_symlinked_output_updates_target_and_preserves_rebased_paths(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            payload = selection_payload()
+            payload["grid"]["ecliptic_longitude_deg"] = {"values": [0.0]}
+            selection_path = root / "selection.json"
+            selection_path.write_text(json.dumps(payload), encoding="utf-8")
+            target_dir = root / "generated" / "real"
+            target_dir.mkdir(parents=True)
+            target = target_dir / "pilot.json"
+            link = root / "linked-pilot.json"
+            link.symlink_to(target)
+            generate_pilot(selection_path, link, root / "metrics.json", coverage_query=lambda ra, dec: [1, 2, 59])
+            self.assertTrue(link.is_symlink())
+            self.assertEqual(link.resolve(), target)
+            self.assertTrue(target.is_file())
+            loaded = load_config(link)
+            self.assertEqual(loaded.experiment_dir, root)
+            self.assertEqual(loaded.work_root, root / "mining-runs/test-pilot")
+
     def test_failed_regeneration_preserves_previous_valid_pilot(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

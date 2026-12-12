@@ -35,6 +35,7 @@ try:
     import ps1_orbit_sensitivity
     import ps1_extended_control_summary
     import joint_state_posterior
+    import independent_posterior_convergence
     import orbit_fit
     import orbit_state_posterior
     import posterior_initial_covariance
@@ -1450,6 +1451,148 @@ class ArchivalValidationHelpers(unittest.TestCase):
         )
         self.assertLess(stationary_rhat, 1.1)
         self.assertGreater(offset_rhat, stationary_rhat + 0.1)
+
+    def test_metropolis_chain_is_seed_reproducible(self):
+        def log_probability(row):
+            return -0.5 * float((row[0] - 1.0) ** 2 / 0.25)
+
+        chol = np.array([[0.2]])
+        first = independent_posterior_convergence.metropolis_chain(
+            log_probability, np.array([0.0]), chol, 500, 123
+        )
+        repeat = independent_posterior_convergence.metropolis_chain(
+            log_probability, np.array([0.0]), chol, 500, 123
+        )
+        different = independent_posterior_convergence.metropolis_chain(
+            log_probability, np.array([0.0]), chol, 500, 124
+        )
+        np.testing.assert_array_equal(first[0], repeat[0])
+        np.testing.assert_array_equal(first[1], repeat[1])
+        self.assertEqual(first[2], repeat[2])
+        self.assertFalse(np.array_equal(first[0], different[0]))
+        self.assertGreater(first[2], 0)
+        self.assertLess(first[2], 500)
+
+    def test_independence_metropolis_accepts_exact_target_proposal(self):
+        covariance = np.array([[0.04, 0.01], [0.01, 0.09]])
+        chol = np.linalg.cholesky(covariance)
+        inverse = np.linalg.inv(covariance)
+
+        def log_probability(row):
+            delta = np.asarray(row) - np.array([1.0, -2.0])
+            return -0.5 * float(delta @ inverse @ delta)
+
+        chain, log_prob, accepted = independent_posterior_convergence.independence_metropolis_chain(
+            log_probability,
+            np.array([1.0, -2.0]),
+            np.array([1.0, -2.0]),
+            chol,
+            200,
+            123,
+        )
+        repeat_chain, repeat_log_prob, repeat_accepted = independent_posterior_convergence.independence_metropolis_chain(
+            log_probability,
+            np.array([1.0, -2.0]),
+            np.array([1.0, -2.0]),
+            chol,
+            200,
+            123,
+        )
+        self.assertEqual(accepted, 200)
+        self.assertEqual(repeat_accepted, accepted)
+        np.testing.assert_array_equal(chain, repeat_chain)
+        np.testing.assert_array_equal(log_prob, repeat_log_prob)
+
+    def test_production_observation_input_matching_canonicalizes_order(self):
+        from types import SimpleNamespace
+
+        observations = [
+            SimpleNamespace(label="b", jd=2.0, ra_deg=2.0),
+            SimpleNamespace(label="a", jd=1.0, ra_deg=1.0),
+        ]
+        stored = [
+            {"label": "a", "jd": 1.0, "ra_deg": 1.0},
+            {"label": "b", "jd": 2.0, "ra_deg": 2.0},
+        ]
+        self.assertTrue(independent_posterior_convergence.observation_inputs_match(observations, stored))
+        stored[0]["ra_deg"] = 1.1
+        self.assertFalse(independent_posterior_convergence.observation_inputs_match(observations, stored))
+
+    def test_default_independent_output_is_kernel_specific(self):
+        self.assertEqual(
+            independent_posterior_convergence.default_output_path("independence"),
+            Path("independent-posterior-convergence-metrics.json"),
+        )
+        self.assertEqual(
+            independent_posterior_convergence.default_output_path("random-walk"),
+            Path("independent-posterior-convergence-randomwalk-metrics.json"),
+        )
+
+    def test_stratified_thinning_represents_every_chain(self):
+        indices = independent_posterior_convergence.stratified_thin_indices(9990, 8, 1000)
+        counts = np.bincount(indices % 8, minlength=8)
+        np.testing.assert_array_equal(counts, np.full(8, 125))
+        self.assertEqual(len(np.unique(indices)), len(indices))
+        self.assertTrue(np.all(np.diff(indices) > 0))
+
+    def test_covariance_comparison_is_zero_for_identical_samples(self):
+        rng = np.random.default_rng(5)
+        samples = rng.multivariate_normal([0.0, 1.0], [[1.0, 0.3], [0.3, 2.0]], size=200)
+        comparison = independent_posterior_convergence.covariance_comparison(samples, samples)
+        self.assertAlmostEqual(comparison["relative_covariance_frobenius_error"], 0.0)
+        self.assertAlmostEqual(comparison["max_abs_correlation_delta"], 0.0)
+
+    def test_independent_convergence_rejects_invalid_chain_layout(self):
+        with self.assertRaisesRegex(ValueError, "at least two"):
+            independent_posterior_convergence.run_independent_convergence(
+                [], {"jd": 2458800.0}, np.zeros(6), np.eye(6), chains=1, steps=10, burn=5
+            )
+        with self.assertRaisesRegex(ValueError, "burn must be smaller"):
+            independent_posterior_convergence.run_independent_convergence(
+                [], {"jd": 2458800.0}, np.zeros(6), np.eye(6), chains=2, steps=10, burn=10
+            )
+
+    def test_orbital_summary_comparison_includes_width_ratios(self):
+        candidate = {
+            "semimajor_axis_au": {
+                "median": 62.7,
+                "sigma68_low": 0.018,
+                "sigma68_high": 0.022,
+            }
+        }
+        reference = {
+            "semimajor_axis_au": {
+                "median": 62.68,
+                "sigma68_low": 0.019,
+                "sigma68_high": 0.021,
+            }
+        }
+        row = independent_posterior_convergence.compare_orbital_summaries(candidate, reference)["semimajor_axis_au"]
+        self.assertAlmostEqual(row["median_delta"], 0.02)
+        self.assertAlmostEqual(row["sigma68_ratio"], 1.0)
+        self.assertAlmostEqual(row["abs_delta_over_reference_sigma68"], 1.0)
+
+    def test_overdispersed_initial_states_are_finite_and_reproducible(self):
+        center = np.zeros(2)
+        covariance = np.eye(2) * 0.01
+        lower = np.array([-1.0, -1.0])
+        upper = np.array([1.0, 1.0])
+
+        def log_probability(row):
+            return -0.5 * float(np.sum(row * row) / 0.01)
+
+        states, attempts = independent_posterior_convergence.overdispersed_initial_states(
+            center, covariance, 9.0, 4, 99, lower, upper, log_probability
+        )
+        repeat, repeat_attempts = independent_posterior_convergence.overdispersed_initial_states(
+            center, covariance, 9.0, 4, 99, lower, upper, log_probability
+        )
+        self.assertEqual(states.shape, (4, 2))
+        self.assertEqual(attempts, repeat_attempts)
+        np.testing.assert_array_equal(states, repeat)
+        self.assertTrue(np.all(states >= lower))
+        self.assertTrue(np.all(states <= upper))
+        self.assertTrue(all(np.isfinite(log_probability(row)) for row in states))
 
     def test_odd_length_split_rhat_drops_midpoint_not_final_step(self):
         rng = np.random.default_rng(11)

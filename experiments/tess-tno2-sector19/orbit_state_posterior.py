@@ -385,7 +385,7 @@ def posterior_checkpoint_key(
         "observations": [asdict(row) for row in ordered],
         "state_jd": float(state_jd),
         "center_state": np.asarray(center, dtype=float),
-        "walkers": int(walkers),
+        "walkers": int(walkers) if walkers is not None else None,
         "position_sigma_arcsec": float(position_sigma_arcsec),
         "rate_sigma_deg_day": float(rate_sigma_deg_day),
         "position_half_width_au": float(position_half_width_au),

@@ -16,6 +16,35 @@ def best_finite_chain(metrics):
     return rows[0] if rows else {}
 
 
+def independent_chain_summary(metrics):
+    return {
+        "kernel": metrics["kernel"],
+        "chains": metrics["chains"],
+        "steps_per_chain": metrics["steps_per_chain"],
+        "burn_per_chain": metrics["burn_per_chain"],
+        "post_burn_sample_count": metrics["post_burn_sample_count"],
+        "acceptance_fraction_mean": metrics["acceptance_fraction_mean"],
+        "acceptance_fraction_min": min(metrics["acceptance_fraction_by_chain"]),
+        "acceptance_fraction_max": max(metrics["acceptance_fraction_by_chain"]),
+        "max_rank_normalized_split_rhat": metrics["sampling_diagnostics"]["max_rank_normalized_split_rhat"],
+        "max_folded_split_rhat": metrics["sampling_diagnostics"]["max_folded_split_rhat"],
+        "max_reference_split_rhat": metrics["sampling_diagnostics"]["max_reference_split_rhat"],
+        "min_effective_sample_size": metrics["sampling_diagnostics"]["min_effective_sample_size"],
+        "autocorrelation_estimates_reliable": metrics["sampling_diagnostics"]["autocorrelation_estimates_reliable"],
+        "passes_reference_convergence_thresholds": metrics["sampling_diagnostics"]["passes_reference_convergence_thresholds"],
+        "posterior_materially_shifted": metrics["posterior_materially_shifted"],
+        "posterior_sigma68_ratio_range": metrics["posterior_sigma68_ratio_range"],
+        "posterior_widths_materially_different": metrics["posterior_widths_materially_different"],
+        "relative_covariance_frobenius_error": metrics["production_sample_covariance_comparison"]["relative_covariance_frobenius_error"],
+        "max_abs_correlation_delta": metrics["production_sample_covariance_comparison"]["max_abs_correlation_delta"],
+        "max_abs_element_delta_over_reference_sigma68": max(
+            row["abs_delta_over_reference_sigma68"]
+            for row in metrics["production_posterior_comparison"].values()
+            if row["abs_delta_over_reference_sigma68"] is not None
+        ),
+    }
+
+
 def jpl_identity_summary(jpl_ident):
     best = jpl_ident.get("best_match") or {}
     return {
@@ -65,6 +94,8 @@ def main():
     ztf_2023g_injection_early = load("ztf-2023g-local-injection-early-metrics.json")
     ztf_2023r_injection = load("ztf-2023r-local-injection-faint-metrics.json")
     ztf_2023_extended_posterior = load("orbit-state-posterior-joint-extendedps1-imagelevel.json")
+    independent_convergence = load("independent-posterior-convergence-metrics.json")
+    independent_randomwalk_convergence = load("independent-posterior-convergence-randomwalk-metrics.json")
     ps1_extended_strong_refit = load("ps1-extended-orbit-refit-strong-metrics.json")
     ps1_detection_crosscheck = load("ps1-detection-orbit-crosscheck-metrics.json")
     ztf_2023_extended_scan = load("ztf-extendedps1-scan-2023-s160-metrics.json")
@@ -595,6 +626,8 @@ def main():
                 "min_effective_sample_size": ztf_2023_extended_posterior["planetary_state_posterior"]["sampling_diagnostics"]["min_effective_sample_size"],
                 "autocorrelation_estimates_reliable": ztf_2023_extended_posterior["planetary_state_posterior"]["sampling_diagnostics"]["autocorrelation_estimates_reliable"],
                 "passes_reference_convergence_thresholds": ztf_2023_extended_posterior["planetary_state_posterior"]["sampling_diagnostics"]["passes_reference_convergence_thresholds"],
+                "independent_chain_validation": independent_chain_summary(independent_convergence),
+                "independent_randomwalk_crosscheck": independent_chain_summary(independent_randomwalk_convergence),
                 "strong_only_extension_refit": {
                     "extension_dates": ps1_extended_strong_refit["extension_dates"],
                     "chi2": ps1_extended_strong_refit["fit"]["chi2"],

@@ -115,6 +115,27 @@ class ImageLikelihoodMeasurement(unittest.TestCase):
         candidate = candidate_from_production_chain(scan_metrics, chain_metrics, physical_chain_rank=2)
         self.assertEqual((candidate["rank"], candidate["x"], candidate["physical_chain_rank"]), (4, 20.0, 2))
 
+
+    def test_candidate_from_production_chain_accepts_configured_epoch_label(self):
+        scan_metrics = {
+            "sector": 59,
+            "post_selection_consistency_filtered_candidates": [
+                {"rank": 2, "x": 40.0, "y": 43.0, "vx": -2.68, "vy": -0.04},
+            ],
+        }
+        chain_metrics = {
+            "top_physical_chain": {
+                "epoch_ranks": {"second-visit": 2},
+                "epoch_positions": {"second-visit": {"x": 40.0, "y": 43.0}},
+                "chain_rank": 1,
+                "physical_chain_rank": 1,
+            }
+        }
+        candidate = candidate_from_production_chain(
+            scan_metrics, chain_metrics, epoch_label="second-visit"
+        )
+        self.assertEqual((candidate["epoch"], candidate["rank"]), ("second-visit", 2))
+
     def test_candidate_from_production_chain_rejects_scan_chain_mismatch(self):
         scan_metrics = {
             "sector": 59,

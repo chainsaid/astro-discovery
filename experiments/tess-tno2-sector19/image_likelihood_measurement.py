@@ -185,12 +185,15 @@ def select_physical_chain(production_chain_metrics, physical_chain_rank=1):
     raise ValueError(f"production-chain metrics do not contain exactly one physical chain rank {physical_chain_rank}")
 
 
-def candidate_from_production_chain(scan_metrics, production_chain_metrics, physical_chain_rank=1):
+def candidate_from_production_chain(scan_metrics, production_chain_metrics, physical_chain_rank=1, epoch_label=None):
     """Select the exact raw-scan candidate already chosen by a blind production chain."""
-    sector = scan_metrics.get("sector")
-    if sector is None:
-        raise ValueError("scan metrics contain no sector identifier")
-    epoch = f"s{int(sector)}"
+    if epoch_label is None:
+        sector = scan_metrics.get("sector")
+        if sector is None:
+            raise ValueError("scan metrics contain no sector identifier")
+        epoch = f"s{int(sector)}"
+    else:
+        epoch = str(epoch_label)
     chain = select_physical_chain(production_chain_metrics, physical_chain_rank)
     try:
         rank = int(chain["epoch_ranks"][epoch])
@@ -375,6 +378,7 @@ def main():
     parser.add_argument("--ephemeris-cache", type=Path, default=Path("tess-ephemeris-cache"))
     parser.add_argument("--ephemeris-cache-only", action="store_true")
     parser.add_argument("--label", default="tess")
+    parser.add_argument("--chain-epoch-label", default=None)
     parser.add_argument("--step-xy", type=float, default=0.5)
     parser.add_argument("--step-v", type=float, default=0.04)
     parser.add_argument("--out", type=Path, required=True)
@@ -391,6 +395,7 @@ def main():
         candidate = candidate_from_production_chain(
             scan_metrics, production_chain_metrics,
             physical_chain_rank=args.physical_chain_rank,
+            epoch_label=args.chain_epoch_label,
         )
     context = prepare_context(
         args.fits, args.gaia_cache, args.residual_cache, args.ephemeris_cache, args.ephemeris_cache_only,

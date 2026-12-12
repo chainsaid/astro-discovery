@@ -8,6 +8,7 @@ EXPERIMENT = Path(__file__).resolve().parents[1] / "experiments" / "tess-tno2-se
 sys.path.insert(0, str(EXPERIMENT))
 
 import tracklet_response as tr  # noqa: E402
+from tracklet_response_validation import validate_fits_provenance  # noqa: E402
 
 
 def test_quadratic_velocity_response_recovers_width():
@@ -53,6 +54,17 @@ def test_quadratic_velocity_vertex_follows_fitted_gradient():
     result = tr.quadratic_velocity_response(vx, vy, snr, noise_scale_factor=1.0)
     assert result["peak_vx_px_day"] == pytest.approx(0.01, abs=1e-8)
     assert result["peak_vy_px_day"] == pytest.approx(-0.005, abs=1e-8)
+
+
+def test_fits_provenance_rejects_hash_mismatch(tmp_path):
+    path = tmp_path / "input.fits"
+    path.write_bytes(b"new acquisition")
+    try:
+        validate_fits_provenance(path, {"fits_sha256": "0" * 64})
+    except ValueError as exc:
+        assert "provenance" in str(exc)
+    else:
+        raise AssertionError("hash mismatch was accepted")
 
 
 def test_tno2_tracklet_response_artifact():

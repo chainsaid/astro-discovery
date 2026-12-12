@@ -33,6 +33,14 @@ from matched_filter_scan import (  # noqa: E402
 )
 
 
+def validate_fits_provenance(fits_path, scan_metrics):
+    actual = hashlib.sha256(Path(fits_path).read_bytes()).hexdigest()
+    expected = scan_metrics.get("fits_sha256")
+    if expected and actual != expected:
+        raise ValueError("FITS bytes do not match the scan-metrics provenance hash")
+    return actual
+
+
 def production_detection(scan_metrics):
     rows = scan_metrics.get("post_selection_consistency_filtered_candidates")
     if not rows:
@@ -51,6 +59,7 @@ def load_production_inputs(experiment):
     scan_metrics_path = experiment / "matched-filter-scan-metrics-s19.json"
     scan_metrics = json.loads(scan_metrics_path.read_text())
     fits_path = experiment / "sector19" / "tess-s0019-1-4_79.000000_39.000000_85x85_astrocut.fits"
+    validate_fits_provenance(fits_path, scan_metrics)
     source, wcs, _, residuals, coefficients = load_residuals(
         fits_path,
         experiment / "gaia-dr3-cache.ecsv",

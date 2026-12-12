@@ -7,6 +7,7 @@ afterwards by ``ztf_posterior_scan.py`` with displaced-track controls.
 import argparse
 import json
 import time
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -252,6 +253,7 @@ def build_archive(args):
             "metadata_service": metadata_service_used,
             "query_center": {"ra_deg": center_ra, "dec_deg": center_dec, "distance_au": center_distance},
             "metadata_rows": int(len(rows)),
+            "metadata_filter_counts": dict(sorted(Counter(row["filtercode"] for row in rows).items())),
             "quality_selected_rows": int(selected_count),
             "predicted_positions_in_footprints": int(footprint_count),
             "requested_exposures": int(len(chosen)),

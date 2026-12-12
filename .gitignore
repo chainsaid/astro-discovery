@@ -28,6 +28,8 @@ experiments/tess-tno2-sector19/ztf-2026pre-cache/
 experiments/tess-tno2-sector19/ztf-2026pre-validation/
 experiments/tess-tno2-sector19/ztf-2026pre-nightly-cache/
 experiments/tess-tno2-sector19/ztf-2026pre-nightly-validation/
+experiments/tess-tno2-sector19/ztf-2026pre-g-cache/
+experiments/tess-tno2-sector19/ztf-2026pre-g-validation/
 experiments/tess-tno2-sector19/ztf-2026pre-all-cache/
 experiments/tess-tno2-sector19/ztf-2026pre-all-validation/
 experiments/tess-tno2-sector19/false-alarm-chain-s*/

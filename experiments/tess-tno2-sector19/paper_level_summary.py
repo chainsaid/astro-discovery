@@ -133,6 +133,7 @@ def main():
     ztf_2025_ablations = {band: load(f"ztf-2025{'g' if band == 'zg' else ''}-ablation-metrics.json") for band in ("zr", "zg")}
     ztf_2026pre_archive = load("ztf-2026pre-archive-zr-metrics.json")
     ztf_2026pre_nightly_archive = load("ztf-2026pre-nightly-archive-zr-metrics.json")
+    ztf_2026pre_zg_archive = load("ztf-2026pre-archive-zg-metrics.json")
     ztf_2026pre_scan = load("ztf-extendedps1-scan-2026pre-s160-metrics.json")
     ztf_2026pre_scalar_scan = load("ztf-extendedps1-scan-2026pre-scalar-metrics.json")
     ztf_2026pre_nomask_scan = load("ztf-extendedps1-scan-2026pre-nomask-metrics.json")
@@ -266,6 +267,8 @@ def main():
         group = metrics["groups"][str(group_name)]
         return {
             "metadata_service": metrics.get("metadata_service"),
+            "filtercode": metrics.get("filtercode"),
+            "metadata_filter_counts": group.get("metadata_filter_counts"),
             "season_window": metrics.get("season_windows", {}).get(str(group_name)) or group.get("jd_range"),
             "one_exposure_per_palomar_night": metrics.get("quality_cuts", {}).get("one_exposure_per_palomar_night", False),
             "metadata_rows": group["metadata_rows"],
@@ -276,7 +279,7 @@ def main():
             "obsdates": [row["obsdate"] for row in group["used"]],
             "filefracdays": [row.get("filefracday") for row in group["used"]],
             "public_release_dates": [row.get("ipac_pub_date") for row in group["used"]],
-            "all_rows_public_group1": all(str(row.get("ipac_gid")) == "1" for row in group["used"]),
+            "all_rows_public_group1": all(str(row.get("ipac_gid")) == "1" for row in group["used"]) if group["used"] else None,
             "seeing_arcsec": [row["seeing"] for row in group["used"]],
             "maglimits": [row["maglimit"] for row in group["used"]],
         }
@@ -788,6 +791,7 @@ def main():
             "archive_availability": {
                 "primary_deep_quality_zr": ztf_archive_summary(ztf_2026pre_archive, "2026"),
                 "one_per_local_night_sensitivity_zr": ztf_archive_summary(ztf_2026pre_nightly_archive, "2026"),
+                "zg_unavailable": ztf_archive_summary(ztf_2026pre_zg_archive, "2026"),
             },
             "posterior_scan": ztf2025_scan_summary(ztf_2026pre_scan),
             "preprocessing_sensitivity": {
@@ -826,7 +830,7 @@ def main():
                 "best_max_separation_pixel": ztf_2026pre_track_coverage["coverage"]["best_state"]["max_separation_pixel"],
                 "independent_validation_counted": False,
             },
-            "interpretation": "Newly public pre-opposition 2026 zr data provide a positive posterior-guided ZTF consistency test. The four primary deep-quality exposures give a strong scan detection that remains positive under scalar inverse-variance and no-artifact-mask sensitivity scans, but two-exposure subsets are underpowered and one leave-one-night-out margin is nearly zero, so this small primary archive alone is not yet a uniform persistence demonstration. The expanded one-exposure-per-Palomar-night sensitivity archive (eleven distinct Palomar nights) is strongly positive and every leave-one-night-out scan remains positive; because it includes many shallower exposures and was added as a sensitivity extension, it strengthens but does not replace the primary deep-quality result. Reference-flux injections are recoverable while half-flux injections are not, so non-detections at lower flux would not be constraining. This is independent ZTF image evidence conditional on the TESS+extended-PS1 arc, not a TESS-only prediction, precision orbit refit, or all-sky archival search.",
+            "interpretation": "Newly public pre-opposition 2026 zr data provide a positive posterior-guided ZTF consistency test. The four primary deep-quality exposures give a strong scan detection that remains positive under scalar inverse-variance and no-artifact-mask sensitivity scans, but two-exposure subsets are underpowered and one leave-one-night-out margin is nearly zero, so this small primary archive alone is not yet a uniform persistence demonstration. The expanded one-exposure-per-Palomar-night sensitivity archive (eleven distinct Palomar nights) is strongly positive and every leave-one-night-out scan remains positive; because it includes many shallower exposures and was added as a sensitivity extension, it strengthens but does not replace the primary deep-quality result. Reference-flux injections are recoverable while half-flux injections are not, so non-detections at lower flux would not be constraining. This is independent ZTF image evidence conditional on the TESS+extended-PS1 arc, not a TESS-only prediction, precision orbit refit, or all-sky archival search. No public zg target-field rows exist in the same pre-opposition metadata window, so 2026 cross-filter validation is presently unavailable.",
         },
         "late_ztf_injection_recovery": {
             "injection_offset_pixels": ztf_inj.get("injection_offset_pixels"),

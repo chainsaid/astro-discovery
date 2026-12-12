@@ -451,18 +451,29 @@ def pilot_config_from_selection(
 
 
 def generate_pilot(selection_path: str | Path, out: str | Path, metrics_out: str | Path, coverage_query=None) -> dict[str, Any]:
-    config = load_selection_config(selection_path)
+    selection_input_path = Path(selection_path).expanduser().resolve()
+    output_path = Path(out).expanduser().resolve()
+    metrics_path = Path(metrics_out).expanduser().resolve()
+    paths = {"selection": selection_input_path, "out": output_path, "metrics_out": metrics_path}
+    duplicates = sorted(
+        f"{first}/{second}"
+        for first, first_path in paths.items()
+        for second, second_path in paths.items()
+        if first < second and first_path == second_path
+    )
+    if duplicates:
+        raise ValueError(f"selection, pilot output, and metrics output paths must be distinct: {duplicates}")
+    config = load_selection_config(selection_input_path)
     result = select_fields(config, coverage_query=coverage_query)
     try:
-        source_path = os.path.relpath(config["_path"], Path(metrics_out).resolve().parent)
+        source_path = os.path.relpath(config["_path"], metrics_path.parent)
     except ValueError:
         source_path = config["_path"].name
     result["source_selection"] = {"path": source_path, "sha256": sha256_file(config["_path"])}
     if not result["fields"]:
         result["pilot_config_status"] = "not-generated-no-selected-fields"
-        write_json(metrics_out, result)
+        write_json(metrics_path, result)
         return {"pilot_config": None, "selection_result": result}
-    output_path = Path(out).expanduser().resolve()
     pilot = pilot_config_from_selection(
         result,
         config["pilot"],
@@ -473,5 +484,5 @@ def generate_pilot(selection_path: str | Path, out: str | Path, metrics_out: str
 
     write_json_atomic(output_path, pilot, validate=load_config)
     result["pilot_config_status"] = "generated-and-validated"
-    write_json(metrics_out, result)
+    write_json(metrics_path, result)
     return {"pilot_config": pilot, "selection_result": result}

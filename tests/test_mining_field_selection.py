@@ -113,6 +113,26 @@ class MiningFieldSelectionTest(unittest.TestCase):
             self.assertEqual(loaded.work_root, root / "mining-runs/test-pilot")
             self.assertEqual(loaded.ephemeris_cache, root / "tess-ephemeris-cache")
 
+    def test_output_collisions_with_selection_or_metrics_are_rejected_before_writing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            payload = selection_payload()
+            payload["grid"]["ecliptic_longitude_deg"] = {"values": [0.0]}
+            selection_path = root / "selection.json"
+            selection_path.write_text(json.dumps(payload), encoding="utf-8")
+            selection_link = root / "selection-output-link.json"
+            selection_link.symlink_to(selection_path)
+            with self.assertRaisesRegex(ValueError, "must be distinct"):
+                generate_pilot(selection_path, selection_link, root / "metrics.json", coverage_query=lambda ra, dec: [1, 2, 59])
+            self.assertEqual(json.loads(selection_path.read_text(encoding="utf-8"))["schema"], "astro-mining-field-selection-v1")
+
+            metrics_target = root / "shared-output.json"
+            metrics_link = root / "metrics-link.json"
+            metrics_link.symlink_to(metrics_target)
+            with self.assertRaisesRegex(ValueError, "must be distinct"):
+                generate_pilot(selection_path, metrics_target, metrics_link, coverage_query=lambda ra, dec: [1, 2, 59])
+            self.assertFalse(metrics_target.exists())
+
     def test_symlinked_output_updates_target_and_preserves_rebased_paths(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

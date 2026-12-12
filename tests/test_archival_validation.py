@@ -1361,6 +1361,27 @@ class ArchivalValidationHelpers(unittest.TestCase):
         np.testing.assert_array_equal(resumed_log_prob, reference_log_prob)
         np.testing.assert_array_equal(resumed_metadata["accepted_counts"], reference_metadata["accepted_counts"])
 
+    def test_completed_checkpoint_resume_returns_saved_chain(self):
+        def log_probability(row):
+            return -0.5 * float(np.sum(row * row))
+
+        initial = np.array([[0.1, 0.2], [0.2, 0.1], [-0.1, 0.1], [0.1, -0.1]])
+        with tempfile.TemporaryDirectory() as tmp:
+            checkpoint = Path(tmp) / "chain-checkpoint.npz"
+            sampler = orbit_state_posterior.emcee.EnsembleSampler(4, 2, log_probability)
+            sampler.random_state = orbit_state_posterior.proposal_random_state(9)
+            chain, log_prob, _ = orbit_state_posterior.run_sampler_mcmc(
+                sampler, initial, 4, checkpoint_path=checkpoint, checkpoint_interval=4
+            )
+            resumed_sampler = orbit_state_posterior.emcee.EnsembleSampler(4, 2, log_probability)
+            resumed_sampler.random_state = orbit_state_posterior.proposal_random_state(9)
+            resumed_chain, resumed_log_prob, _ = orbit_state_posterior.run_sampler_mcmc(
+                resumed_sampler, None, 4,
+                checkpoint_path=checkpoint, checkpoint_interval=2, resume=True,
+            )
+        np.testing.assert_array_equal(resumed_chain, chain)
+        np.testing.assert_array_equal(resumed_log_prob, log_prob)
+
     def test_vectorized_planetary_acceleration_matches_direct_sum(self):
         rng = np.random.default_rng(7)
         times = np.array([100.0, 101.0, 102.0])

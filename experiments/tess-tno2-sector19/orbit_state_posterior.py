@@ -117,6 +117,8 @@ def run_sampler_mcmc(
             prior_runtime_seconds = float(data["runtime_seconds"][0])
 
     def combined_chain():
+        if int(getattr(sampler, "iteration", 0)) == 0 and prior_chain is not None:
+            return prior_chain, prior_log_prob
         current_chain = sampler.get_chain(flat=False)
         current_log_prob = sampler.get_log_prob(flat=False)
         if prior_chain is None:

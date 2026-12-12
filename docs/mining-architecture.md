@@ -28,10 +28,10 @@ acquire epochs (optional)
   -> production scan per epoch
   -> production cross-epoch chain
   -> truth-free per-field candidate triage artifact
-  -> cross-field candidate triage index
   -> optional benchmark scan truth scores
   -> optional post-hoc chain benchmark annotations
   -> optional lineage-linked image measurements
+  -> cross-field candidate triage index after per-field queues
 ```
 
 `chain_truth_scoring.py` is intentionally separate from `production_chain_validation.py`. The production chain is written first with no truth arguments. Benchmark diagnostics consume the frozen chain artifact afterward, so even a configuration error cannot make truth affect chain ranking.
@@ -72,7 +72,7 @@ Mining pilots use schema `astro-mining-pilot-config-v1`. A minimal production-on
 }
 ```
 
-Paths are resolved relative to the config file. `fields` is the batching unit: every field has its own independent chain, triage queue, truth sidecars, and measurements. Epoch labels must be unique within a field; field labels must be unique across the pilot. The legacy flat `epochs` form is still accepted as a single `default` field for small regression configs. Measurement requires a numeric TESS sector because the current measurement implementation derives `s{sector}` lineage keys from scan metrics.
+Paths are resolved relative to the config file. `fields` is the batching unit: every field has its own independent chain, triage queue, truth sidecars, and measurements. Epoch labels must be unique within a field; field labels must be unique across the pilot. The legacy flat `epochs` form is still accepted as a single `default` field for small regression configs. Measurement commands receive the configured chain epoch label explicitly, so labels need not be `s{sector}`; numeric sectors remain required for acquisition/regression metadata. Scan metrics are the authoritative record of scan binning, quality rejection, matched-filter, velocity-grid, and ephemeris-step settings used to rebuild measurement contexts.
 
 Benchmark truth is not just another scan option. It requires both:
 
@@ -136,9 +136,9 @@ Solved now:
 - production truth-free command construction;
 - field-centric batching with independent cross-epoch chains;
 - compact per-field triage artifacts plus a cross-field review index;
-- lineage-linked measurement of configurable physical-chain ranks;
+- lineage-linked measurement of configurable physical-chain ranks, with explicit unavailable artifacts when a field has fewer physical chains than requested;
 - explicit post-selection benchmark namespace;
-- ordered execution with resumable outputs, stale-plan invalidation, and content hashes;
+- ordered execution with resumable outputs, per-stage input/output fingerprint invalidation, and content hashes;
 - a regression path proving the existing TNO-2 chain survives the new architecture.
 
 Still open before scale-up:

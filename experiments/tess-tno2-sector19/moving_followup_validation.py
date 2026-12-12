@@ -7,6 +7,7 @@ from pathlib import Path
 
 from astropy.io import fits
 from astropy.wcs import WCS
+import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
@@ -35,6 +36,12 @@ EPOCHS = {
 def load_wcs(path):
     with fits.open(path, memmap=True) as hdul:
         return WCS(hdul[2].header).celestial
+
+
+def tangent_abs_error_deg(prediction, actual_ra_deg, actual_dec_deg):
+    cos_dec = np.cos(np.radians(float(prediction["dec_deg"])))
+    delta_ra = (float(actual_ra_deg) - float(prediction["ra_deg"]) + 180.0) % 360.0 - 180.0
+    return [abs(delta_ra * cos_dec), abs(float(actual_dec_deg) - float(prediction["dec_deg"]))]
 
 
 def compact_dump(payload, path):
@@ -122,20 +129,20 @@ def main():
             "raw_scan_error_deg": raw_error,
             "raw_scan_error_px": raw_error / pixel_scale,
             "corrected_linear_abs_error_px": [
-                abs(corrected_linear[label]["x"] - float(actual["x"])),
-                abs(corrected_linear[label]["y"] - float(actual["y"])),
+                value / pixel_scale
+                for value in tangent_abs_error_deg(corrected_linear[label], actual["ra_deg"], actual["dec_deg"])
             ],
             "corrected_orbit_abs_error_px": [
-                abs(corrected_orbit[label]["x"] - float(actual["x"])),
-                abs(corrected_orbit[label]["y"] - float(actual["y"])),
+                value / pixel_scale
+                for value in tangent_abs_error_deg(corrected_orbit[label], actual["ra_deg"], actual["dec_deg"])
             ],
             "linear_within_centered_85px_cutout": bool(max(
-                abs(corrected_linear[label]["x"] - float(actual["x"])),
-                abs(corrected_linear[label]["y"] - float(actual["y"])),
+                value / pixel_scale
+                for value in tangent_abs_error_deg(corrected_linear[label], actual["ra_deg"], actual["dec_deg"])
             ) <= 42.5),
             "orbit_within_centered_85px_cutout": bool(max(
-                abs(corrected_orbit[label]["x"] - float(actual["x"])),
-                abs(corrected_orbit[label]["y"] - float(actual["y"])),
+                value / pixel_scale
+                for value in tangent_abs_error_deg(corrected_orbit[label], actual["ra_deg"], actual["dec_deg"])
             ) <= 42.5),
         }
     envelope = prediction_envelope(

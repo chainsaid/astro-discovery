@@ -136,6 +136,12 @@ class ImageLikelihoodMeasurement(unittest.TestCase):
         )
         self.assertEqual((candidate["epoch"], candidate["rank"]), ("second-visit", 2))
 
+
+    def test_missing_physical_chain_error_is_distinct(self):
+        chain_metrics = {"top_physical_chains": []}
+        with self.assertRaisesRegex(ValueError, "physical chain rank 3"):
+            candidate_from_production_chain({"sector": 59}, chain_metrics, physical_chain_rank=3)
+
     def test_candidate_from_production_chain_rejects_scan_chain_mismatch(self):
         scan_metrics = {
             "sector": 59,

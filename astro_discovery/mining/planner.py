@@ -302,6 +302,7 @@ def build_plan(config: MiningPilotConfig, python: str | None = None) -> PilotPla
                         "--production-chain-metrics", str(chain_metrics_path(config, field)),
                         "--physical-chain-rank", str(physical_chain_rank),
                         "--chain-epoch-label", epoch.label,
+                        "--allow-missing-chain",
                         "--gaia-cache", str(metrics.parent / "gaia-dr3-cache.ecsv"),
                         "--residual-cache", str(metrics.parent / "gaia-residual-cache.npz"),
                         "--ephemeris-cache", str(config.ephemeris_cache),

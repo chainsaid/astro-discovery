@@ -170,6 +170,10 @@ def candidate_near_truth(truth_score_metrics):
     }
 
 
+class MissingPhysicalChainError(ValueError):
+    """Raised when the production chain does not contain the requested physical rank."""
+
+
 def select_physical_chain(production_chain_metrics, physical_chain_rank=1):
     """Return one ranked physical chain without using benchmark truth."""
     physical_chain_rank = int(physical_chain_rank)
@@ -182,7 +186,7 @@ def select_physical_chain(production_chain_metrics, physical_chain_rank=1):
             return matches[0]
     elif physical_chain_rank == 1 and production_chain_metrics.get("top_physical_chain"):
         return production_chain_metrics["top_physical_chain"]
-    raise ValueError(f"production-chain metrics do not contain exactly one physical chain rank {physical_chain_rank}")
+    raise MissingPhysicalChainError(f"production-chain metrics do not contain exactly one physical chain rank {physical_chain_rank}")
 
 
 def candidate_from_production_chain(scan_metrics, production_chain_metrics, physical_chain_rank=1, epoch_label=None):
@@ -379,6 +383,7 @@ def main():
     parser.add_argument("--ephemeris-cache-only", action="store_true")
     parser.add_argument("--label", default="tess")
     parser.add_argument("--chain-epoch-label", default=None)
+    parser.add_argument("--allow-missing-chain", action="store_true")
     parser.add_argument("--step-xy", type=float, default=0.5)
     parser.add_argument("--step-v", type=float, default=0.04)
     parser.add_argument("--out", type=Path, required=True)
@@ -392,11 +397,32 @@ def main():
         candidate["selection"] = "benchmark-truth-nearest-match"
     else:
         production_chain_metrics = json.loads(args.production_chain_metrics.read_text(encoding="utf-8"))
-        candidate = candidate_from_production_chain(
-            scan_metrics, production_chain_metrics,
-            physical_chain_rank=args.physical_chain_rank,
-            epoch_label=args.chain_epoch_label,
-        )
+        try:
+            candidate = candidate_from_production_chain(
+                scan_metrics, production_chain_metrics,
+                physical_chain_rank=args.physical_chain_rank,
+                epoch_label=args.chain_epoch_label,
+            )
+        except MissingPhysicalChainError as exc:
+            if not args.allow_missing_chain:
+                raise
+            output = {
+                "schema": "tno2-image-measurement-v2-unavailable",
+                "mode": "requested ranked physical blind production chain is absent; no image measurement performed",
+                "status": "unavailable",
+                "unavailable_reason": str(exc),
+                "candidate_lineage": {
+                    "scan_metrics": str(args.scan_metrics),
+                    "production_chain_metrics": str(args.production_chain_metrics),
+                    "selection": "blind-production-chain",
+                    "epoch": args.chain_epoch_label,
+                    "physical_chain_rank": int(args.physical_chain_rank),
+                },
+            }
+            args.out.parent.mkdir(parents=True, exist_ok=True)
+            args.out.write_text(json.dumps(json_ready(output), separators=(",", ":"), allow_nan=False) + "\n", encoding="utf-8")
+            print(json.dumps({"status": "unavailable", "physical_chain_rank": int(args.physical_chain_rank)}))
+            return
     context = prepare_context(
         args.fits, args.gaia_cache, args.residual_cache, args.ephemeris_cache, args.ephemeris_cache_only,
         bin_hours=float(scan_metrics.get("bin_hours", 3.0)),
@@ -437,6 +463,7 @@ def main():
         "observation": observation.__dict__,
         "limitations": limitations,
     }
+    args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(json_ready(output), separators=(",", ":"), allow_nan=False) + "\n", encoding="utf-8")
     print(json.dumps(json_ready({
         "candidate_rank": candidate["rank"],

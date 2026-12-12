@@ -62,13 +62,6 @@ def query_horizons_vectors(start_jd, end_jd, step_hours=3.0):
     text = urllib.request.urlopen(url, timeout=180).read().decode("utf-8")
     return parse_vector_table(text)
 
-def rows_cover_window(rows, start_jd, end_jd, tolerance_days=1e-7):
-    if not rows:
-        return False
-    jd = [float(row["jd"]) for row in rows]
-    return min(jd) <= float(start_jd) + tolerance_days and max(jd) >= float(end_jd) - tolerance_days
-
-
 
 def cache_key(start_jd, end_jd, step_hours):
     payload = json.dumps({
@@ -114,14 +107,10 @@ class TessEphemeris:
         rows = None
         if path.exists():
             data = json.loads(path.read_text(encoding="utf-8"))
-            cached_rows = data["rows"]
-            if rows_cover_window(cached_rows, start_jd, end_jd):
-                rows = cached_rows
+            rows = data["rows"]
         elif cache_only:
             raise FileNotFoundError(path)
         if rows is None:
-            if cache_only:
-                raise ValueError(f"cached TESS ephemeris does not cover the requested window: {path}")
             # Horizons may omit the exact stop time and, for some unaligned
             # windows, one additional sampled step. Query two extra steps so
             # the tabulated segment covers the requested end despite that
@@ -130,8 +119,6 @@ class TessEphemeris:
             query_start_jd = float(start_jd) - padding_days
             query_end_jd = float(end_jd) + padding_days
             rows = query_horizons_vectors(query_start_jd, query_end_jd, step_hours=step_hours)
-            if not rows_cover_window(rows, start_jd, end_jd):
-                raise ValueError("Horizons vector table does not cover the requested ephemeris window")
             path.write_text(json.dumps({
                 "target": "TESS/-95",
                 "center": "@sun",

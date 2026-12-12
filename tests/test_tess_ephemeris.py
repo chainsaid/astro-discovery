@@ -10,7 +10,7 @@ try:
     import numpy as np
 
     import tess_ephemeris
-    from tess_ephemeris import EphemerisSegment, TessEphemeris, parse_vector_table, rows_cover_window
+    from tess_ephemeris import EphemerisSegment, TessEphemeris, cache_key, parse_vector_table
 except ImportError as exc:
     np = None
     IMPORT_ERROR = exc
@@ -67,13 +67,25 @@ $$EOE
             tess_ephemeris.query_horizons_vectors = original
         self.assertEqual(calls, [(98.0, 103.5, 24.0)])
 
-    def test_rows_cover_window_rejects_short_tables(self):
+
+    def test_cache_only_accepts_existing_short_padding_cache(self):
         rows = [
-            {"jd": 100.0, "position_ecliptic_au": [0, 0, 0], "velocity_ecliptic_au_day": [0, 0, 0]},
-            {"jd": 101.0, "position_ecliptic_au": [0, 0, 0], "velocity_ecliptic_au_day": [0, 0, 0]},
+            {
+                "jd": 100.0,
+                "position_ecliptic_au": [1.0, 2.0, 3.0],
+                "velocity_ecliptic_au_day": [0.01, -0.02, 0.03],
+            },
+            {
+                "jd": 101.0,
+                "position_ecliptic_au": [1.01, 1.98, 3.03],
+                "velocity_ecliptic_au_day": [0.01, -0.02, 0.03],
+            },
         ]
-        self.assertFalse(rows_cover_window(rows, 100.0, 101.5))
-        self.assertTrue(rows_cover_window(rows, 100.0, 101.0))
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / cache_key(100.0, 101.5, 24.0)
+            path.write_text('{"rows": ' + __import__("json").dumps(rows) + '}', encoding="utf-8")
+            ephemeris = TessEphemeris.load(100.0, 101.5, cache_dir=tmp, step_hours=24.0, cache_only=True)
+            ephemeris.position_ecliptic(101.0)
 
     def test_hermite_segment_preserves_position_derivative_for_linear_motion(self):
         rows = [

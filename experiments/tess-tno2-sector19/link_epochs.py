@@ -40,6 +40,22 @@ def local_wcs_jacobian(wcs, x, y, step=0.5):
     }
 
 
+def forward_candidate_rows(metrics):
+    """Select the production forward candidates used for cross-epoch linking."""
+    rows = metrics.get("post_selection_consistency_filtered_candidates")
+    if rows is None:
+        rows = metrics.get("consistent_candidates")
+    if rows is not None:
+        normalized = []
+        for row in rows:
+            row = dict(row)
+            if "z" not in row and "calibrated_matched_filter_snr" in row:
+                row["z"] = row["calibrated_matched_filter_snr"]
+            normalized.append(row)
+        return normalized, "consistency-filtered"
+    return metrics["forward_time"]["clustered_candidates"], "raw-forward-clusters"
+
+
 def load_epoch(label, fits_path, metrics_path, max_candidates, candidate_set="forward_time"):
     metrics = json.loads(metrics_path.read_text(encoding="utf-8"))
     fits_hash = sha256_file(fits_path)
@@ -63,9 +79,10 @@ def load_epoch(label, fits_path, metrics_path, max_candidates, candidate_set="fo
     if candidate_set == "forward_time":
         # Curve-aware searches write consistency-vetted forward candidates.  Use
         # those when available; older linear-scan metrics only have raw clusters.
-        candidate_rows = metrics.get("consistent_candidates") or metrics["forward_time"]["clustered_candidates"]
+        candidate_rows, candidate_source = forward_candidate_rows(metrics)
     else:
         candidate_rows = metrics["time_controls"][candidate_set]["clustered_candidates"]
+        candidate_source = f"time-control:{candidate_set}"
     slope_offset = float(metrics.get("quadratic_velocity_slope_offset_days", 0.0))
     candidates = []
     for candidate in candidate_rows[:max_candidates]:
@@ -95,6 +112,7 @@ def load_epoch(label, fits_path, metrics_path, max_candidates, candidate_set="fo
         "time_offset_range_days": metrics.get("time_offset_range_days", [-12.5, 12.5]),
         "crval": [float(x) for x in wcs.wcs.crval],
         "candidates": candidates,
+        "candidate_source": candidate_source,
     }
 
 
@@ -334,6 +352,7 @@ def main():
         "observer_ephemeris": None if args.earth_center_observer else "JPL Horizons TESS/-95 heliocentric ecliptic vectors; TDB; cubic Hermite interpolation",
         "epoch_count": len(epochs),
         "candidate_counts": {epoch["label"]: len(epoch["candidates"]) for epoch in epochs},
+        "candidate_sources": {epoch["label"]: epoch["candidate_source"] for epoch in epochs},
         "tangent_reference": {"ra_deg": ra_ref, "dec_deg": dec_ref},
         "sigmas": {
             "position_deg": args.position_sigma_deg,

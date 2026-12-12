@@ -8,7 +8,7 @@ sys.path.insert(0, str(EXPERIMENT))
 try:
     import numpy as np
 
-    from curve_injection_recovery import best_injection_match, inject_curve_source, injection_pairs, pixel_integrated_gaussian, random_injection_trials, reconstruction_settings
+    from curve_injection_recovery import best_injection_match, inject_curve_source, injection_pairs, pixel_integrated_gaussian, random_injection_trials, reconstruction_settings, track_coverage_fraction
 except ImportError as exc:
     np = None
     IMPORT_ERROR = exc
@@ -76,13 +76,33 @@ class CurveInjectionRecovery(unittest.TestCase):
         self.assertEqual(len(explicit), 4)
 
     def test_random_injection_trials_are_in_bounds_and_on_scan_domain(self):
-        context = {"vxs": np.array([-2.0, -1.96, -1.92]), "vys": np.array([0.0, 0.04, -0.04])}
+        velocities_flat = [(-2.0, 0.0), (-1.96, 0.04), (-1.92, -0.04)]
+        context = {
+            "vxs": np.array([row[0] for row in velocities_flat]),
+            "vys": np.array([row[1] for row in velocities_flat]),
+            "tau": np.array([0.0]),
+            "weights": np.array([1.0]),
+            "dx_offsets": np.zeros((1, 3)),
+            "dy_offsets": np.zeros((1, 3)),
+        }
         positions, velocities = random_injection_trials(context, (80, 90), 5, 11, 8)
         self.assertEqual(len(positions), 5)
         self.assertEqual(len(velocities), 5)
         self.assertTrue(all(12 <= x <= 77 and 12 <= y <= 67 for x, y in positions))
-        grid = {(float(x), float(y)) for x, y in zip(context["vxs"], context["vys"])}
-        self.assertTrue(all((vx, vy) in grid for vx, vy in velocities))
+        self.assertTrue(all(tuple(row) in velocities_flat for row in velocities))
+
+    def test_random_injection_trials_reject_tracks_below_scan_coverage(self):
+        context = {
+            "vxs": np.array([100.0]),
+            "vys": np.array([0.0]),
+            "tau": np.array([-1.0, 1.0]),
+            "weights": np.array([1.0, 1.0]),
+            "dx_offsets": np.zeros((2, 1)),
+            "dy_offsets": np.zeros((2, 1)),
+        }
+        self.assertEqual(track_coverage_fraction(context, (80, 90), 45.0, 40.0, 0), 0.0)
+        with self.assertRaisesRegex(ValueError, "unobservable tracks"):
+            random_injection_trials(context, (80, 90), 1, 11, 8)
 
     def test_best_injection_match_respects_velocity_tolerance(self):
         candidates = [{"rank": 1, "x": 10, "y": 11, "vx": -2.0, "vy": 0.0, "z": 8.0}]

@@ -80,6 +80,7 @@ def exact_context(wcs, shape, tm, weights, ephemeris_cache, cache_only=True, vel
     return {
         "reference_epoch": reference_epoch,
         "tau": tau,
+        "weights": np.asarray(weights, dtype=float),
         "vxs": vxs,
         "vys": vys,
         "dx_offsets": dx_offsets,
@@ -178,7 +179,24 @@ def reconstruction_settings(scan_metrics_path=None):
     }
 
 
-def random_injection_trials(context, shape, count, seed, margin):
+def track_coverage_fraction(context, shape, x, y, velocity_index):
+    """Null-image weighted fraction of frames where one exact track is interpolable."""
+    ny, nx = shape
+    index = int(velocity_index)
+    tau = context["tau"]
+    weights = np.asarray(context["weights"], dtype=float)
+    total_weight = float(np.sum(weights))
+    if total_weight <= 0.0:
+        raise ValueError("scan weights must have positive coverage")
+    sx = float(x) + float(context["vxs"][index]) * tau + context["dx_offsets"][:, index]
+    sy = float(y) + float(context["vys"][index]) * tau + context["dy_offsets"][:, index]
+    x0 = np.floor(sx).astype(int)
+    y0 = np.floor(sy).astype(int)
+    valid = (x0 >= 0) & (y0 >= 0) & (x0 + 1 < nx) & (y0 + 1 < ny)
+    return float(np.sum(weights[valid]) / total_weight)
+
+
+def random_injection_trials(context, shape, count, seed, margin, min_coverage=0.9):
     count = int(count)
     if count < 1:
         return [], []
@@ -190,15 +208,24 @@ def random_injection_trials(context, shape, count, seed, margin):
     hi_y = float(ny - margin - 5)
     if hi_x <= lo_x or hi_y <= lo_y:
         raise ValueError("cutout is too small for random injection positions")
-    velocity_indices = rng.integers(0, len(context["vxs"]), size=count)
-    positions = [
-        (float(rng.uniform(lo_x, hi_x)), float(rng.uniform(lo_y, hi_y)))
-        for _ in range(count)
-    ]
-    velocities = [
-        (float(context["vxs"][index]), float(context["vys"][index]))
-        for index in velocity_indices
-    ]
+    positions = []
+    velocities = []
+    max_attempts = max(1000, 200 * count)
+    for _ in range(max_attempts):
+        if len(positions) >= count:
+            break
+        index = int(rng.integers(0, len(context["vxs"])))
+        x = float(rng.uniform(lo_x, hi_x))
+        y = float(rng.uniform(lo_y, hi_y))
+        if track_coverage_fraction(context, shape, x, y, index) < float(min_coverage):
+            continue
+        positions.append((x, y))
+        velocities.append((float(context["vxs"][index]), float(context["vys"][index])))
+    if len(positions) < count:
+        raise ValueError(
+            f"could not generate {count} random injections with coverage >= {min_coverage}; "
+            "reduce the count or scan speed range instead of counting unobservable tracks"
+        )
     return positions, velocities
 
 

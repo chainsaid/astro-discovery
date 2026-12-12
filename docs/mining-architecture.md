@@ -62,7 +62,7 @@ High stationary or reversed-time fractions, or weak candidate-specific controls,
 
 ## Injection calibration contract
 
-`curve_injection_recovery.py` now accepts `--scan-metrics` and reconstructs binning, quality-rejection sigma, matched-filter sigma, velocity step/range/plane, parallactic cone, ephemeris step, scan margin, and the scan noise-scale factor from the authoritative production scan artifact. `--random-injection-count` selects deterministic positions inside the usable cutout and velocities directly from the production scan domain, avoiding benchmark truth or hard-coded TNO motion. Flux levels are configurable.
+`curve_injection_recovery.py` now accepts `--scan-metrics` and reconstructs binning, quality-rejection sigma, matched-filter sigma, velocity step/range/plane, parallactic cone, ephemeris step, scan margin, and the scan noise-scale factor from the authoritative production scan artifact. `--random-injection-count` selects deterministic paired position/velocity trials inside the usable cutout and the production scan domain, rejecting geometrically unobservable tracks below the scan coverage threshold; this avoids benchmark truth, hard-coded TNO motion, and flux-sensitivity bias from tracks the scan cannot observe. Flux levels are configurable.
 
 This stage calibrates pipeline sensitivity for each mined epoch. It does not score individual candidates and must not be confused with candidate false-alarm control.
 

@@ -450,10 +450,20 @@ def pilot_config_from_selection(
     return config
 
 
+def resolve_output_path(path: str | Path, name: str) -> Path:
+    raw = Path(path).expanduser()
+    if raw.exists() and raw.is_dir():
+        raise ValueError(f"{name} must be a file path, not a directory")
+    for parent in raw.parents:
+        if parent.exists() and not parent.is_dir():
+            raise ValueError(f"{name} traverses non-directory path component {parent}")
+    return raw.resolve()
+
+
 def generate_pilot(selection_path: str | Path, out: str | Path, metrics_out: str | Path, coverage_query=None) -> dict[str, Any]:
     selection_input_path = Path(selection_path).expanduser().resolve()
-    output_path = Path(out).expanduser().resolve()
-    metrics_path = Path(metrics_out).expanduser().resolve()
+    output_path = resolve_output_path(out, "pilot output path")
+    metrics_path = resolve_output_path(metrics_out, "metrics output path")
     paths = {"selection": selection_input_path, "out": output_path, "metrics_out": metrics_path}
     duplicates = sorted(
         f"{first}/{second}"

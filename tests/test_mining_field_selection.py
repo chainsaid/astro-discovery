@@ -113,6 +113,22 @@ class MiningFieldSelectionTest(unittest.TestCase):
             self.assertEqual(loaded.work_root, root / "mining-runs/test-pilot")
             self.assertEqual(loaded.ephemeris_cache, root / "tess-ephemeris-cache")
 
+    def test_metrics_path_through_regular_file_parent_is_rejected_without_overwrite(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            payload = selection_payload()
+            payload["grid"]["ecliptic_longitude_deg"] = {"values": [0.0]}
+            selection_path = root / "selection.json"
+            selection_path.write_text(json.dumps(payload), encoding="utf-8")
+            blocker = root / "blocker"
+            blocker.write_text("not a directory", encoding="utf-8")
+            target = root / "metrics.json"
+            target.write_text("pre-existing", encoding="utf-8")
+            traversal = root / "blocker" / ".." / "metrics.json"
+            with self.assertRaisesRegex(ValueError, "non-directory"):
+                generate_pilot(selection_path, root / "pilot.json", traversal, coverage_query=lambda ra, dec: [1, 2, 59])
+            self.assertEqual(target.read_text(encoding="utf-8"), "pre-existing")
+
     def test_output_collisions_with_selection_or_metrics_are_rejected_before_writing(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

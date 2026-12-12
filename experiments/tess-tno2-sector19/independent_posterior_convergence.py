@@ -415,6 +415,19 @@ def run_independent_convergence(
     }
 
 
+def canonical_observation_rows(rows):
+    return sorted(
+        (json_ready(row) for row in rows),
+        key=lambda row: (float(row["jd"]), str(row["label"])),
+    )
+
+
+def observation_inputs_match(observations, stored_rows):
+    current = canonical_observation_rows([observation.__dict__ for observation in observations])
+    stored = canonical_observation_rows(stored_rows)
+    return current == stored
+
+
 def default_output_path(kernel):
     if str(kernel) == "independence":
         return Path("independent-posterior-convergence-metrics.json")
@@ -453,7 +466,11 @@ def main():
     )
     production_posterior = None
     if args.production_posterior is not None and args.production_posterior.exists():
-        production_posterior = json.loads(args.production_posterior.read_text(encoding="utf-8"))["planetary_state_posterior"]
+        production_record = json.loads(args.production_posterior.read_text(encoding="utf-8"))
+        stored_inputs = production_record.get("input_observations")
+        if stored_inputs is None or not observation_inputs_match(observations, stored_inputs):
+            raise ValueError("production posterior inputs do not match the independent-chain observations")
+        production_posterior = production_record["planetary_state_posterior"]
     metrics = run_independent_convergence(
         observations,
         initial_state,

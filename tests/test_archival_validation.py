@@ -1503,6 +1503,21 @@ class ArchivalValidationHelpers(unittest.TestCase):
         np.testing.assert_array_equal(chain, repeat_chain)
         np.testing.assert_array_equal(log_prob, repeat_log_prob)
 
+    def test_production_observation_input_matching_canonicalizes_order(self):
+        from types import SimpleNamespace
+
+        observations = [
+            SimpleNamespace(label="b", jd=2.0, ra_deg=2.0),
+            SimpleNamespace(label="a", jd=1.0, ra_deg=1.0),
+        ]
+        stored = [
+            {"label": "a", "jd": 1.0, "ra_deg": 1.0},
+            {"label": "b", "jd": 2.0, "ra_deg": 2.0},
+        ]
+        self.assertTrue(independent_posterior_convergence.observation_inputs_match(observations, stored))
+        stored[0]["ra_deg"] = 1.1
+        self.assertFalse(independent_posterior_convergence.observation_inputs_match(observations, stored))
+
     def test_default_independent_output_is_kernel_specific(self):
         self.assertEqual(
             independent_posterior_convergence.default_output_path("independence"),

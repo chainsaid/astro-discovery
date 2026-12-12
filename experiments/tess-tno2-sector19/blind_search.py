@@ -515,9 +515,11 @@ def scan_sort_key(row):
 
 
 def cluster_candidates(rows, max_candidates=10, position_radius=5.0):
-    """Merge repeated velocity samples that land at the same reference position."""
+    """Merge repeated finite velocity samples that land at the same reference position."""
     selected = []
     for row in sorted(rows, key=scan_sort_key, reverse=True):
+        if row.get("z") is None or not np.isfinite(row.get("z")) or row.get("x") is None or row.get("y") is None:
+            continue
         duplicate = any((row["x"] - kept["x"])**2 + (row["y"] - kept["y"])**2 <= position_radius**2
                         for kept in selected)
         if not duplicate:

@@ -88,6 +88,13 @@ def permutation_control(numerator, inverse_variance, weights, order, flip_x=True
     )
 
 
+def finite_scan_top(summary):
+    return next(
+        (row for row in summary.get("top", []) if row.get("z") is not None and np.isfinite(row.get("z"))),
+        None,
+    )
+
+
 def production_scan_control(numerator, inverse_variance, weights, tau, vxs, vys, dx_offsets, dy_offsets, noise_scale_factor, use_gpu=True):
     """Raw-scan control matching the production consistency-filtered candidate selection."""
     if use_gpu:
@@ -280,6 +287,7 @@ def evaluate_file(args):
         shift_count = min(int(args.shift_count), max_shift_count)
         shifts = np.unique(np.linspace(1, len(tau) - 1, shift_count, dtype=int))
     rows = []
+    skipped_controls = 0
     control_candidates = []
     production_maxima = []
     started = time.time()
@@ -298,7 +306,11 @@ def evaluate_file(args):
             shifted_num, shifted_ivar, shifted_weights, tau, vxs, vys, dx_offsets, dy_offsets,
             noise_scale_factor, use_gpu=not args.cpu,
         )
-        top = summary["top"][0]
+        top = finite_scan_top(summary)
+        if top is None:
+            skipped_controls += 1
+            print(f"control {index + 1}/{len(shifts)} skipped: no finite scan maximum", flush=True)
+            continue
         calibration_noise_scale = noise_scale_factor if args.production_candidates_only else 1.0
         calibration = matched_random_path_calibration(
             top, shifted_num, shifted_ivar, shifted_weights, tau, vxs, vys,
@@ -334,15 +346,20 @@ def evaluate_file(args):
                 vxs, vys, dx_offsets, dy_offsets, noise_scale_factor,
                 use_gpu=not args.cpu, candidate_count=args.candidate_consistency_count,
             )
-            production_top = production_summary["top"][0]
+            production_top = finite_scan_top(production_summary)
             control_candidates.append(passing)
-            production_maxima.append(float(production_top["z"]))
-            row["production_max_z"] = float(production_top["z"])
+            if production_top is None:
+                row["production_max_z"] = None
+            else:
+                production_maxima.append(float(production_top["z"]))
+                row["production_max_z"] = float(production_top["z"])
             row["production_consistency_candidate_count"] = int(len(passing))
         rows.append(row)
         control_label = "permutation" if permutation_mode else "shift"
         print(f"control {index + 1}/{len(shifts)} {control_label}={shift} max_z={top['z']:.3f}", flush=True)
     elapsed = time.time() - started
+    if not rows:
+        raise ValueError("no control scan produced a finite maximum at the required coverage")
     maxima = np.array([row["max_z"] for row in rows], dtype=float)
     exceed = int(np.count_nonzero(maxima >= target_z))
     empirical = (exceed + 1.0) / (len(maxima) + 1.0)
@@ -369,6 +386,8 @@ def evaluate_file(args):
         "permutation_block_bins": int(args.permutation_block_bins) if permutation_mode else None,
         "random_seed": int(args.random_seed) if permutation_mode else None,
         "control_count": int(len(rows)),
+        "requested_control_count": int(len(shifts)),
+        "skipped_no_finite_scan_maximum_count": int(skipped_controls),
         "elapsed_seconds": float(elapsed),
         "scan_backend": "cpu-numba" if args.cpu else "gpu-cupy-float32",
         "threshold_z": float(target_z),

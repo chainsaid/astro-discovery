@@ -97,8 +97,10 @@ def main():
     mpec_orbit_diagnostic = load("mpec-orbit-diagnostic-metrics.json")
     production_chain = load("production-chain-validation-metrics.json")
     production_chain_control = load("production-chain-false-alarm-metrics.json")
+    production_chain_control_exhaustive = load("production-chain-false-alarm-exhaustive-metrics.json")
     production_chain_candidates = {sec: load(f"false-alarm-chain-candidates-s{sec}-metrics.json") for sec in (19, 59, 73)}
     production_permutation_chain_control = load("production-permutation-chain-false-alarm-metrics.json")
+    production_permutation_chain_control_exhaustive = load("production-permutation-chain-false-alarm-exhaustive-metrics.json")
     production_permutation_chain_candidates = {sec: load(f"false-alarm-permutation-candidates-s{sec}-metrics.json") for sec in (19, 59, 73)}
     igaps_posterior_spread = igaps_catalog.get("posterior_predictive_spread_at_first_r_exposure") or {}
 
@@ -354,7 +356,21 @@ def main():
                 "exceedances": production_chain_control["bootstrap_exceedances_chi2_le_observed"],
                 "empirical_rate_plus_one": production_chain_control["bootstrap_empirical_exceedance_rate"],
             },
-            "statistical_interpretation": production_chain_control["limitation"],
+            "exhaustive_control_index_mixtures": {
+                "bootstrap_count": production_chain_control_exhaustive["bootstrap_count"],
+                "expected_count": production_chain_control_exhaustive["bootstrap_expected_count"],
+                "count_matches_expected": production_chain_control_exhaustive["bootstrap_count_matches_expected"],
+                "finite_chain_count": production_chain_control_exhaustive["bootstrap_finite_chain_count"],
+                "empty_chain_count": production_chain_control_exhaustive["bootstrap_empty_chain_count"],
+                "chi2_min": production_chain_control_exhaustive["bootstrap_chi2_min"],
+                "chi2_median": production_chain_control_exhaustive["bootstrap_chi2_median"],
+                "chi2_max": production_chain_control_exhaustive["bootstrap_chi2_max"],
+                "exceedances": production_chain_control_exhaustive["bootstrap_exceedances_chi2_le_observed"],
+                "exact_control_ensemble_rate": production_chain_control_exhaustive["bootstrap_empirical_exceedance_rate"],
+                "best_finite_chain_distance_au": production_chain_control_exhaustive["bootstrap_best_finite_chains"][0]["distance_au"],
+                "best_finite_chain_physical_distance": production_chain_control_exhaustive["bootstrap_best_finite_chains"][0]["physical_distance"],
+            },
+            "statistical_interpretation": production_chain_control_exhaustive["limitation"],
             "block_permutation_control_candidate_generation": {
                 f"s{sec}": {
                     "permutation_count": production_permutation_chain_candidates[sec]["control_count"],
@@ -384,7 +400,21 @@ def main():
                 "exceedances": production_permutation_chain_control["bootstrap_exceedances_chi2_le_observed"],
                 "empirical_rate_plus_one": production_permutation_chain_control["bootstrap_empirical_exceedance_rate"],
             },
-            "block_permutation_statistical_interpretation": production_permutation_chain_control["limitation"],
+            "block_permutation_exhaustive_control_index_mixtures": {
+                "bootstrap_count": production_permutation_chain_control_exhaustive["bootstrap_count"],
+                "expected_count": production_permutation_chain_control_exhaustive["bootstrap_expected_count"],
+                "count_matches_expected": production_permutation_chain_control_exhaustive["bootstrap_count_matches_expected"],
+                "finite_chain_count": production_permutation_chain_control_exhaustive["bootstrap_finite_chain_count"],
+                "empty_chain_count": production_permutation_chain_control_exhaustive["bootstrap_empty_chain_count"],
+                "chi2_min": production_permutation_chain_control_exhaustive["bootstrap_chi2_min"],
+                "chi2_median": production_permutation_chain_control_exhaustive["bootstrap_chi2_median"],
+                "chi2_max": production_permutation_chain_control_exhaustive["bootstrap_chi2_max"],
+                "exceedances": production_permutation_chain_control_exhaustive["bootstrap_exceedances_chi2_le_observed"],
+                "exact_control_ensemble_rate": production_permutation_chain_control_exhaustive["bootstrap_empirical_exceedance_rate"],
+                "best_finite_chain_distance_au": production_permutation_chain_control_exhaustive["bootstrap_best_finite_chains"][0]["distance_au"],
+                "best_finite_chain_physical_distance": production_permutation_chain_control_exhaustive["bootstrap_best_finite_chains"][0]["physical_distance"],
+            },
+            "block_permutation_statistical_interpretation": production_permutation_chain_control_exhaustive["limitation"],
         },
         "raw_frame_injection_recovery": {
             f"s{sec}": injection[sec]["flux_summary"] for sec in (19, 59, 73)
@@ -807,7 +837,7 @@ def main():
             "smoka_reachable": subaru["smoka_https_probe"]["reachable"],
             "hsc_das_status": subaru["hsc_pdr3_das_probe"].get("status"),
         },
-        "limitations": "Summary of benchmark-scale validation. The all-sky scan is an extrapolation rather than an executed survey; Subaru validation is access-blocked; the public IGAPS/INT catalog contains a strong single-night duplicate-source association supported by orbit-consistency controls, and a post-designation JPL cross-identification confirms that source is 2010 WD81; because that database record is post-discovery truth and the INT sequence still lacks a multi-night arc, the cross-identification and MPEC astrometry cross-check are not counted as additional independent validation, and the extended scan recovers all eight official MPEC PS1 nights but remains a narrow posterior-guided benchmark rather than an all-sky archival search; single-sector scan false alarms remain contaminated by artifacts/asteroids; scan z values are empirical maxima rather than calibrated global false-alarm probabilities; production-chain circular-shift and block-permutation controls still reuse the same finite noise realizations rather than unlimited independent fresh-scramble trials, so their zero-exceedance bootstrap rates remain benchmark-scale diagnostics rather than a formal global false-alarm budget; ZTF spatial inverse-variance weighting is an interpolated empirical approximation; the 2023 ZTF season remains inconclusive because posterior-orbit extrapolation uncertainty dilutes a likely real zr signal and conservative multi-orbit controls remain high; a reference-only empirical drift correction gives positive zg cross-filter consistency, but it remains parameter-sensitive/model-dependent same-survey evidence, and post-designation official-track audits explain the systematics without counting as independent validation.",
+        "limitations": "Summary of benchmark-scale validation. The all-sky scan is an extrapolation rather than an executed survey; Subaru validation is access-blocked; the public IGAPS/INT catalog contains a strong single-night duplicate-source association supported by orbit-consistency controls, and a post-designation JPL cross-identification confirms that source is 2010 WD81; because that database record is post-discovery truth and the INT sequence still lacks a multi-night arc, the cross-identification and MPEC astrometry cross-check are not counted as additional independent validation, and the extended scan recovers all eight official MPEC PS1 nights but remains a narrow posterior-guided benchmark rather than an all-sky archival search; single-sector scan false alarms remain contaminated by artifacts/asteroids; scan z values are empirical maxima rather than calibrated global false-alarm probabilities; production-chain circular-shift and block-permutation controls still reuse the same finite noise realizations rather than unlimited independent fresh-scramble trials, so their zero-exceedance bootstrap/exhaustive-mixture rates remain benchmark-scale diagnostics rather than a formal global false-alarm budget; ZTF spatial inverse-variance weighting is an interpolated empirical approximation; the 2023 ZTF season remains inconclusive because posterior-orbit extrapolation uncertainty dilutes a likely real zr signal and conservative multi-orbit controls remain high; a reference-only empirical drift correction gives positive zg cross-filter consistency, but it remains parameter-sensitive/model-dependent same-survey evidence, and post-designation official-track audits explain the systematics without counting as independent validation.",
     }
     out = ROOT / "paper-level-validation-summary.json"
     out.write_text(json.dumps(json_ready(output), separators=(",", ":"), allow_nan=False) + "\n", encoding="utf-8")

@@ -624,6 +624,25 @@ class ArchivalValidationHelpers(unittest.TestCase):
         self.assertEqual(jobs[-1], (5, [1, 2]))
         self.assertIn("exhaustive", method)
 
+    def test_chain_bootstrap_summary_streams_generator_jobs(self):
+        jobs = ((index, [index]) for index in range(5))
+
+        def fake_scan(job):
+            chi2 = [None, 5.0, 1.0, 9.0, 3.0][job[0]]
+            return {"trial": job[0], "source_trials": job[1], "chi2": chi2, "chain_count": int(chi2 is not None)}
+
+        with mock.patch.object(chain_false_alarm, "_scan_chain_bootstrap", side_effect=fake_scan):
+            summary = chain_false_alarm.summarize_chain_bootstrap(
+                [], [], jobs, 5, 0.0, 0.0, 0.003, 0.0002,
+                workers=1, observed_chi2=4.0,
+            )
+        self.assertEqual(summary["count"], 5)
+        self.assertEqual(summary["empty_count"], 1)
+        self.assertEqual(summary["finite_count"], 4)
+        self.assertEqual(summary["exceedances"], 2)
+        self.assertEqual([row["chi2"] for row in summary["best_finite_rows"]], [1.0, 3.0, 5.0, 9.0])
+        self.assertEqual(chain_false_alarm.chi2_values_summary(summary["chi2_values"])["median"], 4.0)
+
     def test_two_exposure_group_retains_cube_without_robust_stack(self):
         rows = [
             {"obsjd": 10.0, "pid": "a", "obsdate": "2020-01-01", "seeing": 1.5, "maglimit": 21.0, "field": 1, "ccdid": 1, "qid": 1, "cd11": -0.00028, "cd12": 0.0, "cd21": 0.0, "cd22": -0.00028},

@@ -32,7 +32,7 @@ SCAN_OPTION_TYPES = {
     "ephemeris_step_hours": float,
 }
 
-SCAN_FLAG_OPTIONS = {"cpu", "no_time_controls", "ephemeris_cache_only"}
+SCAN_FLAG_OPTIONS = {"cpu", "no_time_controls", "ephemeris_cache_only", "oriented_velocity_grid"}
 STAGE_NAMES = ("acquire", "scan", "injection", "truth_score", "chain", "triage", "screen", "measurement", "archive")
 
 

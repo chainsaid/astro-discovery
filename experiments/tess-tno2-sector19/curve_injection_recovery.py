@@ -44,7 +44,7 @@ def reconstruct_static_models(source, coefficients):
     return (pixel_a @ coefficients.T).T.reshape((-1, *source.flux.shape[1:]))
 
 
-def exact_context(wcs, shape, tm, weights, ephemeris_cache, cache_only=True, velocity_step=0.04, reference_epoch=None, min_speed=1.0, max_speed=6.0, parallactic_cone_deg=30.0, ephemeris_step_hours=3.0):
+def exact_context(wcs, shape, tm, weights, ephemeris_cache, cache_only=True, velocity_step=0.04, reference_epoch=None, min_speed=1.0, max_speed=6.0, parallactic_cone_deg=30.0, ephemeris_step_hours=3.0, oriented_velocity_grid=False):
     reference_epoch = float(np.median(tm)) if reference_epoch is None else float(reference_epoch)
     tau = tm - reference_epoch
     reference_jd = reference_epoch + 2457000.0
@@ -58,7 +58,12 @@ def exact_context(wcs, shape, tm, weights, ephemeris_cache, cache_only=True, vel
         fit_offsets=tau, fit_weights=weights,
     )
     pixel_scale = blind_search.pixel_scale_deg(wcs, shape)
-    vxs_all, vys_all = blind_search.velocity_grid(-6.0, 0.0, velocity_step, -3.2, 3.2, velocity_step)
+    if oriented_velocity_grid:
+        vxs_all, vys_all = blind_search.oriented_velocity_grid(
+            geometry["parallax_direction_px_day"], min_speed, max_speed, parallactic_cone_deg, velocity_step,
+        )
+    else:
+        vxs_all, vys_all = blind_search.velocity_grid(-6.0, 0.0, velocity_step, -3.2, 3.2, velocity_step)
     domain_all = blind_search.cone_domain(
         vxs_all, vys_all, geometry["parallax_direction_px_day"], min_speed=min_speed, max_speed=max_speed,
         max_angle_deg=parallactic_cone_deg,
@@ -147,6 +152,7 @@ def reconstruction_settings(scan_metrics_path=None):
             "margin": 8,
             "noise_grid_count": 5,
             "noise_scale_factor": None,
+            "oriented_velocity_grid": False,
         }
     metrics = json.loads(Path(scan_metrics_path).read_text(encoding="utf-8"))
     domain = metrics.get("search_domain", {}) or {}
@@ -168,6 +174,7 @@ def reconstruction_settings(scan_metrics_path=None):
         "margin": int(metrics.get("margin_px", 8)),
         "noise_grid_count": int(noise_calibration.get("grid_count", inferred_noise_grid)),
         "noise_scale_factor": None if noise_calibration.get("noise_scale_factor") is None else float(noise_calibration["noise_scale_factor"]),
+        "oriented_velocity_grid": domain.get("velocity_plane", "legacy-westward") == "oriented-parallax",
     }
 
 
@@ -236,6 +243,7 @@ def main():
         cache_only=args.ephemeris_cache_only, velocity_step=settings["velocity_step"], reference_epoch=float(np.median(source.time)),
         min_speed=settings["min_speed"], max_speed=settings["max_speed"],
         parallactic_cone_deg=settings["parallactic_cone_deg"], ephemeris_step_hours=settings["ephemeris_step_hours"],
+        oriented_velocity_grid=settings["oriented_velocity_grid"],
     )
     if settings["noise_scale_factor"] is None:
         noise_calibration = estimate_random_path_noise_scale(

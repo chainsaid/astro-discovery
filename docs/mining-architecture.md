@@ -62,7 +62,7 @@ High stationary or reversed-time fractions, or weak candidate-specific controls,
 
 ## Injection calibration contract
 
-`curve_injection_recovery.py` now accepts `--scan-metrics` and reconstructs binning, quality-rejection sigma, matched-filter sigma, velocity step/range, parallactic cone, ephemeris step, scan margin, and the scan noise-scale factor from the authoritative production scan artifact. `--random-injection-count` selects deterministic positions inside the usable cutout and velocities directly from the production scan domain, avoiding benchmark truth or hard-coded TNO motion. Flux levels are configurable.
+`curve_injection_recovery.py` now accepts `--scan-metrics` and reconstructs binning, quality-rejection sigma, matched-filter sigma, velocity step/range/plane, parallactic cone, ephemeris step, scan margin, and the scan noise-scale factor from the authoritative production scan artifact. `--random-injection-count` selects deterministic positions inside the usable cutout and velocities directly from the production scan domain, avoiding benchmark truth or hard-coded TNO motion. Flux levels are configurable.
 
 This stage calibrates pipeline sensitivity for each mined epoch. It does not score individual candidates and must not be confused with candidate false-alarm control.
 
@@ -108,6 +108,9 @@ Mining pilots use schema `astro-mining-pilot-config-v1`. A production-oriented c
     "min_speed": 1.0,
     "max_speed": 6.0
   },
+  "scan_flags": {
+    "oriented_velocity_grid": true
+  },
   "screening": {
     "known_object_radius_arcsec": 30.0,
     "known_object_min_epoch_matches": 2,
@@ -127,14 +130,15 @@ Mining pilots use schema `astro-mining-pilot-config-v1`. A production-oriented c
     {
       "label": "field-001",
       "epochs": [
-        {"label": "s19", "sector": 19, "ra_deg": 82.0, "dec_deg": 38.8, "size": 85}
+        {"label": "s19", "sector": 19, "ra_deg": 82.0, "dec_deg": 38.8, "size": 85},
+        {"label": "s59", "sector": 59, "ra_deg": 82.1, "dec_deg": 38.8, "size": 85}
       ]
     }
   ]
 }
 ```
 
-Paths are resolved relative to the config file. `fields` is the batching unit: every field has its own independent chain, triage queue, truth sidecars, measurements, and archive validations. Epoch labels must be unique within a field; field labels must be unique across the pilot. The legacy flat `epochs` form is still accepted as a single `default` field for small regression configs. Scan metrics are the authoritative record of scan settings used to rebuild measurement and injection contexts.
+Paths are resolved relative to the config file. `fields` is the batching unit: every field has its own independent chain, triage queue, truth sidecars, measurements, and archive validations. Epoch labels must be unique within a field; field labels must be unique across the pilot. The legacy flat `epochs` form is still accepted as a single `default` field for small regression configs. Scan metrics are the authoritative record of scan settings used to rebuild measurement and injection contexts. For pilots outside the original westward benchmark geometry, set `scan_flags.oriented_velocity_grid=true`; that mode aligns the same size velocity grid to each field's parallax direction, while the legacy westward half-plane remains available for exact TNO-2 regression.
 
 Benchmark truth is not just another scan option. It requires both:
 

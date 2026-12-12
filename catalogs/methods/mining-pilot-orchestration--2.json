@@ -3,6 +3,7 @@
     "field-centric-mining-pilot",
     "tesscut-acquisition-adapter",
     "truth-free-scan-orchestration",
+    "orientation-independent-velocity-grid-scanning",
     "scan-matched-injection-calibration",
     "cross-epoch-chain-orchestration",
     "candidate-triage-index",
@@ -26,7 +27,7 @@
   "entrypoint": "astro_discovery/mining/__main__.py",
   "id": "mining-pilot-orchestration",
   "kind": "methods",
-  "limitations": "This version is a sequential small-pilot orchestration layer, not a production all-sky dataflow. Artifact screening is heuristic rather than a trained classifier; SkyBoT ephemerides and aperture archive scores are empirical diagnostics rather than formal false-alarm probabilities. Only ZTF has a generalized archive adapter; PS1/IGAPS validation remains expert-driven. TESScut acquisition is unthrottled, scan kernels remain frozen experiment reference implementations, and distributed execution is not implemented.",
+  "limitations": "This version is a sequential small-pilot orchestration layer, not a production all-sky dataflow. Artifact screening is heuristic rather than a trained classifier; SkyBoT ephemerides and aperture archive scores are empirical diagnostics rather than formal false-alarm probabilities. Only ZTF has a generalized archive adapter; PS1/IGAPS validation remains expert-driven. TESScut acquisition is unthrottled, scan kernels remain frozen experiment reference implementations. General sky-region pilots should opt into the parallax-oriented velocity grid, which keeps comparable scan cost to the legacy westward half-plane while supporting other sky-plane orientations. Distributed execution is not implemented.",
   "sources": [
     "https://github.com/chainsaid/astro-discovery/blob/main/docs/mining-architecture.md"
   ],

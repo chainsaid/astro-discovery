@@ -49,7 +49,7 @@ class CurveInjectionRecovery(unittest.TestCase):
                 "bin_hours": 4.0,
                 "margin_px": 7,
                 "ephemeris_step_hours": 6.0,
-                "search_domain": {"speed_range_px_day": [1.5, 4.5], "velocity_step_px_day": 0.08, "parallactic_cone_deg": 20.0},
+                "search_domain": {"speed_range_px_day": [1.5, 4.5], "velocity_step_px_day": 0.08, "parallactic_cone_deg": 20.0, "velocity_plane": "oriented-parallax"},
                 "scattered_light_rejection": {"sigma": 2.5},
                 "matched_filter": {"filter_sigma_px": 0.7},
                 "noise_calibration": {"noise_scale_factor": 1.7, "positions": [{}] * 25},
@@ -65,6 +65,7 @@ class CurveInjectionRecovery(unittest.TestCase):
         self.assertEqual(row["ephemeris_step_hours"], 6.0)
         self.assertEqual(row["noise_grid_count"], 5)
         self.assertEqual(row["noise_scale_factor"], 1.7)
+        self.assertTrue(row["oriented_velocity_grid"])
 
     def test_random_injection_trials_are_in_bounds_and_on_scan_domain(self):
         context = {"vxs": np.array([-2.0, -1.96, -1.92]), "vys": np.array([0.0, 0.04, -0.04])}

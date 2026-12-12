@@ -264,6 +264,15 @@ class MiningPlannerTest(unittest.TestCase):
             self.assertNotIn("--benchmark-truth-score", measurement.command)
             self.assertTrue(any(path.endswith("gaia-residual-cache.npz") for path in measurement.optional_inputs))
 
+
+    def test_oriented_velocity_grid_scan_flag_is_plannable(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            overrides = {"scan_flags": {"oriented_velocity_grid": True}}
+            config = load_config(write_config(Path(tmp), overrides=overrides))
+            plan = build_plan(config, python="python-test")
+            scan = next(stage for stage in plan.stages if stage.name.startswith("scan"))
+            self.assertIn("--oriented-velocity-grid", scan.command)
+
     def test_plan_serializes_versioned_schema(self):
         with tempfile.TemporaryDirectory() as tmp:
             plan = build_plan(load_config(write_config(Path(tmp))), python="python-test")

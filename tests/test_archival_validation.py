@@ -1503,6 +1503,16 @@ class ArchivalValidationHelpers(unittest.TestCase):
         np.testing.assert_array_equal(chain, repeat_chain)
         np.testing.assert_array_equal(log_prob, repeat_log_prob)
 
+    def test_default_independent_output_is_kernel_specific(self):
+        self.assertEqual(
+            independent_posterior_convergence.default_output_path("independence"),
+            Path("independent-posterior-convergence-metrics.json"),
+        )
+        self.assertEqual(
+            independent_posterior_convergence.default_output_path("random-walk"),
+            Path("independent-posterior-convergence-randomwalk-metrics.json"),
+        )
+
     def test_stratified_thinning_represents_every_chain(self):
         indices = independent_posterior_convergence.stratified_thin_indices(9990, 8, 1000)
         counts = np.bincount(indices % 8, minlength=8)

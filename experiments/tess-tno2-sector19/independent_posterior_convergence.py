@@ -415,13 +415,20 @@ def run_independent_convergence(
     }
 
 
+def default_output_path(kernel):
+    if str(kernel) == "independence":
+        return Path("independent-posterior-convergence-metrics.json")
+    suffix = str(kernel).replace("-", "")
+    return Path(f"independent-posterior-convergence-{suffix}-metrics.json")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--validation", type=Path, default=Path("ps1-validation-imagelevel-metrics.json"))
     parser.add_argument("--extended-refit", type=Path, default=Path("ps1-extended-orbit-refit-metrics.json"))
     parser.add_argument("--initial-covariance-json", type=Path, default=Path("orbit-extendedps1-initial-covariance.json"))
     parser.add_argument("--production-posterior", type=Path, default=Path("orbit-state-posterior-joint-extendedps1-imagelevel.json"))
-    parser.add_argument("--out", type=Path, default=Path("independent-posterior-convergence-metrics.json"))
+    parser.add_argument("--out", type=Path, default=None)
     parser.add_argument("--chain-checkpoint", type=Path, default=None)
     parser.add_argument("--chains", type=int, default=8)
     parser.add_argument("--steps", type=int, default=20000)
@@ -434,6 +441,8 @@ def main():
     parser.add_argument("--position-half-width-au", type=float, default=0.03)
     parser.add_argument("--velocity-half-width-au-day", type=float, default=2e-5)
     args = parser.parse_args()
+    if args.out is None:
+        args.out = default_output_path(args.kernel)
 
     _, _, observations, least_squares_fit = load_joint_inputs(args.validation, args.extended_refit)
     initial_state = least_squares_fit["initial_state_ecliptic"]

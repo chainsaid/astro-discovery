@@ -204,6 +204,11 @@ def main():
     )
     leave_one_shared_date_out = []
     for omit_date in shared_dates:
+        if (
+            not any(str(row)[:10] != omit_date for row in reference["obsdates"])
+            or not any(str(row)[:10] != omit_date for row in comparison["obsdates"])
+        ):
+            continue
         omitted_reference = evaluate_cube(
             args.reference_stacks, args.reference_validation_metrics, args.group, state, offset_xy, light_time, planetary,
             end_date=args.end_date, omit_date=omit_date,

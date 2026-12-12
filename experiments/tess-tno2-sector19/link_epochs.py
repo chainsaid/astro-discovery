@@ -46,7 +46,13 @@ def forward_candidate_rows(metrics):
     if rows is None:
         rows = metrics.get("consistent_candidates")
     if rows is not None:
-        return rows, "consistency-filtered"
+        normalized = []
+        for row in rows:
+            row = dict(row)
+            if "z" not in row and "calibrated_matched_filter_snr" in row:
+                row["z"] = row["calibrated_matched_filter_snr"]
+            normalized.append(row)
+        return normalized, "consistency-filtered"
     return metrics["forward_time"]["clustered_candidates"], "raw-forward-clusters"
 
 

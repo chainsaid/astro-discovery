@@ -61,11 +61,11 @@ class LinkEpochs(unittest.TestCase):
 
     def test_forward_candidates_prefer_current_consistency_filtered_rows(self):
         rows, source = forward_candidate_rows({
-            "post_selection_consistency_filtered_candidates": [{"rank": 3}],
+            "post_selection_consistency_filtered_candidates": [{"rank": 3, "calibrated_matched_filter_snr": 7.2}],
             "consistent_candidates": [{"rank": 2}],
             "forward_time": {"clustered_candidates": [{"rank": 1}]},
         })
-        self.assertEqual(rows, [{"rank": 3}])
+        self.assertEqual(rows, [{"rank": 3, "calibrated_matched_filter_snr": 7.2, "z": 7.2}])
         self.assertEqual(source, "consistency-filtered")
 
     def test_forward_candidates_accept_legacy_consistency_rows_before_raw_clusters(self):

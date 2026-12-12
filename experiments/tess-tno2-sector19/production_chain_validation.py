@@ -18,6 +18,12 @@ def file_sha256(path):
             digest.update(chunk)
     return digest.hexdigest()
 
+def circular_mean_ra_deg(values):
+    angles = np.radians(np.asarray(values, dtype=float))
+    mean = np.degrees(np.arctan2(np.mean(np.sin(angles)), np.mean(np.cos(angles))))
+    return float(mean % 360.0)
+
+
 
 def validate_scan_fits_identity(metrics, fits_path, metrics_path):
     expected = metrics.get("fits_sha256")
@@ -66,7 +72,7 @@ def prepare_production_epoch(label, fits_path, metrics_path):
 
 
 def link_production_epochs(prepared, use_tess=True, ephemeris_cache="tess-ephemeris-cache", ephemeris_step_hours=3.0, ephemeris_cache_only=False, position_sigma_deg=0.003, velocity_sigma_deg_day=0.0002):
-    ra_ref = float(np.mean([item["crval"][0] for item in prepared]))
+    ra_ref = circular_mean_ra_deg([item["crval"][0] for item in prepared])
     dec_ref = float(np.mean([item["crval"][1] for item in prepared]))
     templates = [{
         "label": item["label"],

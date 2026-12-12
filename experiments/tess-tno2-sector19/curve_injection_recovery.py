@@ -20,6 +20,8 @@ from gaia_pilot import load_residuals, quality_bins
 from gaia_starfield import EPSF_SOLVER_RANK_REVEALING
 from matched_filter_scan import (
     estimate_random_path_noise_scale,
+    matched_random_path_calibration,
+    paper_consistency_verdict,
     prepare_matched_filter_frames,
     run_exact_scan,
     summarize_matched_scan,
@@ -334,8 +336,17 @@ def main():
             truth = {"x": x0, "y": y0, "vx": vx, "vy": vy}
             injected_raw, injection_meta = inject_curve_source(raw_flux, context, x0, y0, vx, vy, total_flux)
             injected_residuals = injected_raw - static_models
-            summary, _, _, _, _ = scan_residuals(injected_residuals, tm, context, noise_scale_factor, filter_sigma=settings["filter_sigma"])
+            summary, numerator, inverse_variance, weights, _ = scan_residuals(injected_residuals, tm, context, noise_scale_factor, filter_sigma=settings["filter_sigma"])
             match, _ = best_injection_match(summary["clustered_candidates"], truth)
+            consistency = None
+            consistency_verdict = None
+            if match is not None:
+                consistency = matched_random_path_calibration(
+                    match, numerator, inverse_variance, weights, context["tau"],
+                    context["vxs"], context["vys"], context["dx_offsets"], context["dy_offsets"],
+                    noise_scale_factor=noise_scale_factor, use_gpu=not args.cpu,
+                )
+                consistency_verdict = paper_consistency_verdict(consistency)
             rows.append({
                 "x": x0,
                 "y": y0,
@@ -343,7 +354,13 @@ def main():
                 "vy": vy,
                 "input_total_e_per_s": total_flux,
                 "recovered": match is not None and match["rank"] <= 5,
+                "consistency_filtered_recovered": (
+                    match is not None and match["rank"] <= 10
+                    and consistency_verdict is not None and consistency_verdict["passed"]
+                ),
                 "match": match,
+                "matched_calibration": consistency,
+                "paper_consistency": consistency_verdict,
                 "top_candidates": summary["clustered_candidates"][:5],
                 **injection_meta,
             })
@@ -360,6 +377,8 @@ def main():
             "count": len(subset),
             "recovered": int(sum(row["recovered"] for row in subset)),
             "recovery_fraction": float(np.mean([row["recovered"] for row in subset])),
+            "consistency_filtered_recovered": int(sum(row["consistency_filtered_recovered"] for row in subset)),
+            "consistency_filtered_recovery_fraction": float(np.mean([row["consistency_filtered_recovered"] for row in subset])),
         }
     result = {
         "schema": "tno2-curve-injection-recovery-v2-configurable",
@@ -368,7 +387,7 @@ def main():
         "random_injection_count": int(args.random_injection_count),
         "random_seed": int(args.random_seed),
         "scan_metrics": None if args.scan_metrics is None else str(args.scan_metrics),
-        "mode": "raw-frame curve-aware Gaussian matched-filter injection–recovery",
+        "mode": "raw-frame curve-aware Gaussian matched-filter injection–recovery with post-selection consistency scoring",
         "coverage_model": "a frame counts toward injection-track coverage only when its null-image bilinearly interpolated inverse variance is positive",
         "path_model": "pixel-integrated Gaussian injections in raw binned flux follow exact inverse-distance-scaled TESS spacecraft parallax paths plus trial-linear motion",
         "limitation": "Static Gaia/ePSF coefficients are frozen at the null-image fit rather than refit for every injection; injected flux is added before static-model subtraction, temporal cleaning, and the exact curved scan.",

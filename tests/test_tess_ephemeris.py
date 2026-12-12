@@ -87,6 +87,43 @@ $$EOE
             ephemeris = TessEphemeris.load(100.0, 101.5, cache_dir=tmp, step_hours=24.0, cache_only=True)
             ephemeris.position_ecliptic(101.0)
 
+
+    def test_online_load_refreshes_short_cache(self):
+        short_rows = [
+            {
+                "jd": 100.0,
+                "position_ecliptic_au": [1.0, 2.0, 3.0],
+                "velocity_ecliptic_au_day": [0.01, -0.02, 0.03],
+            },
+            {
+                "jd": 101.0,
+                "position_ecliptic_au": [1.01, 1.98, 3.03],
+                "velocity_ecliptic_au_day": [0.01, -0.02, 0.03],
+            },
+        ]
+        long_rows = short_rows + [{
+            "jd": 103.5,
+            "position_ecliptic_au": [1.035, 1.95, 3.075],
+            "velocity_ecliptic_au_day": [0.01, -0.02, 0.03],
+        }]
+        calls = []
+
+        def fake_query(start_jd, end_jd, step_hours):
+            calls.append((start_jd, end_jd, step_hours))
+            return long_rows
+
+        original = tess_ephemeris.query_horizons_vectors
+        tess_ephemeris.query_horizons_vectors = fake_query
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp) / cache_key(100.0, 101.5, 24.0)
+                path.write_text('{"rows": ' + __import__("json").dumps(short_rows) + '}', encoding="utf-8")
+                ephemeris = TessEphemeris.load(100.0, 101.5, cache_dir=tmp, step_hours=24.0)
+                ephemeris.position_ecliptic(101.5)
+        finally:
+            tess_ephemeris.query_horizons_vectors = original
+        self.assertEqual(calls, [(98.0, 103.5, 24.0)])
+
     def test_hermite_segment_preserves_position_derivative_for_linear_motion(self):
         rows = [
             {

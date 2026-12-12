@@ -136,12 +136,32 @@ def triage_path(config: MiningPilotConfig, field: FieldConfig) -> Path:
     return field_root(config, field) / "triage" / "candidate-triage.json"
 
 
+def screened_triage_path(config: MiningPilotConfig, field: FieldConfig) -> Path:
+    return field_root(config, field) / "triage" / "candidate-triage-screened.json"
+
+
 def triage_index_path(config: MiningPilotConfig) -> Path:
     return config.work_root / "triage" / "candidate-triage-index.json"
 
 
+def injection_metrics_path(config: MiningPilotConfig, field: FieldConfig, label: str) -> Path:
+    return field_root(config, field) / "injections" / f"curve-injection-metrics-{label}.json"
+
+
 def measurement_path(config: MiningPilotConfig, field: FieldConfig, label: str, physical_chain_rank: int = 1) -> Path:
     return field_root(config, field) / "measurements" / f"image-measurement-r{int(physical_chain_rank)}-{label}.json"
+
+
+def ztf_archive_dir(config: MiningPilotConfig, field: FieldConfig, physical_chain_rank: int, label: str) -> Path:
+    return field_root(config, field) / "archive" / "ztf" / f"r{int(physical_chain_rank)}" / label
+
+
+def ztf_archive_summary_path(config: MiningPilotConfig, field: FieldConfig, physical_chain_rank: int, label: str) -> Path:
+    return ztf_archive_dir(config, field, physical_chain_rank, label) / "archive-validation.json"
+
+
+def archive_index_path(config: MiningPilotConfig, field: FieldConfig) -> Path:
+    return field_root(config, field) / "archive" / "archive-validation-index.json"
 
 
 def _scan_args(config: MiningPilotConfig) -> list[str]:
@@ -210,12 +230,44 @@ def build_plan(config: MiningPilotConfig, python: str | None = None) -> PilotPla
                 metadata={"kind": "production-scan", "field": field.label, "epoch": epoch.label, "truth_free": True},
             ))
 
+    if config.stage_enabled("injection"):
+        for field, epoch in _field_epochs(config):
+            fits_path = acquired_fits_path(config, field, epoch)
+            metrics = scan_outputs[(field.label, epoch.label)]
+            cache_dir = scan_dir(config, field, epoch.label)
+            command = (
+                python, _script(config, "curve_injection_recovery.py"), str(fits_path),
+                "--gaia-cache", str(cache_dir / "gaia-dr3-cache.ecsv"),
+                "--residual-cache", str(cache_dir / "gaia-residual-cache.npz"),
+                "--ephemeris-cache", str(config.ephemeris_cache),
+                "--scan-metrics", str(metrics),
+                "--random-injection-count", str(config.injection.random_injection_count),
+                "--random-seed", str(config.injection.random_seed),
+                "--out", str(injection_metrics_path(config, field, epoch.label)),
+            )
+            if config.scan_flags.get("ephemeris_cache_only", False):
+                command = (*command, "--ephemeris-cache-only")
+            if config.scan_flags.get("cpu", False):
+                command = (*command, "--cpu")
+            for flux in config.injection.fluxes:
+                command = (*command, "--injection-flux", str(flux))
+            stages.append(PlannedStage(
+                name=named(field, "injection", epoch.label),
+                command=command,
+                inputs=(str(fits_path), str(metrics)),
+                optional_inputs=(str(cache_dir / "gaia-dr3-cache.ecsv"), str(cache_dir / "gaia-residual-cache.npz")),
+                outputs=(str(injection_metrics_path(config, field, epoch.label)),),
+                metadata={"kind": "curve-aware-injection-calibration", "field": field.label, "epoch": epoch.label, "truth_free": True},
+            ))
+
+
     triage_outputs: list[Path] = []
     for field in config.fields:
         if config.stage_enabled("chain"):
             output_chain_count = max(
                 config.triage_max_chains if config.stage_enabled("triage") else 1,
                 max(config.measurement_ranks) if config.stage_enabled("measurement") else 1,
+                max(config.archive.ztf_physical_chain_ranks) if config.stage_enabled("archive") else 1,
             )
             command: tuple[str, ...] = (
                 python, _script(config, "production_chain_validation.py"),
@@ -241,7 +293,8 @@ def build_plan(config: MiningPilotConfig, python: str | None = None) -> PilotPla
             ))
 
         if config.stage_enabled("triage"):
-            triage_outputs.append(triage_path(config, field))
+            index_source = screened_triage_path(config, field) if config.stage_enabled("screen") else triage_path(config, field)
+            triage_outputs.append(index_source)
             stages.append(PlannedStage(
                 name=named(field, "triage"),
                 command=(
@@ -254,6 +307,32 @@ def build_plan(config: MiningPilotConfig, python: str | None = None) -> PilotPla
                 inputs=(str(chain_metrics_path(config, field)),),
                 outputs=(str(triage_path(config, field)),),
                 metadata={"kind": "truth-free-candidate-triage", "field": field.label, "truth_free": True},
+            ))
+
+        if config.stage_enabled("screen"):
+            scan_inputs = tuple(str(scan_outputs[(field.label, epoch.label)]) for epoch in field.epochs)
+            command = (
+                python, "-m", "astro_discovery.mining", "screen",
+                "--triage", str(triage_path(config, field)),
+                "--out", str(screened_triage_path(config, field)),
+                "--known-object-radius-arcsec", str(config.screening.known_object_radius_arcsec),
+                "--known-object-min-epoch-matches", str(config.screening.known_object_min_epoch_matches),
+                "--skybot-cache-dir", str(config.work_root / "cache" / "skybot"),
+                "--skybot-timeout-seconds", str(config.screening.skybot_timeout_seconds),
+                "--observer", config.screening.known_object_observer,
+                "--artifact-max-stationary-fraction", str(config.screening.artifact_max_stationary_fraction),
+                "--artifact-max-reversed-fraction", str(config.screening.artifact_max_reversed_fraction),
+                "--artifact-min-random-path-score", str(config.screening.artifact_min_random_path_score),
+                "--artifact-min-same-path-local-score", str(config.screening.artifact_min_same_path_local_score),
+            )
+            for epoch in field.epochs:
+                command = (*command, "--scan-metrics", epoch.label, str(scan_outputs[(field.label, epoch.label)]))
+            stages.append(PlannedStage(
+                name=named(field, "screen"),
+                command=command,
+                inputs=(str(triage_path(config, field)), *scan_inputs),
+                outputs=(str(screened_triage_path(config, field)),),
+                metadata={"kind": "automated-candidate-screening", "field": field.label, "truth_free": True},
             ))
 
         if config.stage_enabled("truth_score"):
@@ -352,6 +431,66 @@ def build_plan(config: MiningPilotConfig, python: str | None = None) -> PilotPla
             outputs=(str(triage_index_path(config)),),
             metadata={"kind": "cross-field-candidate-triage-index", "truth_free": True},
         ))
+
+    if config.stage_enabled("archive"):
+        for field in config.fields:
+            archive_summaries: list[Path] = []
+            for physical_chain_rank in config.archive.ztf_physical_chain_ranks:
+                for epoch in field.epochs:
+                    out_dir = ztf_archive_dir(config, field, physical_chain_rank, epoch.label)
+                    summary = ztf_archive_summary_path(config, field, physical_chain_rank, epoch.label)
+                    archive_summaries.append(summary)
+                    command = (
+                        python, "-m", "astro_discovery.mining", "archive-ztf",
+                        "--screened-triage", str(screened_triage_path(config, field)),
+                        "--chain-metrics", str(chain_metrics_path(config, field)),
+                        "--physical-chain-rank", str(physical_chain_rank),
+                        "--window-epoch-label", epoch.label,
+                        "--ztf-script", _script(config, "ztf_validate.py"),
+                        "--out", str(out_dir),
+                        "--summary-out", str(summary),
+                        "--cache", str(config.work_root / "cache" / "ztf-cutouts"),
+                        "--metadata-cache", str(config.work_root / "cache" / "ztf-metadata" / f"{field.label}-r{physical_chain_rank}-{epoch.label}.csv"),
+                        "--window-pad-days", str(config.archive.ztf_window_pad_days),
+                        "--max-exposures-per-group", str(config.archive.ztf_max_exposures_per_group),
+                        "--min-exposures-per-group", str(config.archive.ztf_min_exposures_per_group),
+                    )
+                    inputs = [
+                        str(screened_triage_path(config, field)),
+                        str(chain_metrics_path(config, field)),
+                    ]
+                    for chain_epoch in field.epochs:
+                        fits_path = acquired_fits_path(config, field, chain_epoch)
+                        metrics = scan_outputs[(field.label, chain_epoch.label)]
+                        command = (*command, "--epoch", chain_epoch.label, str(fits_path), str(metrics))
+                        inputs.extend([str(fits_path), str(metrics)])
+                    stages.append(PlannedStage(
+                        name=named(field, "archive-ztf", f"r{physical_chain_rank}:{epoch.label}"),
+                        command=command,
+                        inputs=tuple(inputs),
+                        outputs=(str(summary),),
+                        metadata={
+                            "kind": "ztf-archive-validation",
+                            "field": field.label,
+                            "epoch": epoch.label,
+                            "physical_chain_rank": int(physical_chain_rank),
+                            "truth_free": True,
+                        },
+                    ))
+            if archive_summaries:
+                command = (
+                    python, "-m", "astro_discovery.mining", "archive-index",
+                    "--out", str(archive_index_path(config, field)),
+                )
+                for artifact in archive_summaries:
+                    command = (*command, "--artifact", str(artifact))
+                stages.append(PlannedStage(
+                    name=named(field, "archive-index"),
+                    command=command,
+                    inputs=tuple(str(path) for path in archive_summaries),
+                    outputs=(str(archive_index_path(config, field)),),
+                    metadata={"kind": "archive-validation-index", "field": field.label, "truth_free": True},
+                ))
 
     return PilotPlan(
         config_name=config.name,

@@ -1,20 +1,21 @@
 # Mining-pilot architecture
 
-This document defines the architecture boundary for using the TNO-2 reproduction pipeline as a small-body lead-mining system. It is deliberately **not** an all-sky rewrite. The immediate goal is to mine a limited set of high-value TESS cutouts while preserving the evidence controls that made the TNO-2 reproduction auditable.
+This document defines the architecture boundary for using the TNO-2 reproduction pipeline as a small-body lead-mining system. It is deliberately **not** an all-sky rewrite. The immediate goal is to mine limited sets of high-value TESS cutouts while preserving the evidence controls that made the TNO-2 reproduction auditable: scan controls, injection recovery, cross-epoch lineage, and archive validation.
 
 ## Design decision
 
-The numerical experiment scripts remain the frozen reference implementations. The new architecture is an adapter and orchestration layer in `astro_discovery/mining/`; it does not silently rewrite scan kernels, noise models, orbit propagation, or archive validation. This avoids a cosmetic refactor changing scientific behavior before the mining dataflow itself is understood.
-
-The boundary is:
+The numerical experiment scripts remain the frozen reference implementations. The architecture in `astro_discovery/mining/` is an adapter and orchestration layer; it does not silently rewrite scan kernels, noise models, orbit propagation, or archive statistics. This keeps scientific behavior stable while the mining dataflow is generalized.
 
 | Layer | Owner | Contract |
 | --- | --- | --- |
-| Field configuration | `astro_discovery.mining.config` | Declarative epoch labels, FITS paths or TESScut coordinates, scan parameters, stage switches |
+| Field configuration | `astro_discovery.mining.config` | Declarative field/epoch labels, FITS paths or TESScut coordinates, scan parameters, stage switches |
 | Acquisition | `astro_discovery.mining.tesscut` | Deterministic local FITS path for a requested TESS sector/cutout |
 | Production scan | `matched_filter_scan.py` | Truth-free scan metrics with schema `tno2-matched-filter-scan-v2-truthfree` |
+| Injection calibration | `curve_injection_recovery.py` | Raw-frame curved-path injections scanned with the same reconstructed scan settings as the production scan |
 | Cross-epoch linking | `production_chain_validation.py` | Truth-free production-chain artifact with immutable epoch candidate lineage |
-| Candidate triage | `astro_discovery.mining.triage` | Per-field truth-free review queue plus a cross-field triage index, with explicit unscreened known-object/artifact states |
+| Candidate triage | `astro_discovery.mining.triage` | Per-field truth-free review queue plus a cross-field index |
+| Automated screening | `astro_discovery.mining.screening` | SkyBoT known-object crossmatch plus candidate-specific artifact/control diagnostics |
+| Archive validation | `astro_discovery.mining.archive` | Screened physical-chain-triggered ZTF validation adapter plus compact archive index |
 | Image measurement | `image_likelihood_measurement.py` | Measurement seeds consume a selected ranked physical production chain, never benchmark truth |
 | Benchmark scoring | `scan_truth_scoring.py`, `chain_truth_scoring.py` | Optional post-selection diagnostics only; never production inputs |
 | Run evidence | `astro_discovery.mining.runner` | Ordered stage log, skip/resume behavior, output hashes, machine-readable manifest |
@@ -26,19 +27,62 @@ The planner enforces this order:
 ```text
 acquire epochs (optional)
   -> production scan per epoch
+  -> optional curve-aware injection calibration per epoch
   -> production cross-epoch chain
   -> truth-free per-field candidate triage artifact
+  -> automated known-object/artifact screening
   -> optional benchmark scan truth scores
   -> optional post-hoc chain benchmark annotations
   -> optional lineage-linked image measurements
-  -> cross-field candidate triage index after per-field queues
+  -> cross-field candidate triage index
+  -> screened-candidate ZTF archive validation
+  -> archive validation index
 ```
 
-`chain_truth_scoring.py` is intentionally separate from `production_chain_validation.py`. The production chain is written first with no truth arguments. Benchmark diagnostics consume the frozen chain artifact afterward, so even a configuration error cannot make truth affect chain ranking.
+`chain_truth_scoring.py` remains separate from `production_chain_validation.py`. The production chain is written first with no truth arguments. Benchmark diagnostics consume the frozen chain artifact afterward, so even a configuration error cannot make truth affect chain ranking.
+
+Archive validation is deliberately downstream of the cross-field triage index. A failure or long-running archive job cannot erase or reorder the core scan/chain/triage evidence. Skipped and failed archive states are written explicitly in the archive index rather than silently disappearing.
+
+## Automated screening contract
+
+Schema `astro-mining-candidate-triage-v2-screened` annotates every triage candidate without changing the underlying chain evidence.
+
+Known-object screening queries the current IMCCE SkyBoT cone service at each linked epoch using the TESS spacecraft observer code `C57`. Scan reference epochs are TDB/BTJD and are converted to UTC before the service query. A known-object match requires the same object identifier to recur in at least `known_object_min_epoch_matches` epochs. Query failures are explicit `unavailable` states, and fields with fewer linked epochs than the configured recurrence requirement are explicit `insufficient-epochs` states; neither is treated as evidence for or against a candidate.
+
+Artifact screening uses candidate-specific scan diagnostics rather than whole-scan time-control maxima:
+
+- stationary-template fraction of the raw detection score;
+- reversed-time fraction of the raw detection score;
+- same-position random-path control score;
+- same-path local-position control score;
+- distance to the usable scan edge;
+- whole-scan reversed/permuted maxima retained only as contextual diagnostics.
+
+High stationary or reversed-time fractions, or weak candidate-specific controls, mark `static-or-time-asymmetric-artifact-risk`. These are heuristic triage aids, not trained classifiers or calibrated false-alarm probabilities.
+
+## Injection calibration contract
+
+`curve_injection_recovery.py` now accepts `--scan-metrics` and reconstructs binning, quality-rejection sigma, matched-filter sigma, velocity step/range/plane, parallactic cone, ephemeris step, scan margin, and the scan noise-scale factor from the authoritative production scan artifact. `--random-injection-count` selects deterministic paired position/velocity trials inside the usable cutout and the production scan domain, rejecting geometrically unobservable tracks below the scan coverage threshold; this avoids benchmark truth, hard-coded TNO motion, and flux-sensitivity bias from tracks the scan cannot observe. Flux levels are configurable.
+
+This stage calibrates pipeline sensitivity for each mined epoch. It does not score individual candidates and must not be confused with candidate false-alarm control.
+
+## Archive validation contract
+
+The first generalized archive adapter is ZTF. `astro_discovery.mining.archive` selects a ranked physical chain from the truth-free chain artifact, applies mandatory pre-archive screens, derives each epoch's JD search window from that epoch's scan reference time and time-offset range, and invokes `ztf_validate.py` without benchmark truth.
+
+Mandatory skip states include:
+
+- no requested physical chain in screened triage;
+- recurrent known-object match;
+- high-risk static/time-asymmetric artifact classification.
+
+The adapter writes schema `astro-mining-ztf-archive-validation-v1` for completed, skipped, and failed invocations. A catastrophic validation failure is written as an explicit `failed` artifact and the adapter exits successfully once that artifact is recorded, so one archive failure does not stop later candidates or erase the core triage index. Rerun a failed archive stage with `--force` after the transient problem is fixed. The archive index is schema `astro-mining-archive-validation-index-v1` and keeps skipped/failed states visible.
+
+ZTF peak/center scores remain empirical spatial-noise diagnostics. They are posterior-free and chain-guided, but they are not independent blind archive discovery and not formal false-alarm probabilities.
 
 ## Configuration schema
 
-Mining pilots use schema `astro-mining-pilot-config-v1`. A minimal production-only config has:
+Mining pilots use schema `astro-mining-pilot-config-v1`. A production-oriented config has:
 
 ```json
 {
@@ -51,9 +95,12 @@ Mining pilots use schema `astro-mining-pilot-config-v1`. A minimal production-on
   "stages": {
     "acquire": true,
     "scan": true,
+    "injection": false,
     "truth_score": false,
     "chain": true,
     "triage": true,
+    "screen": true,
+    "archive": true,
     "measurement": true
   },
   "scan_options": {
@@ -61,18 +108,38 @@ Mining pilots use schema `astro-mining-pilot-config-v1`. A minimal production-on
     "min_speed": 1.0,
     "max_speed": 6.0
   },
+  "scan_flags": {
+    "oriented_velocity_grid": true
+  },
+  "screening": {
+    "known_object_radius_arcsec": 30.0,
+    "known_object_min_epoch_matches": 2,
+    "known_object_observer": "C57"
+  },
+  "archive": {
+    "ztf_physical_chain_ranks": [1],
+    "ztf_window_pad_days": 2.0,
+    "ztf_max_exposures_per_group": 20,
+    "ztf_min_exposures_per_group": 3
+  },
+  "injection": {
+    "random_injection_count": 2,
+    "random_seed": 7,
+    "fluxes": [0.8, 1.5, 3.0]
+  },
   "fields": [
     {
       "label": "field-001",
       "epochs": [
-        {"label": "s19", "sector": 19, "ra_deg": 82.0, "dec_deg": 38.8, "size": 85}
+        {"label": "s19", "sector": 19, "ra_deg": 82.0, "dec_deg": 38.8, "size": 85},
+        {"label": "s59", "sector": 59, "ra_deg": 82.1, "dec_deg": 38.8, "size": 85}
       ]
     }
   ]
 }
 ```
 
-Paths are resolved relative to the config file. `fields` is the batching unit: every field has its own independent chain, triage queue, truth sidecars, and measurements. Epoch labels must be unique within a field; field labels must be unique across the pilot. The legacy flat `epochs` form is still accepted as a single `default` field for small regression configs. Measurement commands receive the configured chain epoch label explicitly, so labels need not be `s{sector}`; numeric sectors remain required for acquisition/regression metadata. Scan metrics are the authoritative record of scan binning, quality rejection, matched-filter, velocity-grid, and ephemeris-step settings used to rebuild measurement contexts.
+Paths are resolved relative to the config file. `fields` is the batching unit: every field has its own independent chain, triage queue, truth sidecars, measurements, and archive validations. Epoch labels must be unique within a field; field labels must be unique across the pilot. The legacy flat `epochs` form is still accepted as a single `default` field for small regression configs. Scan metrics are the authoritative record of scan settings used to rebuild measurement and injection contexts. For pilots outside the original westward benchmark geometry, set `scan_flags.oriented_velocity_grid=true`; that mode aligns the same size velocity grid to each field's parallax direction, while the legacy westward half-plane remains available for exact TNO-2 regression.
 
 Benchmark truth is not just another scan option. It requires both:
 
@@ -93,9 +160,8 @@ From the repository root:
 
 # Execute or resume a run. Existing stage outputs are reused only when their stage
 # fingerprint matches; fingerprints cover command, config, scanner/orchestrator code,
-# and input state. Rebuildable measurement caches are optional fingerprint inputs: they may be
-# absent on a cold run, but later changes still invalidate dependent measurement outputs.
-# Changed upstream artifacts invalidate downstream stages. --force reruns.
+# and input state. Rebuildable measurement/injection caches are optional fingerprint inputs:
+# they may be absent on a cold run, but later changes still invalidate dependent outputs.
 .venv/bin/python -m astro_discovery.mining run experiments/tess-tno2-sector19/mining-pilot-tno2-regression.json
 
 # Rerun one stage, assuming inputs already exist.
@@ -105,16 +171,18 @@ From the repository root:
 Each run writes under `paths.work_root`:
 
 ```text
-mining-pilot-plan.json           exact expanded command plan
-mining-pilot-run-manifest.json   stage status, hashes, bytes, logs
-logs/                            stdout/stderr per stage
-fields/<field>/raw/              deterministic acquired FITS paths
-fields/<field>/scans/            per-epoch scan outputs and caches
-fields/<field>/chain/            production chain and optional benchmark diagnostics
-fields/<field>/triage/           compact per-field candidate review queue
-fields/<field>/truth/            optional scan truth sidecars
-fields/<field>/measurements/     optional lineage-linked measurements
-triage/candidate-triage-index.json   cross-field review queue
+mining-pilot-plan.json                    exact expanded command plan
+mining-pilot-run-manifest.json            stage status, hashes, bytes, logs
+logs/                                     stdout/stderr per stage
+fields/<field>/raw/                       deterministic acquired FITS paths
+fields/<field>/scans/                     per-epoch scan outputs and caches
+fields/<field>/injections/                optional scan-matched injection calibration
+fields/<field>/chain/                     production chain and optional benchmark diagnostics
+fields/<field>/triage/                    unscreened and screened candidate review queues
+fields/<field>/truth/                     optional scan truth sidecars
+fields/<field>/measurements/              optional lineage-linked measurements
+fields/<field>/archive/                   screened archive validations and index
+triage/candidate-triage-index.json        cross-field review queue
 ```
 
 Working outputs are ignored by Git. Commit only compact metrics that are deliberately promoted into an experiment evidence chain.
@@ -145,7 +213,10 @@ Solved now:
 - deterministic acquisition output paths;
 - production truth-free command construction;
 - field-centric batching with independent cross-epoch chains;
+- scan-matched configurable injection calibration without hard-coded TNO truth;
 - compact per-field triage artifacts plus a cross-field review index;
+- automated TESS-observer SkyBoT known-object screening and candidate-specific artifact diagnostics;
+- screened ranked-chain ZTF archive validation with explicit skipped/failed states;
 - lineage-linked measurement of configurable physical-chain ranks, with explicit unavailable artifacts when a field has fewer physical chains than requested;
 - explicit post-selection benchmark namespace;
 - ordered execution with resumable outputs, per-stage input/output fingerprint invalidation, optional rebuildable-cache provenance, and content hashes;
@@ -153,13 +224,13 @@ Solved now:
 
 Still open before scale-up:
 
-1. **Known-object and artifact screening.** The triage schema carries these as explicit `not-run`/`unscreened` states, but automated ephemeris crossmatch and artifact classifiers are not yet implemented.
-2. **Batch acquisition.** TESScut acquisition is sequential and unthrottled; a real pilot needs retry, rate-limit, checksum, and partial-failure handling.
-3. **Scan kernel extraction.** CPU/GPU kernels remain inside experiment scripts. Extract them only after pilot throughput measurements show which interface is actually needed.
-4. **Archive validation automation.** ZTF/PS1/IGAPS validation remains expert-driven and posterior-guided. It should trigger only for top triage candidates.
-5. **Formal coverage and false-alarm semantics.** Mining-pilot scan/control statistics remain conditional empirical diagnostics, not all-sky probabilities.
+1. **Batch acquisition.** TESScut acquisition is sequential and unthrottled; a real pilot needs retry, rate-limit, checksum, and partial-failure handling.
+2. **Scan kernel extraction.** CPU/GPU kernels remain inside experiment scripts. Extract them only after pilot throughput measurements show which interface is actually needed.
+3. **Additional archives.** PS1/IGAPS validation remains expert-driven and posterior-guided; only ZTF has a generalized adapter.
+4. **Formal coverage and false-alarm semantics.** Mining-pilot scan/control/injection statistics remain conditional empirical diagnostics, not all-sky probabilities.
+5. **Archive statistics.** ZTF aperture scores are empirical peak/center diagnostics, not calibrated archive-level false-alarm probabilities.
 6. **Distributed execution.** The runner is sequential by design. Parallelism should be added at the epoch/acquisition layer after the correctness contract is stable.
 
 ## Next implementation gate
 
-Do not start a 30-50-cutout pilot merely because the runner exists. First add automated known-object/artifact screening and a pilot selection configuration: which sky regions, which sectors, maximum epochs per field, scan budget, and stop criteria. Otherwise the pilot can consume GPU time without producing reviewable leads.
+Do not start a 30-50-cutout pilot merely because the runner exists. First define the pilot selection configuration: sky regions, sectors, maximum epochs per field, scan/injection budget, archive budget, and stop criteria. The screening and archive gates are now present, but field selection still decides whether GPU time produces reviewable leads.

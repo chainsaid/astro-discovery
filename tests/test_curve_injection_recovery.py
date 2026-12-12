@@ -8,7 +8,7 @@ sys.path.insert(0, str(EXPERIMENT))
 try:
     import numpy as np
 
-    from curve_injection_recovery import best_injection_match, inject_curve_source, pixel_integrated_gaussian
+    from curve_injection_recovery import best_injection_match, inject_curve_source, injection_pairs, pixel_integrated_gaussian, random_injection_trials, reconstruction_settings, track_coverage_fraction
 except ImportError as exc:
     np = None
     IMPORT_ERROR = exc
@@ -38,6 +38,71 @@ class CurveInjectionRecovery(unittest.TestCase):
         self.assertEqual(meta["velocity_grid_index"], 1)
         self.assertGreater(injected[1, 15, 15], injected[1, 14, 15])
         self.assertAlmostEqual(float(injected.sum(axis=(1, 2)).mean()), 1.0, places=7)
+
+
+    def test_reconstruction_settings_follow_scan_metrics(self):
+        settings = reconstruction_settings.__wrapped__ if hasattr(reconstruction_settings, "__wrapped__") else reconstruction_settings
+        import json, tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "scan.json"
+            path.write_text(json.dumps({
+                "bin_hours": 4.0,
+                "margin_px": 7,
+                "ephemeris_step_hours": 6.0,
+                "search_domain": {"speed_range_px_day": [1.5, 4.5], "velocity_step_px_day": 0.08, "parallactic_cone_deg": 20.0, "velocity_plane": "oriented-parallax"},
+                "scattered_light_rejection": {"sigma": 2.5},
+                "matched_filter": {"filter_sigma_px": 0.7},
+                "noise_calibration": {"noise_scale_factor": 1.7, "positions": [{}] * 25},
+            }))
+            row = settings(path)
+        self.assertEqual(row["bin_hours"], 4.0)
+        self.assertEqual(row["margin"], 7)
+        self.assertEqual(row["velocity_step"], 0.08)
+        self.assertEqual(row["min_speed"], 1.5)
+        self.assertEqual(row["max_speed"], 4.5)
+        self.assertEqual(row["parallactic_cone_deg"], 20.0)
+        self.assertEqual(row["filter_sigma"], 0.7)
+        self.assertEqual(row["ephemeris_step_hours"], 6.0)
+        self.assertEqual(row["noise_grid_count"], 5)
+        self.assertEqual(row["noise_scale_factor"], 1.7)
+        self.assertTrue(row["oriented_velocity_grid"])
+
+
+    def test_random_injection_count_selects_paired_trials_not_cross_product(self):
+        pairs = injection_pairs([(1, 2), (3, 4), (5, 6), (7, 8)], [(-1, 0), (-2, 0), (-3, 0), (-4, 0)], paired=True)
+        explicit = injection_pairs([(1, 2), (3, 4)], [(-1, 0), (-2, 0)], paired=False)
+        self.assertEqual(len(pairs), 4)
+        self.assertEqual(pairs[0], ((1, 2), (-1, 0)))
+        self.assertEqual(len(explicit), 4)
+
+    def test_random_injection_trials_are_in_bounds_and_on_scan_domain(self):
+        velocities_flat = [(-2.0, 0.0), (-1.96, 0.04), (-1.92, -0.04)]
+        context = {
+            "vxs": np.array([row[0] for row in velocities_flat]),
+            "vys": np.array([row[1] for row in velocities_flat]),
+            "tau": np.array([0.0]),
+            "weights": np.array([1.0]),
+            "dx_offsets": np.zeros((1, 3)),
+            "dy_offsets": np.zeros((1, 3)),
+        }
+        positions, velocities = random_injection_trials(context, (80, 90), 5, 11, 8)
+        self.assertEqual(len(positions), 5)
+        self.assertEqual(len(velocities), 5)
+        self.assertTrue(all(12 <= x <= 77 and 12 <= y <= 67 for x, y in positions))
+        self.assertTrue(all(tuple(row) in velocities_flat for row in velocities))
+
+    def test_random_injection_trials_reject_tracks_below_scan_coverage(self):
+        context = {
+            "vxs": np.array([100.0]),
+            "vys": np.array([0.0]),
+            "tau": np.array([-1.0, 1.0]),
+            "weights": np.array([1.0, 1.0]),
+            "dx_offsets": np.zeros((2, 1)),
+            "dy_offsets": np.zeros((2, 1)),
+        }
+        self.assertEqual(track_coverage_fraction(context, (80, 90), 45.0, 40.0, 0), 0.0)
+        with self.assertRaisesRegex(ValueError, "unobservable tracks"):
+            random_injection_trials(context, (80, 90), 1, 11, 8)
 
     def test_best_injection_match_respects_velocity_tolerance(self):
         candidates = [{"rank": 1, "x": 10, "y": 11, "vx": -2.0, "vy": 0.0, "z": 8.0}]

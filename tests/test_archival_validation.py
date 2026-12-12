@@ -405,10 +405,33 @@ class ArchivalValidationHelpers(unittest.TestCase):
             self.assertEqual(rows[0]["field"], 704)
             self.assertAlmostEqual(rows[0]["obsjd"], 2461020.7621759)
             query_url = urlopen.call_args[0][0]
-            self.assertIn("ztf_current_meta_sci", urllib.parse.unquote_plus(query_url))
+            decoded_query = urllib.parse.unquote_plus(query_url)
+            self.assertIn("ztf_current_meta_sci", decoded_query)
+            self.assertIn("ra between", decoded_query)
+            self.assertIn("dec between", decoded_query)
+            self.assertNotIn("field in", decoded_query)
             with mock.patch.object(ztf_validate.urllib.request, "urlopen", side_effect=AssertionError("cache miss")):
                 cached = ztf_validate.query_ztf_metadata_tap(85.0, 38.7, 1.5, 2460980.0, 2461078.0, cache)
             self.assertEqual(cached[0]["expid"], rows[0]["expid"])
+
+
+
+    def test_ztf_manual_window_single_bound_uses_legacy_default_counterpart(self):
+        self.assertEqual(ztf_validate.resolve_manual_jd_window(None, 2458880.0), (2458790.0, 2458880.0))
+        self.assertEqual(ztf_validate.resolve_manual_jd_window(2458800.0, None), (2458800.0, 2458825.0))
+        self.assertEqual(ztf_validate.resolve_manual_jd_window(None, None), (2458790.0, 2458825.0))
+
+    def test_ztf_tap_spatial_query_wraps_ra_zero_meridian(self):
+        columns = ztf_validate.ZTF_TAP_COLUMNS.split(",")
+        text = ",".join(columns) + "\n"
+        with tempfile.TemporaryDirectory() as tmpdir:
+            cache = Path(tmpdir) / "metadata.csv"
+            with mock.patch.object(ztf_validate.urllib.request, "urlopen") as urlopen:
+                urlopen.return_value.read.return_value.decode.return_value = text
+                ztf_validate.query_ztf_metadata_tap(359.8, 10.0, 1.0, 2460000.0, 2460001.0, cache)
+            decoded = urllib.parse.unquote_plus(urlopen.call_args[0][0])
+        self.assertIn("or ra <=", decoded)
+        self.assertIn("ra >=", decoded)
 
     def test_ztf_tap_metadata_query_rejects_non_csv_without_caching(self):
         with tempfile.TemporaryDirectory() as tmpdir:

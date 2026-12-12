@@ -614,6 +614,7 @@ def estimate_random_path_noise_scale(numerator, inverse_variance, weights, tau, 
     factor = float(np.median(scatters)) if len(scatters) else 1.0
     return {
         "noise_scale_factor": factor,
+        "grid_count": int(grid_count),
         "positions": rows,
         "method": "median random-velocity matched-filter S/N scatter over a spatial grid; empirical temporal-covariance correction",
     }
@@ -1002,9 +1003,15 @@ def scan_file(args):
         fit_offsets=tau, fit_weights=weights,
     )
     scale = blind_search.pixel_scale_deg(wcs, numerator.shape[1:])
-    vxs_all, vys_all = blind_search.velocity_grid(
-        -6.0, 0.0, args.velocity_step, -3.2, 3.2, args.velocity_step,
-    )
+    if args.oriented_velocity_grid:
+        vxs_all, vys_all = blind_search.oriented_velocity_grid(
+            geometry["parallax_direction_px_day"], args.min_speed, args.max_speed,
+            args.parallactic_cone_deg, args.velocity_step,
+        )
+    else:
+        vxs_all, vys_all = blind_search.velocity_grid(
+            -6.0, 0.0, args.velocity_step, -3.2, 3.2, args.velocity_step,
+        )
     domain_all = blind_search.cone_domain(
         vxs_all, vys_all, geometry["parallax_direction_px_day"],
         min_speed=args.min_speed, max_speed=args.max_speed,
@@ -1102,6 +1109,7 @@ def scan_file(args):
             "speed_range_px_day": [args.min_speed, args.max_speed],
             "parallactic_cone_deg": args.parallactic_cone_deg,
             "velocity_step_px_day": args.velocity_step,
+            "velocity_plane": "oriented-parallax" if args.oriented_velocity_grid else "legacy-westward",
             "raw_grid_count": int(len(vxs_all)),
             "domain_trial_count": int(len(vxs)),
         },
@@ -1109,6 +1117,7 @@ def scan_file(args):
         "retained_bins": int(len(tm)),
         "reference_epoch_btjd": reference_epoch,
         "ephemeris_step_hours": float(args.ephemeris_step_hours),
+        "margin_px": float(args.margin),
         "time_offset_range_days": [float(np.min(tau)), float(np.max(tau))],
         "exact_observer_path": observer_path.summary,
         "curvature_model": geometry,
@@ -1151,6 +1160,7 @@ def main():
     parser.add_argument("--background-outlier-sigma", type=float, default=3.0)
     parser.add_argument("--filter-sigma", type=float, default=0.8)
     parser.add_argument("--velocity-step", type=float, default=0.04)
+    parser.add_argument("--oriented-velocity-grid", action="store_true")
     parser.add_argument("--min-speed", type=float, default=1.0)
     parser.add_argument("--max-speed", type=float, default=6.0)
     parser.add_argument("--parallactic-cone-deg", type=float, default=30.0)

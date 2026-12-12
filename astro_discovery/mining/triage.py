@@ -78,7 +78,7 @@ def build_triage_index(artifacts: list[tuple[str | Path, dict]]) -> dict:
     sources = []
     candidates = []
     for path, payload in artifacts:
-        if payload.get("schema") != TRIAGE_SCHEMA:
+        if payload.get("schema") not in {TRIAGE_SCHEMA, "astro-mining-candidate-triage-v2-screened"}:
             raise ValueError(f"triage artifact has unsupported schema: {path}")
         source_index = len(sources)
         sources.append({

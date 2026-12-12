@@ -53,10 +53,24 @@ def project_tangent(ra, dec, ra_ref, dec_ref):
     return dra * cos_dec, dec - dec_ref
 
 
-def load_quadratic_ephemeris(link_metrics_path, fits_metrics_epochs):
+def select_chain_for_archive(link_metrics, physical_chain_rank=1):
+    """Select one ranked physical production chain for archive validation."""
+    rank = int(physical_chain_rank)
+    if rank < 1:
+        raise ValueError("physical_chain_rank must be positive")
+    rows = link_metrics.get("top_physical_chains") or []
+    matches = [row for row in rows if int(row.get("physical_chain_rank", -1)) == rank]
+    if len(matches) == 1:
+        return matches[0]
+    if rank == 1 and not rows and link_metrics.get("top_physical_chain"):
+        return link_metrics["top_physical_chain"]
+    raise ValueError(f"chain metrics do not contain exactly one physical chain rank {rank}")
+
+
+def load_quadratic_ephemeris(link_metrics_path, fits_metrics_epochs, physical_chain_rank=1):
     """Fit quadratic heliocentric motion plus parallax to the frozen top chain."""
     link_metrics = json.loads(Path(link_metrics_path).read_text(encoding="utf-8"))
-    top = link_metrics["top_physical_chain"]
+    top = select_chain_for_archive(link_metrics, physical_chain_rank=physical_chain_rank)
     candidate_set = link_metrics.get("candidate_set", "forward_time")
     epochs = [
         le.load_epoch(label, Path(fits_path), Path(metrics_path), 10, candidate_set=candidate_set)
@@ -208,14 +222,14 @@ def parse_ztf_metadata_rows(text):
     return rows
 
 
-def query_ztf_metadata_tap(ra, dec, size_deg, jd_min, jd_max, cache_path, fields=(703, 704, 1701, 1702), timeout=240):
-    """Query current ZTF image metadata through IRSA TAP using fixed target fields.
+def query_ztf_metadata_tap(ra, dec, size_deg, jd_min, jd_max, cache_path, fields=None, timeout=240):
+    """Query current ZTF image metadata through IRSA TAP.
 
-    The TAP cone/center search is slow for month-scale moving-object windows, so
-    this experiment queries the small set of ZTF fields covering the TNO-2
-    opposition track and filters exact quadrant footprints locally.
+    Explicit field lists remain available for fixed-target archival experiments.
+    Without them, use a padded exposure-center RA/Dec box appropriate for a
+    generalized moving candidate and filter exact quadrant footprints locally.
     """
-    fields = tuple(int(field) for field in fields)
+    fields = None if fields is None else tuple(int(field) for field in fields)
     query = {
         "service": "tap",
         "ra": round(float(ra), 6),
@@ -223,7 +237,7 @@ def query_ztf_metadata_tap(ra, dec, size_deg, jd_min, jd_max, cache_path, fields
         "size_deg": round(float(size_deg), 4),
         "jd_min": round(float(jd_min), 5),
         "jd_max": round(float(jd_max), 5),
-        "fields": list(fields),
+        "fields": None if fields is None else list(fields),
     }
     query_path = cache_path.with_name(cache_path.name + ".query.json")
     cache_matches = False
@@ -237,11 +251,32 @@ def query_ztf_metadata_tap(ra, dec, size_deg, jd_min, jd_max, cache_path, fields
         if not text.startswith("infobits,field,"):
             cache_matches = False
     if not cache_matches:
-        field_list = ",".join(str(field) for field in fields)
+        spatial = ""
+        if fields is None:
+            # ZTF quadrant footprints extend about half a degree beyond their centers;
+            # pad the exposure-center box, then filter exact quadrant corners locally.
+            half_width = 0.5 * float(size_deg) + 0.5
+            cosdec = max(abs(np.cos(np.radians(float(dec)))), 0.2)
+            ra_width = min(360.0, 2.0 * half_width / cosdec)
+            ra_min = (float(ra) - 0.5 * ra_width) % 360.0
+            ra_max = (float(ra) + 0.5 * ra_width) % 360.0
+            dec_min = max(-90.0, float(dec) - half_width)
+            dec_max = min(90.0, float(dec) + half_width)
+            if ra_width >= 360.0:
+                spatial = f"and dec between {dec_min:.7f} and {dec_max:.7f} "
+            else:
+                if ra_min <= ra_max:
+                    ra_clause = f"ra between {ra_min:.7f} and {ra_max:.7f}"
+                else:
+                    ra_clause = f"(ra >= {ra_min:.7f} or ra <= {ra_max:.7f})"
+                spatial = f"and {ra_clause} and dec between {dec_min:.7f} and {dec_max:.7f} "
+        else:
+            field_list = ",".join(str(field) for field in fields)
+            spatial = f"and field in ({field_list}) "
         sql = (
             f"select {ZTF_TAP_COLUMNS} from ztf.ztf_current_meta_sci "
             f"where obsjd between {float(jd_min):.5f} and {float(jd_max):.5f} "
-            f"and field in ({field_list}) order by obsjd,field,rcid"
+            f"{spatial}order by obsjd,field,rcid"
         )
         url = TAP_SYNC + "?" + urllib.parse.urlencode({"query": sql, "format": "csv"})
         text = urllib.request.urlopen(url, timeout=int(timeout)).read().decode()
@@ -505,9 +540,41 @@ def select_rows(rows, filtercode, jd_min, jd_max, max_seeing=2.5, min_maglimit=2
     return list(unique.values())
 
 
+def automatic_jd_window(fits_metrics_epochs, window_epoch_label, pad_days=2.0):
+    """Derive a ZTF metadata window from one scan epoch's actual time-offset range."""
+    matches = [row for row in fits_metrics_epochs if row[0] == window_epoch_label]
+    if len(matches) != 1:
+        raise ValueError(f"automatic ZTF window requires exactly one epoch named {window_epoch_label!r}")
+    label, _fits_path, metrics_path = matches[0]
+    metrics = json.loads(Path(metrics_path).read_text(encoding="utf-8"))
+    reference = float(metrics["reference_epoch_btjd"])
+    offsets = metrics.get("time_offset_range_days") or [-12.5, 12.5]
+    jd_min = 2457000.0 + reference + float(min(offsets)) - float(pad_days)
+    jd_max = 2457000.0 + reference + float(max(offsets)) + float(pad_days)
+    return jd_min, jd_max, {
+        "epoch": label,
+        "reference_epoch_btjd": reference,
+        "scan_time_offset_range_days": [float(min(offsets)), float(max(offsets))],
+        "pad_days": float(pad_days),
+    }
+
+
+def resolve_manual_jd_window(jd_min, jd_max):
+    """Fill legacy single-bound windows with their historical default counterpart."""
+    default_min, default_max = 2458790.0, 2458825.0
+    if jd_min is None:
+        jd_min = default_min
+    if jd_max is None:
+        jd_max = default_max
+    return float(jd_min), float(jd_max)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--link-metrics", type=Path, default=Path("link-metrics.json"))
+    parser.add_argument("--physical-chain-rank", type=int, default=1)
+    parser.add_argument("--window-epoch-label", default=None)
+    parser.add_argument("--window-pad-days", type=float, default=2.0)
     parser.add_argument("--epoch", nargs=3, action="append", required=True,
                         metavar=("LABEL", "FITS", "METRICS"))
     parser.add_argument("--out", type=Path, default=Path("ztf-validation-results"))
@@ -515,8 +582,8 @@ def main():
     parser.add_argument("--filtercode", default="zr")
     parser.add_argument("--product", default="scimrefdiffimg.fits.fz",
                         choices=["sciimg.fits", "scimrefdiffimg.fits.fz"])
-    parser.add_argument("--jd-min", type=float, default=2458790.0)
-    parser.add_argument("--jd-max", type=float, default=2458825.0)
+    parser.add_argument("--jd-min", type=float, default=None)
+    parser.add_argument("--jd-max", type=float, default=None)
     parser.add_argument("--group-days", type=float, default=14.0)
     parser.add_argument("--size-arcsec", type=int, default=240)
     parser.add_argument("--metadata-size-deg", type=float, default=2.2)
@@ -527,13 +594,24 @@ def main():
     parser.add_argument("--metadata-cache", type=Path, default=Path("ztf-metadata-cache.csv"))
     args = parser.parse_args()
 
+    fits_metrics_epochs = [(label, fits_path, metrics_path) for label, fits_path, metrics_path in args.epoch]
     ephemeris = load_quadratic_ephemeris(
         args.link_metrics,
-        [(label, fits_path, metrics_path) for label, fits_path, metrics_path in args.epoch],
+        fits_metrics_epochs,
+        physical_chain_rank=args.physical_chain_rank,
     )
+    window_metadata = None
+    if args.window_epoch_label is not None:
+        if args.jd_min is not None or args.jd_max is not None:
+            raise ValueError("--jd-min/--jd-max cannot be combined with --window-epoch-label")
+        args.jd_min, args.jd_max, window_metadata = automatic_jd_window(
+            fits_metrics_epochs, args.window_epoch_label, pad_days=args.window_pad_days,
+        )
+    else:
+        args.jd_min, args.jd_max = resolve_manual_jd_window(args.jd_min, args.jd_max)
     center_jd = 0.5 * (args.jd_min + args.jd_max)
     center_ra, center_dec = predict_position(ephemeris, center_jd)
-    rows = query_ztf_metadata(
+    rows = query_ztf_metadata_tap(
         center_ra, center_dec, args.metadata_size_deg, args.jd_min, args.jd_max, args.metadata_cache
     )
     selected = select_rows(
@@ -587,7 +665,9 @@ def main():
         "mode": "independent ZTF validation of frozen blind TESS chain; no published-track positions used for measurement",
         "time_scales": {"obsjd": "UTC", "ephemeris_jd": "TDB"},
         "filtercode": args.filtercode,
+        "physical_chain_rank": int(args.physical_chain_rank),
         "jd_range": [args.jd_min, args.jd_max],
+        **({"automatic_window": window_metadata} if window_metadata is not None else {}),
         "quality_cuts": {"max_seeing": args.max_seeing, "min_maglimit": args.min_maglimit},
         "group_days": args.group_days,
         "min_exposures_per_group": int(args.min_exposures_per_group),
@@ -610,7 +690,7 @@ def main():
             "Aperture-grid MAD is an empirical spatial-noise diagnostic, not a calibrated false-alarm probability.",
         ],
     }
-    (args.out / "ztf-validation-metrics.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
+    (args.out / "ztf-validation-metrics.json").write_text(json.dumps(result, separators=(",", ":"), allow_nan=False) + "\n", encoding="utf-8")
     if npz_outputs:
         np.savez_compressed(args.out / "ztf-stacks.npz", **npz_outputs)
     print(json.dumps({

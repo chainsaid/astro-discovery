@@ -11,10 +11,13 @@ sys.path.insert(0, str(EXPERIMENT))
 
 import chain_truth_scoring
 import production_chain_validation
+import ztf_validate
 
 from astro_discovery.mining import build_plan, load_config
+from astro_discovery.mining.archive import ARCHIVE_INDEX_SCHEMA, ZTF_ARCHIVE_SCHEMA, build_archive_index, screening_decision, summarize_ztf_metrics, ztf_archive_main
 from astro_discovery.mining.planner import PLAN_SCHEMA, PilotPlan, PlannedStage
 from astro_discovery.mining.runner import run_plan
+from astro_discovery.mining.screening import SCREENED_TRIAGE_SCHEMA, artifact_assessment, known_object_assessment, scan_control_context, screen_triage, skybot_query_error
 from astro_discovery.mining.tesscut import materialize_tesscut_download
 from astro_discovery.mining.triage import TRIAGE_INDEX_SCHEMA, TRIAGE_SCHEMA, build_triage, build_triage_index
 
@@ -261,6 +264,15 @@ class MiningPlannerTest(unittest.TestCase):
             self.assertNotIn("--benchmark-truth-score", measurement.command)
             self.assertTrue(any(path.endswith("gaia-residual-cache.npz") for path in measurement.optional_inputs))
 
+
+    def test_oriented_velocity_grid_scan_flag_is_plannable(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            overrides = {"scan_flags": {"oriented_velocity_grid": True}}
+            config = load_config(write_config(Path(tmp), overrides=overrides))
+            plan = build_plan(config, python="python-test")
+            scan = next(stage for stage in plan.stages if stage.name.startswith("scan"))
+            self.assertIn("--oriented-velocity-grid", scan.command)
+
     def test_plan_serializes_versioned_schema(self):
         with tempfile.TemporaryDirectory() as tmp:
             plan = build_plan(load_config(write_config(Path(tmp))), python="python-test")
@@ -327,6 +339,360 @@ class ChainTruthScoringTest(unittest.TestCase):
             chain_truth_scoring.annotate_chain_artifact({"schema": "other"}, {})
 
 
+
+
+class CandidateScreeningTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.chain_metrics = json.loads((EXPERIMENT / "production-chain-validation-metrics.json").read_text())
+        cls.scan_metrics = {
+            label: json.loads((EXPERIMENT / f"matched-filter-scan-metrics-{label}.json").read_text())
+            for label in ("s19", "s59", "s73")
+        }
+
+    def test_candidate_specific_artifact_screen_accepts_tno_like_chain(self):
+        candidate = self.chain_metrics["top_physical_chain"]
+        result = artifact_assessment(candidate, self.scan_metrics)
+        self.assertEqual(result["classification"], "moving-source-consistent")
+        self.assertLess(result["max_stationary_fraction_of_raw"], 0.6)
+        self.assertLess(result["max_reversed_time_fraction_of_raw"], 0.6)
+        self.assertGreaterEqual(len(result["epochs"]), 3)
+
+    def test_scan_control_context_compares_candidate_to_time_controls(self):
+        candidate = self.chain_metrics["top_physical_chain"]
+        result = scan_control_context(candidate, self.scan_metrics)
+        self.assertIsNotNone(result["min_control_margin_z"])
+        self.assertEqual(len(result["epochs"]), 3)
+        self.assertIn("not matched local false-alarm", result["limitation"])
+
+
+    def test_known_object_screen_does_not_weaken_configured_epoch_requirement(self):
+        positions = {
+            "a": {"ra_deg": 10.0, "dec_deg": 20.0},
+            "b": {"ra_deg": 10.1, "dec_deg": 20.1},
+        }
+        metrics = {
+            "a": {"reference_epoch_btjd": 1.0},
+            "b": {"reference_epoch_btjd": 2.0},
+        }
+        row = {"num": "1", "name": "Ceres", "class": "MBA", "magV": 8.0, "errpos": 1.0, "angdist": 2.0, "dracosdec": 0.0, "ddec": 0.0, "dgeo": 2.0, "dhelio": 3.0, "_raj2000": 10.0, "_decj2000": 20.0}
+        def queryer(**kwargs):
+            return [row]
+        result = known_object_assessment(positions, metrics, min_epoch_matches=3, queryer=queryer)
+        self.assertEqual(result["status"], "insufficient-epochs")
+        self.assertEqual(result["required_epoch_matches"], 3)
+
+    def test_known_object_screen_requires_same_object_across_epochs(self):
+        candidate = self.chain_metrics["top_physical_chain"]
+
+        def queryer(ra, dec, epoch_jd, radius_arcsec, **kwargs):
+            return [{
+                "number": "12345", "name": "mock asteroid", "class": "MB>Inner",
+                "magnitude_v": 20.0, "position_error_arcsec": 0.1,
+                "center_distance_arcsec": 5.0, "ra_deg": ra, "dec_deg": dec,
+                "ra_rate_arcsec_hour": 1.0, "dec_rate_arcsec_hour": 0.0,
+                "geocentric_distance_au": 2.0, "heliocentric_distance_au": 3.0,
+            }]
+
+        result = known_object_assessment(
+            candidate["epoch_positions"], self.scan_metrics, queryer=queryer,
+        )
+        self.assertEqual(result["status"], "known-object-match")
+        self.assertEqual(result["consistent_matches"][0]["object_key"], "12345")
+        self.assertEqual(result["consistent_matches"][0]["epoch_count"], 3)
+
+    def test_known_object_screen_failure_is_explicit_not_clear(self):
+        candidate = self.chain_metrics["top_physical_chain"]
+
+        def failing_queryer(*args, **kwargs):
+            raise TimeoutError("service unavailable")
+
+        result = known_object_assessment(
+            candidate["epoch_positions"], self.scan_metrics, queryer=failing_queryer,
+        )
+        self.assertEqual(result["status"], "unavailable")
+        self.assertEqual(len(result["errors"]), 3)
+
+
+    def test_skybot_error_response_is_detected_before_cache_use(self):
+        text = '<vot:VOTABLE><vot:INFO ID="status" name="QUERY_STATUS" value="ERROR">backend failed</vot:INFO></vot:VOTABLE>'
+        self.assertIn("backend failed", skybot_query_error(text))
+        self.assertIsNone(skybot_query_error('<vot:INFO name="QUERY_STATUS" value="OK"/>'))
+
+    def test_screen_triage_writes_screened_schema_and_flags(self):
+        triage = build_triage(self.chain_metrics, EXPERIMENT / "production-chain-validation-metrics.json", max_chains=1, field_label="tno2")
+
+        def empty_queryer(*args, **kwargs):
+            return []
+
+        result = screen_triage(
+            triage, self.scan_metrics,
+            {label: EXPERIMENT / f"matched-filter-scan-metrics-{label}.json" for label in self.scan_metrics},
+            queryer=empty_queryer,
+        )
+        self.assertEqual(result["schema"], SCREENED_TRIAGE_SCHEMA)
+        candidate = result["candidates"][0]
+        self.assertEqual(candidate["screening"]["known_objects"], "clear")
+        self.assertEqual(candidate["screening"]["artifact_classification"], "moving-source-consistent")
+        self.assertNotIn("known-object-screen-not-run", candidate["flags"])
+        with tempfile.TemporaryDirectory() as tmp:
+            artifact_path = Path(tmp) / "screened.json"
+            artifact_path.write_text(json.dumps(result), encoding="utf-8")
+            index = build_triage_index([(artifact_path, result)])
+        self.assertEqual(index["candidate_count"], 1)
+
+    def test_planner_uses_screened_triage_for_index(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            payload = json.loads(write_config(Path(tmp)).read_text())
+            payload["stages"]["screen"] = True
+            payload["stages"]["measurement"] = False
+            path = Path(tmp) / "screened.json"
+            path.write_text(json.dumps(payload), encoding="utf-8")
+            plan = build_plan(load_config(path), python="python-test")
+            names = [stage.name for stage in plan.stages]
+            self.assertLess(names.index("triage"), names.index("screen"))
+            self.assertLess(names.index("screen"), names.index("triage-index"))
+            screen = next(stage for stage in plan.stages if stage.name == "screen")
+            self.assertIn("--scan-metrics", screen.command)
+            index = next(stage for stage in plan.stages if stage.name == "triage-index")
+            self.assertTrue(any("candidate-triage-screened.json" in value for value in index.inputs))
+
+    def test_screen_stage_requires_triage(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            payload = json.loads(write_config(Path(tmp)).read_text())
+            payload["stages"]["screen"] = True
+            payload["stages"]["triage"] = False
+            path = Path(tmp) / "bad-screen.json"
+            path.write_text(json.dumps(payload), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "screen stage requires"):
+                load_config(path)
+
+
+class ArchiveValidationArchitectureTest(unittest.TestCase):
+    def test_ztf_archive_selects_configured_physical_chain_rank(self):
+        chain_metrics = json.loads((EXPERIMENT / "production-chain-validation-metrics.json").read_text())
+        selected = ztf_validate.select_chain_for_archive(chain_metrics, physical_chain_rank=2)
+        self.assertEqual(selected["physical_chain_rank"], 2)
+        self.assertNotEqual(selected["chi2"], chain_metrics["top_physical_chain"]["chi2"])
+
+    def test_ztf_automatic_window_uses_scan_time_offsets(self):
+        epochs = [("s19", "unused.fits", str(EXPERIMENT / "matched-filter-scan-metrics-s19.json"))]
+        jd_min, jd_max, meta = ztf_validate.automatic_jd_window(epochs, "s19", pad_days=2.0)
+        scan = json.loads((EXPERIMENT / "matched-filter-scan-metrics-s19.json").read_text())
+        reference = 2457000.0 + scan["reference_epoch_btjd"]
+        offsets = scan["time_offset_range_days"]
+        self.assertAlmostEqual(jd_min, reference + offsets[0] - 2.0)
+        self.assertAlmostEqual(jd_max, reference + offsets[1] + 2.0)
+        self.assertEqual(meta["epoch"], "s19")
+
+    def test_archive_screening_skips_known_objects_and_artifact_risks(self):
+        known = {"screening": {"known_objects": "known-object-match", "artifact_classification": "moving-source-consistent"}}
+        artifact = {"screening": {"known_objects": "clear", "artifact_classification": "static-or-time-asymmetric-artifact-risk"}}
+        clean = {"screening": {"known_objects": "clear", "artifact_classification": "moving-source-consistent"}}
+        self.assertEqual(screening_decision(known)[0], "skip")
+        self.assertEqual(screening_decision(artifact)[0], "skip")
+        self.assertEqual(screening_decision(clean)[0], "run")
+        self.assertEqual(screening_decision(None)[0], "skip")
+
+    def test_ztf_summary_and_archive_index_are_compact(self):
+        metrics = {
+            "groups": {
+                "0": {"exposure_count": 4, "scores": {"center_z": 2.0, "peak": {"z": 5.5, "x": 1.0, "y": -2.0}}},
+                "1": {"exposure_count": 2},
+            }
+        }
+        summary = summarize_ztf_metrics(metrics)
+        self.assertEqual(summary["exposure_count"], 6)
+        self.assertEqual(summary["best_peak"]["peak_z"], 5.5)
+        payload = {
+            "schema": ZTF_ARCHIVE_SCHEMA,
+            "status": "completed",
+            "physical_chain_rank": 1,
+            "window_epoch_label": "s19",
+            "summary": summary,
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "archive.json"
+            path.write_text(json.dumps(payload), encoding="utf-8")
+            index = build_archive_index([(path, payload)])
+        self.assertEqual(index["schema"], ARCHIVE_INDEX_SCHEMA)
+        self.assertEqual(index["validations"][0]["best_peak_z"], 5.5)
+
+    def test_archive_adapter_skips_known_object_without_invoking_ztf(self):
+        chain_metrics = json.loads((EXPERIMENT / "production-chain-validation-metrics.json").read_text())
+        triage = build_triage(chain_metrics, EXPERIMENT / "production-chain-validation-metrics.json", max_chains=1)
+        triage["schema"] = SCREENED_TRIAGE_SCHEMA
+        triage["candidates"][0]["screening"] = {
+            "known_objects": "known-object-match",
+            "artifact_classification": "moving-source-consistent",
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            triage_path = root / "triage.json"
+            triage_path.write_text(json.dumps(triage), encoding="utf-8")
+            summary = root / "archive.json"
+            rc = ztf_archive_main([
+                "--screened-triage", str(triage_path),
+                "--chain-metrics", str(EXPERIMENT / "production-chain-validation-metrics.json"),
+                "--physical-chain-rank", "1",
+                "--window-epoch-label", "s19",
+                "--epoch", "s19", "unused.fits", str(EXPERIMENT / "matched-filter-scan-metrics-s19.json"),
+                "--ztf-script", str(EXPERIMENT / "ztf_validate.py"),
+                "--out", str(root / "ztf"),
+                "--summary-out", str(summary),
+                "--cache", str(root / "cache"),
+                "--metadata-cache", str(root / "metadata.csv"),
+            ])
+            self.assertEqual(rc, 0)
+            result = json.loads(summary.read_text())
+        self.assertEqual(result["status"], "skipped")
+        self.assertIn("known solar-system", result["status_reason"])
+
+
+    def test_archive_validation_failure_is_explicit_and_does_not_erase_index_input(self):
+        chain_metrics = json.loads((EXPERIMENT / "production-chain-validation-metrics.json").read_text())
+        triage = build_triage(chain_metrics, EXPERIMENT / "production-chain-validation-metrics.json", max_chains=1)
+        triage["schema"] = SCREENED_TRIAGE_SCHEMA
+        triage["candidates"][0]["screening"] = {
+            "known_objects": "clear",
+            "artifact_classification": "moving-source-consistent",
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            triage_path = root / "triage.json"
+            triage_path.write_text(json.dumps(triage), encoding="utf-8")
+            failing = root / "failing_ztf.py"
+            failing.write_text("raise SystemExit(2)\n", encoding="utf-8")
+            summary = root / "archive.json"
+            rc = ztf_archive_main([
+                "--screened-triage", str(triage_path),
+                "--chain-metrics", str(EXPERIMENT / "production-chain-validation-metrics.json"),
+                "--physical-chain-rank", "1",
+                "--window-epoch-label", "s19",
+                "--epoch", "s19", "unused.fits", str(EXPERIMENT / "matched-filter-scan-metrics-s19.json"),
+                "--ztf-script", str(failing),
+                "--out", str(root / "ztf"),
+                "--summary-out", str(summary),
+                "--cache", str(root / "cache"),
+                "--metadata-cache", str(root / "metadata.csv"),
+            ])
+            self.assertEqual(rc, 0)
+            result = json.loads(summary.read_text())
+            index = build_archive_index([(summary, result)])
+        self.assertEqual(result["status"], "failed")
+        self.assertEqual(index["validations"][0]["status"], "failed")
+
+
+    def test_archive_rejects_chain_rewritten_after_screening(self):
+        chain_metrics = json.loads((EXPERIMENT / "production-chain-validation-metrics.json").read_text())
+        triage = build_triage(chain_metrics, EXPERIMENT / "production-chain-validation-metrics.json", max_chains=1)
+        triage["schema"] = SCREENED_TRIAGE_SCHEMA
+        triage["candidates"][0]["screening"] = {
+            "known_objects": "clear",
+            "artifact_classification": "moving-source-consistent",
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            triage_path = root / "triage.json"
+            triage_path.write_text(json.dumps(triage), encoding="utf-8")
+            rewritten_chain = root / "chain.json"
+            rewritten = dict(chain_metrics)
+            rewritten["chain_count"] = int(chain_metrics["chain_count"]) + 1
+            rewritten_chain.write_text(json.dumps(rewritten), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "rerun triage and screening"):
+                ztf_archive_main([
+                    "--screened-triage", str(triage_path),
+                    "--chain-metrics", str(rewritten_chain),
+                    "--physical-chain-rank", "1",
+                    "--window-epoch-label", "s19",
+                    "--epoch", "s19", "unused.fits", str(EXPERIMENT / "matched-filter-scan-metrics-s19.json"),
+                    "--ztf-script", str(EXPERIMENT / "ztf_validate.py"),
+                    "--out", str(root / "ztf"),
+                    "--summary-out", str(root / "archive.json"),
+                    "--cache", str(root / "cache"),
+                    "--metadata-cache", str(root / "metadata.csv"),
+                ])
+
+    def test_planner_orders_core_triage_before_archive_validation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            payload = json.loads(write_config(Path(tmp)).read_text())
+            payload["stages"]["screen"] = True
+            payload["stages"]["archive"] = True
+            payload["stages"]["measurement"] = False
+            path = Path(tmp) / "archive-plan.json"
+            path.write_text(json.dumps(payload), encoding="utf-8")
+            plan = build_plan(load_config(path), python="python-test")
+            names = [stage.name for stage in plan.stages]
+            self.assertLess(names.index("triage-index"), names.index("archive-ztf:r1:s19"))
+            self.assertIn("archive-index", names)
+            archive = next(stage for stage in plan.stages if stage.name == "archive-ztf:r1:s19")
+            self.assertIn("--window-epoch-label", archive.command)
+            self.assertIn("--physical-chain-rank", archive.command)
+            self.assertIn("--min-exposures-per-group", archive.command)
+            self.assertTrue(any("candidate-triage-screened.json" in value for value in archive.inputs))
+
+
+
+    def test_archive_rank_must_be_present_in_triage_queue(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            payload = json.loads(write_config(Path(tmp)).read_text())
+            payload["stages"]["screen"] = True
+            payload["stages"]["archive"] = True
+            payload["triage"] = {"max_chains": 1}
+            payload["archive"] = {"ztf_physical_chain_ranks": [2]}
+            path = Path(tmp) / "bad-archive-rank.json"
+            path.write_text(json.dumps(payload), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "triage.max_chains"):
+                load_config(path)
+
+
+    def test_archive_min_exposures_must_not_exceed_max(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            payload = json.loads(write_config(Path(tmp)).read_text())
+            payload["stages"]["screen"] = True
+            payload["stages"]["archive"] = True
+            payload["archive"] = {"ztf_min_exposures_per_group": 4, "ztf_max_exposures_per_group": 2}
+            path = Path(tmp) / "bad-archive-exposures.json"
+            path.write_text(json.dumps(payload), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "must not exceed"):
+                load_config(path)
+
+    def test_planner_adds_scan_metrics_matched_injection_calibration(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            payload = json.loads(write_config(Path(tmp)).read_text())
+            payload["stages"]["injection"] = True
+            payload["injection"] = {"random_injection_count": 4, "random_seed": 13, "fluxes": [0.5, 1.0]}
+            path = Path(tmp) / "injection-plan.json"
+            path.write_text(json.dumps(payload), encoding="utf-8")
+            plan = build_plan(load_config(path), python="python-test")
+            names = [stage.name for stage in plan.stages]
+            self.assertLess(names.index("scan:s19"), names.index("injection:s19"))
+            self.assertLess(names.index("injection:s59"), names.index("chain"))
+            stage = next(row for row in plan.stages if row.name == "injection:s19")
+            self.assertIn("curve_injection_recovery.py", stage.command[1])
+            self.assertIn("--scan-metrics", stage.command)
+            self.assertIn(str(Path(tmp) / "work" / "fields" / "default" / "scans" / "s19" / "matched-filter-scan-metrics-s19.json"), stage.command)
+            self.assertIn("--random-injection-count", stage.command)
+            self.assertEqual(stage.command.count("--injection-flux"), 2)
+            self.assertTrue(any("curve-injection-metrics-s19.json" in value for value in stage.outputs))
+
+    def test_scanless_injection_requires_scan_metrics(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            payload = json.loads(write_config(Path(tmp)).read_text())
+            payload["stages"].update({"scan": False, "chain": False, "triage": False, "measurement": False, "injection": True})
+            path = Path(tmp) / "bad-injection.json"
+            path.write_text(json.dumps(payload), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "scan_metrics"):
+                load_config(path)
+
+    def test_archive_stage_requires_screening(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            payload = json.loads(write_config(Path(tmp)).read_text())
+            payload["stages"]["archive"] = True
+            path = Path(tmp) / "bad-archive.json"
+            path.write_text(json.dumps(payload), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "archive stage requires"):
+                load_config(path)
 
 
 class MiningRunnerTest(unittest.TestCase):

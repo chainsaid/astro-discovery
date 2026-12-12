@@ -8,7 +8,7 @@ sys.path.insert(0, str(EXPERIMENT))
 try:
     import numpy as np
 
-    from blind_search import candidate_displacement, circular_distance_from_speed, cluster_candidates, json_ready, mean_motion_velocity, nearest_truth_trial, quadratic_slope_offset, reversed_time_frames, scan_curved_velocities, scan_exact_velocities, scan_velocities, segmented_fixed_trial_scores, time_reversed_candidate, velocity_grid
+    from blind_search import candidate_displacement, circular_distance_from_speed, cluster_candidates, json_ready, mean_motion_velocity, nearest_truth_trial, oriented_velocity_grid, quadratic_slope_offset, reversed_time_frames, scan_curved_velocities, scan_exact_velocities, scan_velocities, segmented_fixed_trial_scores, time_reversed_candidate, velocity_grid
 except ImportError as exc:  # experiment dependencies are optional for the stdlib framework tests
     np = None
     IMPORT_ERROR = exc
@@ -84,6 +84,19 @@ class BlindSearch(unittest.TestCase):
         self.assertEqual(int(out[0, 1]), 16)
         self.assertEqual(int(out[0, 2]), 14)
         self.assertGreater(out[0, 3], 3.5)
+
+
+    def test_oriented_velocity_grid_covers_rotated_parallax_direction(self):
+        direction = np.array([0.36, 0.93])
+        direction = direction / np.linalg.norm(direction)
+        vxs, vys = oriented_velocity_grid(direction, 1.0, 6.0, 30.0, 0.5)
+        target = 4.0 * direction
+        distance = np.hypot(vxs - target[0], vys - target[1])
+        index = int(np.argmin(distance))
+        self.assertLess(float(distance[index]), 0.36)
+        domain = __import__("blind_search").cone_domain(vxs, vys, direction, min_speed=1.0, max_speed=6.0, max_angle_deg=30.0)
+        self.assertTrue(bool(domain[index]))
+        self.assertLess(len(vxs), 2600)
 
     def test_velocity_grid_is_inclusive_without_overshoot(self):
         vxs, vys = velocity_grid(-3.0, 3.0, 0.03, -0.75, 0.75, 0.03)

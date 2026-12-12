@@ -32,8 +32,8 @@ SCAN_OPTION_TYPES = {
     "ephemeris_step_hours": float,
 }
 
-SCAN_FLAG_OPTIONS = {"cpu", "no_time_controls", "ephemeris_cache_only"}
-STAGE_NAMES = ("acquire", "scan", "truth_score", "chain", "triage", "measurement")
+SCAN_FLAG_OPTIONS = {"cpu", "no_time_controls", "ephemeris_cache_only", "oriented_velocity_grid"}
+STAGE_NAMES = ("acquire", "scan", "injection", "truth_score", "chain", "triage", "screen", "measurement", "archive")
 
 
 def _require_mapping(value: Any, name: str) -> dict[str, Any]:
@@ -83,6 +83,33 @@ class BenchmarkConfig:
 
 
 @dataclass(frozen=True)
+class ScreeningConfig:
+    known_object_radius_arcsec: float = 30.0
+    known_object_min_epoch_matches: int = 2
+    skybot_timeout_seconds: float = 20.0
+    known_object_observer: str = "C57"
+    artifact_max_stationary_fraction: float = 0.6
+    artifact_max_reversed_fraction: float = 0.6
+    artifact_min_random_path_score: float = 3.0
+    artifact_min_same_path_local_score: float = 3.0
+
+
+@dataclass(frozen=True)
+class InjectionConfig:
+    random_injection_count: int = 2
+    random_seed: int = 7
+    fluxes: tuple[float, ...] = (0.8, 1.5, 3.0)
+
+
+@dataclass(frozen=True)
+class ArchiveConfig:
+    ztf_physical_chain_ranks: tuple[int, ...] = (1,)
+    ztf_window_pad_days: float = 2.0
+    ztf_max_exposures_per_group: int = 20
+    ztf_min_exposures_per_group: int = 3
+
+
+@dataclass(frozen=True)
 class MiningPilotConfig:
     name: str
     config_path: Path
@@ -94,6 +121,9 @@ class MiningPilotConfig:
     scan_flags: dict[str, bool] = field(default_factory=dict)
     ephemeris_cache: Path | None = None
     benchmark: BenchmarkConfig = field(default_factory=BenchmarkConfig)
+    screening: ScreeningConfig = field(default_factory=ScreeningConfig)
+    injection: InjectionConfig = field(default_factory=InjectionConfig)
+    archive: ArchiveConfig = field(default_factory=ArchiveConfig)
     triage_max_chains: int = 10
     measurement_ranks: tuple[int, ...] = (1,)
 
@@ -252,6 +282,78 @@ def load_config(path: str | Path) -> MiningPilotConfig:
         raise ValueError("truth_score stage requires benchmark.enabled=true")
     if benchmark.enabled and not stages.get("truth_score", False):
         raise ValueError("benchmark.enabled=true requires the explicit truth_score stage")
+    screening_raw = _require_mapping(raw.get("screening", {}) or {}, "screening")
+    allowed_screening = {
+        "known_object_radius_arcsec", "known_object_min_epoch_matches", "skybot_timeout_seconds", "known_object_observer",
+        "artifact_max_stationary_fraction", "artifact_max_reversed_fraction",
+        "artifact_min_random_path_score", "artifact_min_same_path_local_score",
+    }
+    unknown_screening = sorted(set(screening_raw) - allowed_screening)
+    if unknown_screening:
+        raise ValueError(f"unknown screening options: {unknown_screening}")
+    screening = ScreeningConfig(
+        known_object_radius_arcsec=float(screening_raw.get("known_object_radius_arcsec", 30.0)),
+        known_object_min_epoch_matches=int(screening_raw.get("known_object_min_epoch_matches", 2)),
+        skybot_timeout_seconds=float(screening_raw.get("skybot_timeout_seconds", 20.0)),
+        known_object_observer=str(screening_raw.get("known_object_observer", "C57")),
+        artifact_max_stationary_fraction=float(screening_raw.get("artifact_max_stationary_fraction", 0.6)),
+        artifact_max_reversed_fraction=float(screening_raw.get("artifact_max_reversed_fraction", 0.6)),
+        artifact_min_random_path_score=float(screening_raw.get("artifact_min_random_path_score", 3.0)),
+        artifact_min_same_path_local_score=float(screening_raw.get("artifact_min_same_path_local_score", 3.0)),
+    )
+    if screening.known_object_radius_arcsec <= 0.0:
+        raise ValueError("screening.known_object_radius_arcsec must be positive")
+    if screening.known_object_min_epoch_matches < 1:
+        raise ValueError("screening.known_object_min_epoch_matches must be positive")
+    if screening.skybot_timeout_seconds <= 0.0:
+        raise ValueError("screening.skybot_timeout_seconds must be positive")
+    if not screening.known_object_observer.strip():
+        raise ValueError("screening.known_object_observer must be non-empty")
+
+    injection_raw = _require_mapping(raw.get("injection", {}) or {}, "injection")
+    allowed_injection = {"random_injection_count", "random_seed", "fluxes"}
+    unknown_injection = sorted(set(injection_raw) - allowed_injection)
+    if unknown_injection:
+        raise ValueError(f"unknown injection options: {unknown_injection}")
+    fluxes_raw = injection_raw.get("fluxes", [0.8, 1.5, 3.0])
+    if not isinstance(fluxes_raw, list) or not fluxes_raw:
+        raise ValueError("injection.fluxes must be a non-empty array")
+    injection = InjectionConfig(
+        random_injection_count=int(injection_raw.get("random_injection_count", 2)),
+        random_seed=int(injection_raw.get("random_seed", 7)),
+        fluxes=tuple(float(value) for value in fluxes_raw),
+    )
+    if injection.random_injection_count < 1:
+        raise ValueError("injection.random_injection_count must be positive")
+    if any(value <= 0.0 for value in injection.fluxes):
+        raise ValueError("injection.fluxes must be positive")
+
+    archive_raw = _require_mapping(raw.get("archive", {}) or {}, "archive")
+    allowed_archive = {"ztf_physical_chain_ranks", "ztf_window_pad_days", "ztf_max_exposures_per_group", "ztf_min_exposures_per_group"}
+    unknown_archive = sorted(set(archive_raw) - allowed_archive)
+    if unknown_archive:
+        raise ValueError(f"unknown archive options: {unknown_archive}")
+    archive_ranks_raw = archive_raw.get("ztf_physical_chain_ranks", [1])
+    if not isinstance(archive_ranks_raw, list) or not archive_ranks_raw:
+        raise ValueError("archive.ztf_physical_chain_ranks must be a non-empty array")
+    archive_ranks = tuple(int(value) for value in archive_ranks_raw)
+    if any(value < 1 for value in archive_ranks) or len(set(archive_ranks)) != len(archive_ranks):
+        raise ValueError("archive.ztf_physical_chain_ranks must contain unique positive integers")
+    archive = ArchiveConfig(
+        ztf_physical_chain_ranks=archive_ranks,
+        ztf_window_pad_days=float(archive_raw.get("ztf_window_pad_days", 2.0)),
+        ztf_max_exposures_per_group=int(archive_raw.get("ztf_max_exposures_per_group", 20)),
+        ztf_min_exposures_per_group=int(archive_raw.get("ztf_min_exposures_per_group", 3)),
+    )
+    if archive.ztf_window_pad_days < 0.0:
+        raise ValueError("archive.ztf_window_pad_days must be nonnegative")
+    if archive.ztf_max_exposures_per_group < 1:
+        raise ValueError("archive.ztf_max_exposures_per_group must be positive")
+    if archive.ztf_min_exposures_per_group < 1:
+        raise ValueError("archive.ztf_min_exposures_per_group must be positive")
+    if archive.ztf_min_exposures_per_group > archive.ztf_max_exposures_per_group:
+        raise ValueError("archive.ztf_min_exposures_per_group must not exceed ztf_max_exposures_per_group")
+
     triage_raw = _require_mapping(raw.get("triage", {}) or {}, "triage")
     triage_max_chains = int(triage_raw.get("max_chains", 10))
     if triage_max_chains < 1:
@@ -269,6 +371,12 @@ def load_config(path: str | Path) -> MiningPilotConfig:
             raise ValueError(f"epochs require acquisition but acquire stage is disabled: {missing_acquisition}")
     if stages.get("triage") and not stages.get("chain", False):
         raise ValueError("triage stage requires the chain stage")
+    if stages.get("screen") and not stages.get("triage", False):
+        raise ValueError("screen stage requires the triage stage")
+    if stages.get("archive") and not stages.get("screen", False):
+        raise ValueError("archive stage requires automated screening so validation cost is only spent on screened candidates")
+    if stages.get("archive") and max(archive.ztf_physical_chain_ranks) > triage_max_chains:
+        raise ValueError("archive.ztf_physical_chain_ranks must be covered by triage.max_chains")
     if stages.get("measurement") and not stages.get("chain", False):
         raise ValueError("measurement stage requires the chain stage")
     if stages.get("truth_score") and not stages.get("chain", False):
@@ -283,7 +391,7 @@ def load_config(path: str | Path) -> MiningPilotConfig:
             raise ValueError(f"measurement stage requires numeric sector for epochs {missing_sector}")
     if not stages.get("scan", False):
         missing_metrics = [epoch.label for epoch in epochs if epoch.scan_metrics is None]
-        if missing_metrics and (stages.get("truth_score") or stages.get("chain") or stages.get("measurement")):
+        if missing_metrics and (stages.get("injection") or stages.get("truth_score") or stages.get("chain") or stages.get("measurement")):
             raise ValueError(f"epochs lack precomputed scan_metrics for scanless stages: {missing_metrics}")
     return MiningPilotConfig(
         name=name,
@@ -296,6 +404,9 @@ def load_config(path: str | Path) -> MiningPilotConfig:
         scan_flags=scan_flags,
         ephemeris_cache=ephemeris_cache,
         benchmark=benchmark,
+        screening=screening,
+        injection=injection,
+        archive=archive,
         triage_max_chains=triage_max_chains,
         measurement_ranks=measurement_ranks,
     )

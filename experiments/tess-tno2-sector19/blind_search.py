@@ -231,6 +231,30 @@ def velocity_grid(vx_min, vx_max, vx_step, vy_min, vy_max, vy_step):
 
 
 
+def oriented_velocity_grid(direction, min_speed, max_speed, cone_deg, step):
+    """Velocity trials in a speed/transverse frame aligned to the parallax direction.
+
+    The grid covers the same physical cone as the legacy rectangular westward
+    half-plane without assuming a particular sky-plane orientation.
+    """
+    direction = np.asarray(direction, dtype=float)
+    norm = np.linalg.norm(direction)
+    if not np.isfinite(norm) or norm == 0.0:
+        raise ValueError("parallax direction must be finite and nonzero")
+    along = direction / norm
+    perpendicular = np.array([-along[1], along[0]])
+    cone = np.radians(float(cone_deg))
+    along_min = max(float(step), float(min_speed) * np.cos(cone) - 0.5 * float(step))
+    along_values = velocity_axis(along_min, float(max_speed), step)
+    transverse_max = float(max_speed) * np.sin(cone) + 0.5 * float(step)
+    transverse_values = velocity_axis(-transverse_max, transverse_max, step)
+    speed_mesh, transverse_mesh = np.meshgrid(along_values, transverse_values)
+    vxs = along[0] * speed_mesh + perpendicular[0] * transverse_mesh
+    vys = along[1] * speed_mesh + perpendicular[1] * transverse_mesh
+    return (np.ascontiguousarray(vxs.ravel(), dtype="f8"),
+            np.ascontiguousarray(vys.ravel(), dtype="f8"))
+
+
 def center_direction(wcs, shape):
     ny, nx = shape
     ra, dec = wcs.pixel_to_world_values((nx - 1) / 2.0, (ny - 1) / 2.0)

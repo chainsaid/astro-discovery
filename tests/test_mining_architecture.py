@@ -522,6 +522,40 @@ class ArchiveValidationArchitectureTest(unittest.TestCase):
         self.assertEqual(result["status"], "skipped")
         self.assertIn("known solar-system", result["status_reason"])
 
+
+    def test_archive_validation_failure_is_explicit_and_does_not_erase_index_input(self):
+        chain_metrics = json.loads((EXPERIMENT / "production-chain-validation-metrics.json").read_text())
+        triage = build_triage(chain_metrics, EXPERIMENT / "production-chain-validation-metrics.json", max_chains=1)
+        triage["schema"] = SCREENED_TRIAGE_SCHEMA
+        triage["candidates"][0]["screening"] = {
+            "known_objects": "clear",
+            "artifact_classification": "moving-source-consistent",
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            triage_path = root / "triage.json"
+            triage_path.write_text(json.dumps(triage), encoding="utf-8")
+            failing = root / "failing_ztf.py"
+            failing.write_text("raise SystemExit(2)\n", encoding="utf-8")
+            summary = root / "archive.json"
+            rc = ztf_archive_main([
+                "--screened-triage", str(triage_path),
+                "--chain-metrics", str(EXPERIMENT / "production-chain-validation-metrics.json"),
+                "--physical-chain-rank", "1",
+                "--window-epoch-label", "s19",
+                "--epoch", "s19", "unused.fits", str(EXPERIMENT / "matched-filter-scan-metrics-s19.json"),
+                "--ztf-script", str(failing),
+                "--out", str(root / "ztf"),
+                "--summary-out", str(summary),
+                "--cache", str(root / "cache"),
+                "--metadata-cache", str(root / "metadata.csv"),
+            ])
+            self.assertEqual(rc, 0)
+            result = json.loads(summary.read_text())
+            index = build_archive_index([(summary, result)])
+        self.assertEqual(result["status"], "failed")
+        self.assertEqual(index["validations"][0]["status"], "failed")
+
     def test_planner_orders_core_triage_before_archive_validation(self):
         with tempfile.TemporaryDirectory() as tmp:
             payload = json.loads(write_config(Path(tmp)).read_text())
@@ -539,6 +573,19 @@ class ArchiveValidationArchitectureTest(unittest.TestCase):
             self.assertIn("--physical-chain-rank", archive.command)
             self.assertTrue(any("candidate-triage-screened.json" in value for value in archive.inputs))
 
+
+
+    def test_archive_rank_must_be_present_in_triage_queue(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            payload = json.loads(write_config(Path(tmp)).read_text())
+            payload["stages"]["screen"] = True
+            payload["stages"]["archive"] = True
+            payload["triage"] = {"max_chains": 1}
+            payload["archive"] = {"ztf_physical_chain_ranks": [2]}
+            path = Path(tmp) / "bad-archive-rank.json"
+            path.write_text(json.dumps(payload), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "triage.max_chains"):
+                load_config(path)
 
     def test_planner_adds_scan_metrics_matched_injection_calibration(self):
         with tempfile.TemporaryDirectory() as tmp:

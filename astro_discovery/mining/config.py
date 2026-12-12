@@ -306,6 +306,8 @@ def load_config(path: str | Path) -> MiningPilotConfig:
         raise ValueError("screening.known_object_min_epoch_matches must be positive")
     if screening.skybot_timeout_seconds <= 0.0:
         raise ValueError("screening.skybot_timeout_seconds must be positive")
+    if not screening.known_object_observer.strip():
+        raise ValueError("screening.known_object_observer must be non-empty")
 
     injection_raw = _require_mapping(raw.get("injection", {}) or {}, "injection")
     allowed_injection = {"random_injection_count", "random_seed", "fluxes"}
@@ -367,6 +369,8 @@ def load_config(path: str | Path) -> MiningPilotConfig:
         raise ValueError("screen stage requires the triage stage")
     if stages.get("archive") and not stages.get("screen", False):
         raise ValueError("archive stage requires automated screening so validation cost is only spent on screened candidates")
+    if stages.get("archive") and max(archive.ztf_physical_chain_ranks) > triage_max_chains:
+        raise ValueError("archive.ztf_physical_chain_ranks must be covered by triage.max_chains")
     if stages.get("measurement") and not stages.get("chain", False):
         raise ValueError("measurement stage requires the chain stage")
     if stages.get("truth_score") and not stages.get("chain", False):

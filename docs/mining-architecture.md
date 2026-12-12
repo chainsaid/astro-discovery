@@ -76,7 +76,7 @@ Mandatory skip states include:
 - recurrent known-object match;
 - high-risk static/time-asymmetric artifact classification.
 
-The adapter writes schema `astro-mining-ztf-archive-validation-v1` for completed, skipped, and failed invocations. A catastrophic validation failure returns nonzero so the runner does not fingerprint the stage as successful; rerunning can retry after the transient problem is fixed. The archive index is schema `astro-mining-archive-validation-index-v1` and keeps skipped/failed states visible.
+The adapter writes schema `astro-mining-ztf-archive-validation-v1` for completed, skipped, and failed invocations. A catastrophic validation failure is written as an explicit `failed` artifact and the adapter exits successfully once that artifact is recorded, so one archive failure does not stop later candidates or erase the core triage index. Rerun a failed archive stage with `--force` after the transient problem is fixed. The archive index is schema `astro-mining-archive-validation-index-v1` and keeps skipped/failed states visible.
 
 ZTF peak/center scores remain empirical spatial-noise diagnostics. They are posterior-free and chain-guided, but they are not independent blind archive discovery and not formal false-alarm probabilities.
 

@@ -10,8 +10,6 @@ from .config import load_config
 from .planner import build_plan
 from .runner import run_plan
 from .tesscut import acquire_tess_cutout
-from .archive import archive_index_main, ztf_archive_main
-from .screening import main as screening_main
 from .triage import main as triage_main, triage_index_main
 
 
@@ -100,6 +98,8 @@ def main(argv=None):
         ])
 
     if args.command == "screen":
+        from .screening import main as screening_main
+
         argv = [
             "--triage", str(args.triage),
             "--out", str(args.out),
@@ -119,6 +119,8 @@ def main(argv=None):
         return screening_main(argv)
 
     if args.command == "archive-ztf":
+        from .archive import ztf_archive_main
+
         argv = [
             "--screened-triage", str(args.screened_triage),
             "--chain-metrics", str(args.chain_metrics),
@@ -144,6 +146,8 @@ def main(argv=None):
         return ztf_archive_main(argv)
 
     if args.command == "archive-index":
+        from .archive import archive_index_main
+
         argv = ["--out", str(args.out)]
         for artifact in args.artifact:
             argv.extend(["--artifact", artifact])

@@ -19,6 +19,7 @@ from .screening import SCREENED_TRIAGE_SCHEMA
 
 ZTF_ARCHIVE_SCHEMA = "astro-mining-ztf-archive-validation-v1"
 ARCHIVE_INDEX_SCHEMA = "astro-mining-archive-validation-index-v1"
+PRODUCTION_CHAIN_SCHEMA = "tno2-production-chain-validation-v2-truthfree"
 
 
 def candidate_for_rank(triage: dict, physical_chain_rank: int) -> dict | None:
@@ -140,6 +141,9 @@ def ztf_archive_main(argv=None):
     triage = json.loads(args.screened_triage.read_text(encoding="utf-8"))
     if triage.get("schema") != SCREENED_TRIAGE_SCHEMA:
         raise ValueError("ZTF archive validation requires the screened triage artifact")
+    chain_metrics = json.loads(args.chain_metrics.read_text(encoding="utf-8"))
+    if chain_metrics.get("schema") != PRODUCTION_CHAIN_SCHEMA:
+        raise ValueError("ZTF archive validation requires a truth-free production chain artifact")
     candidate = candidate_for_rank(triage, args.physical_chain_rank)
     action, reason = screening_decision(candidate)
     result = base_result(args, candidate, "skipped" if action == "skip" else "requested", reason)
@@ -178,7 +182,8 @@ def ztf_archive_main(argv=None):
             "returncode": int(completed.returncode),
         })
         write_json(args.summary_out, result)
-        return 1
+        print(json.dumps({"out": str(args.summary_out), "status": "failed", "reason": result["status_reason"]}, separators=(",", ":")))
+        return 0
     metrics = json.loads(metrics_path.read_text(encoding="utf-8"))
     summary = summarize_ztf_metrics(metrics, min_exposures_per_group=args.min_exposures_per_group)
     result.update({

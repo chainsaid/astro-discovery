@@ -8,7 +8,7 @@ sys.path.insert(0, str(EXPERIMENT))
 try:
     import numpy as np
 
-    from curve_injection_recovery import best_injection_match, inject_curve_source, pixel_integrated_gaussian, random_injection_trials, reconstruction_settings
+    from curve_injection_recovery import best_injection_match, inject_curve_source, injection_pairs, pixel_integrated_gaussian, random_injection_trials, reconstruction_settings
 except ImportError as exc:
     np = None
     IMPORT_ERROR = exc
@@ -66,6 +66,14 @@ class CurveInjectionRecovery(unittest.TestCase):
         self.assertEqual(row["noise_grid_count"], 5)
         self.assertEqual(row["noise_scale_factor"], 1.7)
         self.assertTrue(row["oriented_velocity_grid"])
+
+
+    def test_random_injection_count_selects_paired_trials_not_cross_product(self):
+        pairs = injection_pairs([(1, 2), (3, 4), (5, 6), (7, 8)], [(-1, 0), (-2, 0), (-3, 0), (-4, 0)], paired=True)
+        explicit = injection_pairs([(1, 2), (3, 4)], [(-1, 0), (-2, 0)], paired=False)
+        self.assertEqual(len(pairs), 4)
+        self.assertEqual(pairs[0], ((1, 2), (-1, 0)))
+        self.assertEqual(len(explicit), 4)
 
     def test_random_injection_trials_are_in_bounds_and_on_scan_domain(self):
         context = {"vxs": np.array([-2.0, -1.96, -1.92]), "vys": np.array([0.0, 0.04, -0.04])}

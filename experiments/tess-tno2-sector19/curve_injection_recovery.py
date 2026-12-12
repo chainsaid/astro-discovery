@@ -203,6 +203,12 @@ def random_injection_trials(context, shape, count, seed, margin):
 
 
 
+def injection_pairs(positions, velocities, paired=False):
+    if paired:
+        return list(zip(positions, velocities))
+    return [(position, velocity) for position in positions for velocity in velocities]
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("fits", type=Path)
@@ -279,30 +285,29 @@ def main():
     if not positions or not velocities or not fluxes:
         raise ValueError("injection positions, velocities, and fluxes must be non-empty")
     rows = []
-    for x0, y0 in positions:
-        for vx, vy in velocities:
-            for total_flux in fluxes:
-                truth = {"x": x0, "y": y0, "vx": vx, "vy": vy}
-                injected_raw, injection_meta = inject_curve_source(raw_flux, context, x0, y0, vx, vy, total_flux)
-                injected_residuals = injected_raw - static_models
-                summary, _, _, _, _ = scan_residuals(injected_residuals, tm, context, noise_scale_factor, filter_sigma=settings["filter_sigma"])
-                match, _ = best_injection_match(summary["clustered_candidates"], truth)
-                rows.append({
-                    "x": x0,
-                    "y": y0,
-                    "vx": vx,
-                    "vy": vy,
-                    "input_total_e_per_s": total_flux,
-                    "recovered": match is not None and match["rank"] <= 5,
-                    "match": match,
-                    "top_candidates": summary["clustered_candidates"][:5],
-                    **injection_meta,
-                })
-                print(
-                    f"curve injection x{x0} y{y0} vx{vx} vy{vy} flux{total_flux}: "
-                    f"recovered={rows[-1]['recovered']} rank={None if match is None else match['rank']}",
-                    flush=True,
-                )
+    for (x0, y0), (vx, vy) in injection_pairs(positions, velocities, paired=bool(args.random_injection_count)):
+        for total_flux in fluxes:
+            truth = {"x": x0, "y": y0, "vx": vx, "vy": vy}
+            injected_raw, injection_meta = inject_curve_source(raw_flux, context, x0, y0, vx, vy, total_flux)
+            injected_residuals = injected_raw - static_models
+            summary, _, _, _, _ = scan_residuals(injected_residuals, tm, context, noise_scale_factor, filter_sigma=settings["filter_sigma"])
+            match, _ = best_injection_match(summary["clustered_candidates"], truth)
+            rows.append({
+                "x": x0,
+                "y": y0,
+                "vx": vx,
+                "vy": vy,
+                "input_total_e_per_s": total_flux,
+                "recovered": match is not None and match["rank"] <= 5,
+                "match": match,
+                "top_candidates": summary["clustered_candidates"][:5],
+                **injection_meta,
+            })
+            print(
+                f"curve injection x{x0} y{y0} vx{vx} vy{vy} flux{total_flux}: "
+                f"recovered={rows[-1]['recovered']} rank={None if match is None else match['rank']}",
+                flush=True,
+            )
 
     grouped = {}
     for flux in fluxes:

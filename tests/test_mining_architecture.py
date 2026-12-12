@@ -156,6 +156,7 @@ class MiningPlannerTest(unittest.TestCase):
             self.assertIn("chain_truth_scoring.py", " ".join(chain_truth.command))
             measurement = next(stage for stage in plan.stages if stage.name == "measurement:r1:s19")
             self.assertNotIn("--benchmark-truth-score", measurement.command)
+            self.assertTrue(any(path.endswith("gaia-residual-cache.npz") for path in measurement.inputs))
 
     def test_plan_serializes_versioned_schema(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -110,6 +110,13 @@ def score_fixed_offset(cube, inverse_variance, dx, dy, offset_xy):
     }
 
 
+def posterior_sample_count_from_scan(scan):
+    count = scan.get("posterior_sample_count_including_least_squares")
+    if count is None:
+        return 40
+    return max(0, int(count) - 1)
+
+
 def select_exposures_by_date(cube, rows, end_date=None, omit_date=None):
     indices = list(range(len(rows)))
     if end_date is not None:
@@ -173,7 +180,8 @@ def main():
         offset_xy = [float(args.fixed_offset_xy[0]), float(args.fixed_offset_xy[1])]
     else:
         offset_xy = [float(reference_state["target"]["x"]), float(reference_state["target"]["y"])]
-    states, light_time, planetary = posterior_states(args.posterior, 0)
+    posterior_samples = posterior_sample_count_from_scan(scan)
+    states, light_time, planetary = posterior_states(args.posterior, posterior_samples)
     state = next((row for row in states if row[0] == args.state), None)
     if state is None:
         raise ValueError(f"state {args.state} is not present")
@@ -226,6 +234,7 @@ def main():
         "fixed_offset_xy_from_reference_scan": offset_xy,
         "fixed_offset_source": "command-line" if args.fixed_offset_xy is not None else "reference_scan_peak",
         "reference_scan": str(args.reference_scan),
+        "posterior_samples_loaded": int(posterior_samples),
         "results": results,
         "reference_center_margin_z": (
             reference["target_center_z"] - reference["control_center_max_z"]

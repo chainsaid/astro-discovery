@@ -206,6 +206,15 @@ class ArchivalValidationHelpers(unittest.TestCase):
         self.assertFalse(ztf_injection_recovery.peak_within_pixels({"x": 2.5, "y": 0.0}))
         self.assertFalse(ztf_injection_recovery.peak_within_pixels({"x": None, "y": 0.0}))
 
+    def test_cross_filter_infers_scan_posterior_sample_count(self):
+        self.assertEqual(
+            ztf_cross_filter_check.posterior_sample_count_from_scan(
+                {"posterior_sample_count_including_least_squares": 161}
+            ),
+            160,
+        )
+        self.assertEqual(ztf_cross_filter_check.posterior_sample_count_from_scan({}), 40)
+
     def test_date_filtered_exposure_selection(self):
         cube = np.arange(12).reshape(3, 2, 2)
         rows = [

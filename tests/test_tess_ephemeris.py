@@ -1,4 +1,5 @@
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -8,7 +9,8 @@ sys.path.insert(0, str(EXPERIMENT))
 try:
     import numpy as np
 
-    from tess_ephemeris import EphemerisSegment, parse_vector_table
+    import tess_ephemeris
+    from tess_ephemeris import EphemerisSegment, TessEphemeris, cache_key, parse_vector_table
 except ImportError as exc:
     np = None
     IMPORT_ERROR = exc
@@ -34,6 +36,93 @@ $$EOE
         self.assertEqual(rows[0]["jd"], 2458827.0)
         self.assertAlmostEqual(rows[0]["position_ecliptic_au"][0], 0.2231734630666798)
         self.assertAlmostEqual(rows[1]["velocity_ecliptic_au_day"][0], -0.01615456206156042)
+
+
+    def test_load_queries_extra_steps_and_covers_unaligned_end(self):
+        rows = [
+            {
+                "jd": 100.0,
+                "position_ecliptic_au": [1.0, 2.0, 3.0],
+                "velocity_ecliptic_au_day": [0.01, -0.02, 0.03],
+            },
+            {
+                "jd": 102.0,
+                "position_ecliptic_au": [1.02, 1.96, 3.06],
+                "velocity_ecliptic_au_day": [0.01, -0.02, 0.03],
+            },
+        ]
+        calls = []
+
+        def fake_query(start_jd, end_jd, step_hours):
+            calls.append((start_jd, end_jd, step_hours))
+            return rows
+
+        original = tess_ephemeris.query_horizons_vectors
+        tess_ephemeris.query_horizons_vectors = fake_query
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                ephemeris = TessEphemeris.load(100.0, 101.5, cache_dir=tmp, step_hours=24.0)
+                ephemeris.position_ecliptic(101.5)
+        finally:
+            tess_ephemeris.query_horizons_vectors = original
+        self.assertEqual(calls, [(98.0, 103.5, 24.0)])
+
+
+    def test_cache_only_accepts_existing_short_padding_cache(self):
+        rows = [
+            {
+                "jd": 100.0,
+                "position_ecliptic_au": [1.0, 2.0, 3.0],
+                "velocity_ecliptic_au_day": [0.01, -0.02, 0.03],
+            },
+            {
+                "jd": 101.0,
+                "position_ecliptic_au": [1.01, 1.98, 3.03],
+                "velocity_ecliptic_au_day": [0.01, -0.02, 0.03],
+            },
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / cache_key(100.0, 101.5, 24.0)
+            path.write_text('{"rows": ' + __import__("json").dumps(rows) + '}', encoding="utf-8")
+            ephemeris = TessEphemeris.load(100.0, 101.5, cache_dir=tmp, step_hours=24.0, cache_only=True)
+            ephemeris.position_ecliptic(101.0)
+
+
+    def test_online_load_refreshes_short_cache(self):
+        short_rows = [
+            {
+                "jd": 100.0,
+                "position_ecliptic_au": [1.0, 2.0, 3.0],
+                "velocity_ecliptic_au_day": [0.01, -0.02, 0.03],
+            },
+            {
+                "jd": 101.0,
+                "position_ecliptic_au": [1.01, 1.98, 3.03],
+                "velocity_ecliptic_au_day": [0.01, -0.02, 0.03],
+            },
+        ]
+        long_rows = short_rows + [{
+            "jd": 103.5,
+            "position_ecliptic_au": [1.035, 1.95, 3.075],
+            "velocity_ecliptic_au_day": [0.01, -0.02, 0.03],
+        }]
+        calls = []
+
+        def fake_query(start_jd, end_jd, step_hours):
+            calls.append((start_jd, end_jd, step_hours))
+            return long_rows
+
+        original = tess_ephemeris.query_horizons_vectors
+        tess_ephemeris.query_horizons_vectors = fake_query
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp) / cache_key(100.0, 101.5, 24.0)
+                path.write_text('{"rows": ' + __import__("json").dumps(short_rows) + '}', encoding="utf-8")
+                ephemeris = TessEphemeris.load(100.0, 101.5, cache_dir=tmp, step_hours=24.0)
+                ephemeris.position_ecliptic(101.5)
+        finally:
+            tess_ephemeris.query_horizons_vectors = original
+        self.assertEqual(calls, [(98.0, 103.5, 24.0)])
 
     def test_hermite_segment_preserves_position_derivative_for_linear_motion(self):
         rows = [

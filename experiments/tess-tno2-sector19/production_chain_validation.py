@@ -1,6 +1,7 @@
 """Cross-epoch validation of production consistency-filtered matched-filter candidates."""
 import argparse
 import copy
+import hashlib
 import json
 from pathlib import Path
 
@@ -9,6 +10,35 @@ import numpy as np
 import chain_false_alarm as cf
 import link_epochs as le
 from blind_search import json_ready
+
+def file_sha256(path):
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+def circular_mean_ra_deg(values):
+    values = np.asarray(values, dtype=float)
+    if float(np.max(values) - np.min(values)) <= 180.0:
+        return float(np.mean(values))
+    angles = np.radians(values)
+    mean = np.degrees(np.arctan2(np.mean(np.sin(angles)), np.mean(np.cos(angles))))
+    return float(mean % 360.0)
+
+
+
+def validate_scan_fits_identity(metrics, fits_path, metrics_path):
+    expected = metrics.get("fits_sha256")
+    if expected is None:
+        return
+    actual = file_sha256(fits_path)
+    if actual != expected:
+        raise ValueError(
+            f"{metrics_path}: scan metrics were produced for FITS sha256 {expected}, "
+            f"but {fits_path} has sha256 {actual}"
+        )
+
 
 
 def production_consistency_candidates(metrics):
@@ -30,6 +60,7 @@ def production_consistency_candidates(metrics):
 
 def prepare_production_epoch(label, fits_path, metrics_path):
     metrics = json.loads(Path(metrics_path).read_text(encoding="utf-8"))
+    validate_scan_fits_identity(metrics, fits_path, metrics_path)
     candidates = production_consistency_candidates(metrics)
     converted, crval = cf.convert_candidates(fits_path, candidates, slope_offset=0.0)
     return {
@@ -44,7 +75,7 @@ def prepare_production_epoch(label, fits_path, metrics_path):
 
 
 def link_production_epochs(prepared, use_tess=True, ephemeris_cache="tess-ephemeris-cache", ephemeris_step_hours=3.0, ephemeris_cache_only=False, position_sigma_deg=0.003, velocity_sigma_deg_day=0.0002):
-    ra_ref = float(np.mean([item["crval"][0] for item in prepared]))
+    ra_ref = circular_mean_ra_deg([item["crval"][0] for item in prepared])
     dec_ref = float(np.mean([item["crval"][1] for item in prepared]))
     templates = [{
         "label": item["label"],
@@ -102,6 +133,7 @@ def main():
     parser.add_argument("--earth-center-observer", action="store_true")
     parser.add_argument("--truth-score", nargs=2, action="append", default=[], metavar=("LABEL", "SCORE_JSON"))
     parser.add_argument("--benchmark-diagnostics-out", type=Path, default=None)
+    parser.add_argument("--max-output-chains", type=int, default=10)
     args = parser.parse_args()
     if len(args.epoch) < 2:
         parser.error("production chain validation requires at least two epochs")
@@ -140,12 +172,13 @@ def main():
         "top_physical_chain": top,
         "next_physical_chi2": physical[1]["chi2"] if len(physical) > 1 else None,
         "physical_chi2_separation": (physical[1]["chi2"] - physical[0]["chi2"]) if len(physical) > 1 else None,
-        "top_physical_chains": physical[:10],
+        "top_physical_chains": physical[:args.max_output_chains],
         "caveats": [
             "The chain is built only from candidates passing the production single-sector consistency filter.",
             "Benchmark truth is scored in separate diagnostic artifacts and is not used to rank or select the chain.",
         ],
     })
+    args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(result, separators=(",", ":"), allow_nan=False) + "\n", encoding="utf-8")
     if args.benchmark_diagnostics_out is not None:
         if len(truth_scores) < len(prepared):
@@ -157,7 +190,7 @@ def main():
             "schema": "tno2-production-chain-benchmark-diagnostics-v1",
             "mode": "post-selection benchmark diagnostics for production chain validation; never used for selection",
             "top_physical_chain": diagnostic_physical[0] if diagnostic_physical else None,
-            "top_physical_chains": diagnostic_physical[:10],
+            "top_physical_chains": diagnostic_physical[:args.max_output_chains],
             "truth_score_files": {label: str(path) for label, path in args.truth_score},
         }
         args.benchmark_diagnostics_out.write_text(

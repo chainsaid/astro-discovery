@@ -1,0 +1,32 @@
+{
+  "capabilities": [
+    "field-centric-mining-pilot",
+    "tesscut-acquisition-adapter",
+    "truth-free-scan-orchestration",
+    "cross-epoch-chain-orchestration",
+    "candidate-triage-index",
+    "lineage-linked-measurement-ranks",
+    "resumable-run-manifest"
+  ],
+  "controls": [
+    "production scan commands contain no benchmark-truth inputs",
+    "production chain is written before optional benchmark scoring",
+    "benchmark diagnostics are separate post-selection sidecars",
+    "field labels isolate independent cross-epoch chains",
+    "candidate triage records explicit unscreened known-object and artifact states",
+    "run manifests hash config and output artifacts"
+  ],
+  "entrypoint": "astro_discovery/mining/__main__.py",
+  "id": "mining-pilot-orchestration",
+  "kind": "methods",
+  "limitations": "This version is a sequential small-pilot orchestration layer, not a production all-sky dataflow. It does not yet implement automated known-object ephemeris screening, artifact classification, distributed execution, archive validation automation, or formal all-sky false-alarm semantics. TESScut acquisition is unthrottled and scan kernels remain frozen experiment reference implementations rather than extracted numerical library components.",
+  "sources": [
+    "https://github.com/chainsaid/astro-discovery/blob/main/docs/mining-architecture.md"
+  ],
+  "speed_px_day": [
+    1.0,
+    6.0
+  ],
+  "title": "Field-centric mining-pilot orchestration",
+  "version": 1
+}

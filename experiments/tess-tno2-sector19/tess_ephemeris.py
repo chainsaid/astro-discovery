@@ -62,6 +62,13 @@ def query_horizons_vectors(start_jd, end_jd, step_hours=3.0):
     text = urllib.request.urlopen(url, timeout=180).read().decode("utf-8")
     return parse_vector_table(text)
 
+def rows_cover_window(rows, start_jd, end_jd, tolerance_days=1e-7):
+    if not rows:
+        return False
+    jd = [float(row["jd"]) for row in rows]
+    return min(jd) <= float(start_jd) + tolerance_days and max(jd) >= float(end_jd) - tolerance_days
+
+
 
 def cache_key(start_jd, end_jd, step_hours):
     payload = json.dumps({
@@ -104,13 +111,27 @@ class TessEphemeris:
         cache_dir = Path(cache_dir)
         cache_dir.mkdir(parents=True, exist_ok=True)
         path = cache_dir / cache_key(start_jd, end_jd, step_hours)
+        rows = None
         if path.exists():
             data = json.loads(path.read_text(encoding="utf-8"))
-            rows = data["rows"]
+            cached_rows = data["rows"]
+            # Cache-only mode must remain backward compatible with older tables
+            # that stop inside caller-added padding but still cover the frames a
+            # scan evaluates. When downloads are allowed, however, a table short
+            # of the requested window is refreshed instead of failing forever.
+            if rows_cover_window(cached_rows, start_jd, end_jd) or cache_only:
+                rows = cached_rows
         elif cache_only:
             raise FileNotFoundError(path)
-        else:
-            rows = query_horizons_vectors(start_jd, end_jd, step_hours=step_hours)
+        if rows is None:
+            # Horizons may omit the exact stop time and, for some unaligned
+            # windows, one additional sampled step. Query two extra steps so
+            # the tabulated segment covers the requested end despite that
+            # endpoint behavior.
+            padding_days = 2.0 * float(step_hours) / 24.0
+            query_start_jd = float(start_jd) - padding_days
+            query_end_jd = float(end_jd) + padding_days
+            rows = query_horizons_vectors(query_start_jd, query_end_jd, step_hours=step_hours)
             path.write_text(json.dumps({
                 "target": "TESS/-95",
                 "center": "@sun",

@@ -102,30 +102,59 @@ def pixel_measurement_transform(wcs, x, y):
     transform[2:, 2:] = angular
     return transform
 
+def scan_reconstruction_settings(scan_metrics, ephemeris_step_hours=3.0):
+    """Return the image/scan settings needed to rebuild a scan-consistent measurement context."""
+    domain = scan_metrics.get("search_domain", {}) or {}
+    speed_range = domain.get("speed_range_px_day", [1.0, 6.0])
+    rejection = scan_metrics.get("scattered_light_rejection", {}) or {}
+    matched_filter = scan_metrics.get("matched_filter", {}) or {}
+    return {
+        "bin_hours": float(scan_metrics.get("bin_hours", 3.0)),
+        "background_outlier_sigma": float(rejection.get("sigma", 3.0)),
+        "filter_sigma": float(matched_filter.get("filter_sigma_px", 0.8)),
+        "velocity_step": float(domain.get("velocity_step_px_day", 0.04)),
+        "min_speed": float(speed_range[0]),
+        "max_speed": float(speed_range[1]),
+        "parallactic_cone_deg": float(domain.get("parallactic_cone_deg", 30.0)),
+        "ephemeris_step_hours": float(scan_metrics.get("ephemeris_step_hours", ephemeris_step_hours)),
+    }
 
-def prepare_context(fits_path, gaia_cache, residual_cache, ephemeris_cache, ephemeris_cache_only=True):
+
+
+def prepare_context(fits_path, gaia_cache, residual_cache, ephemeris_cache, ephemeris_cache_only=True, settings=None):
+    settings = dict(settings or {})
     source, wcs, meta, residuals, coefficients = load_residuals(
-        fits_path, gaia_cache, residual_cache, bin_hours=3.0
+        fits_path, gaia_cache, residual_cache, bin_hours=settings.get("bin_hours", 3.0)
     )
-    use_bins, rejection_meta = quality_bins(residuals, coefficients)
+    use_bins, rejection_meta = quality_bins(
+        residuals, coefficients,
+        background_sigma=settings.get("background_outlier_sigma", 3.0),
+    )
     tm = source.time[use_bins]
-    numerator, inverse_variance, weights, noise_scale, filter_meta = prepare_matched_filter_frames(residuals[use_bins], tm)
+    numerator, inverse_variance, weights, noise_scale, filter_meta = prepare_matched_filter_frames(
+        residuals[use_bins], tm,
+        filter_sigma=settings.get("filter_sigma", 0.8),
+    )
     reference_epoch = float(np.median(source.time))
     tau = tm - reference_epoch
     reference_jd = reference_epoch + 2457000.0
     half_span = float(np.max(np.abs(tau)) + 1.0)
     ephemeris = TessEphemeris.load(
         reference_jd - half_span, reference_jd + half_span,
-        cache_dir=ephemeris_cache, step_hours=3.0, cache_only=ephemeris_cache_only,
+        cache_dir=ephemeris_cache, step_hours=settings.get("ephemeris_step_hours", 3.0), cache_only=ephemeris_cache_only,
     )
     geometry = blind_search.parallax_geometry(
         wcs, reference_epoch, numerator.shape[1:], observer_position_at=ephemeris.position_equatorial,
         fit_offsets=tau, fit_weights=weights,
     )
     scale = blind_search.pixel_scale_deg(wcs, numerator.shape[1:])
-    vxs_all, vys_all = blind_search.velocity_grid(-6.0, 0.0, 0.04, -3.2, 3.2, 0.04)
+    velocity_step = settings.get("velocity_step", 0.04)
+    vxs_all, vys_all = blind_search.velocity_grid(-6.0, 0.0, velocity_step, -3.2, 3.2, velocity_step)
     domain_all = blind_search.cone_domain(
-        vxs_all, vys_all, geometry["parallax_direction_px_day"], min_speed=1.0, max_speed=6.0, max_angle_deg=30.0,
+        vxs_all, vys_all, geometry["parallax_direction_px_day"],
+        min_speed=settings.get("min_speed", 1.0),
+        max_speed=settings.get("max_speed", 6.0),
+        max_angle_deg=settings.get("parallactic_cone_deg", 30.0),
     )
     indices = np.flatnonzero(domain_all)
     vxs = np.ascontiguousarray(vxs_all[indices])
@@ -146,6 +175,7 @@ def prepare_context(fits_path, gaia_cache, residual_cache, ephemeris_cache, ephe
         "weights": weights,
         "tau": tau,
         "reference_epoch": reference_epoch,
+        "pixel_scale_deg": scale,
         "vxs": vxs,
         "vys": vys,
         "dx_offsets": dx_offsets,
@@ -170,15 +200,35 @@ def candidate_near_truth(truth_score_metrics):
     }
 
 
-def candidate_from_production_chain(scan_metrics, production_chain_metrics):
-    """Select the exact raw-scan candidate already chosen by the blind production chain."""
-    sector = scan_metrics.get("sector")
-    if sector is None:
-        raise ValueError("scan metrics contain no sector identifier")
-    epoch = f"s{int(sector)}"
-    chain = production_chain_metrics.get("top_physical_chain")
-    if not chain:
-        raise ValueError("production-chain metrics contain no top_physical_chain")
+class MissingPhysicalChainError(ValueError):
+    """Raised when the production chain does not contain the requested physical rank."""
+
+
+def select_physical_chain(production_chain_metrics, physical_chain_rank=1):
+    """Return one ranked physical chain without using benchmark truth."""
+    physical_chain_rank = int(physical_chain_rank)
+    if physical_chain_rank < 1:
+        raise ValueError("physical_chain_rank must be positive")
+    chains = production_chain_metrics.get("top_physical_chains") or []
+    if chains:
+        matches = [row for row in chains if int(row.get("physical_chain_rank", -1)) == physical_chain_rank]
+        if len(matches) == 1:
+            return matches[0]
+    elif physical_chain_rank == 1 and production_chain_metrics.get("top_physical_chain"):
+        return production_chain_metrics["top_physical_chain"]
+    raise MissingPhysicalChainError(f"production-chain metrics do not contain exactly one physical chain rank {physical_chain_rank}")
+
+
+def candidate_from_production_chain(scan_metrics, production_chain_metrics, physical_chain_rank=1, epoch_label=None):
+    """Select the exact raw-scan candidate already chosen by a blind production chain."""
+    if epoch_label is None:
+        sector = scan_metrics.get("sector")
+        if sector is None:
+            raise ValueError("scan metrics contain no sector identifier")
+        epoch = f"s{int(sector)}"
+    else:
+        epoch = str(epoch_label)
+    chain = select_physical_chain(production_chain_metrics, physical_chain_rank)
     try:
         rank = int(chain["epoch_ranks"][epoch])
         expected = chain["epoch_positions"][epoch]
@@ -208,6 +258,18 @@ def candidate_from_production_chain(scan_metrics, production_chain_metrics):
         "physical_chain_rank": int(chain.get("physical_chain_rank", 0)),
     }
 
+def measurement_velocity_paths(context, velocities):
+    """Build exact nonlinear observer-path offsets for continuous measurement velocities."""
+    velocities = np.asarray(velocities, dtype=float).reshape(-1, 2)
+    speeds = np.hypot(velocities[:, 0], velocities[:, 1])
+    distances = np.array([
+        blind_search.circular_distance_from_speed(speed, context["pixel_scale_deg"])
+        for speed in speeds
+    ])
+    dx_offsets, dy_offsets = context["observer_path"].trial_offsets(context["tau"], distances)
+    return velocities[:, 0], velocities[:, 1], dx_offsets, dy_offsets, distances
+
+
 
 def nonlinear_endpoint_rate_correction(context, vx, vy, rate_half_step_day=None):
     velocity_index = int(np.argmin((context["vxs"] - float(vx)) ** 2 + (context["vys"] - float(vy)) ** 2))
@@ -224,9 +286,12 @@ def nonlinear_endpoint_rate_correction(context, vx, vy, rate_half_step_day=None)
     dt = plus_tau - minus_tau
     if dt <= 0.0:
         return np.zeros(2)
-    if rate_half_step_day is not None and "observer_path" in context and "distances_au" in context:
+    if "observer_path" in context and "pixel_scale_deg" in context:
+        distance = blind_search.circular_distance_from_speed(
+            float(np.hypot(vx, vy)), context["pixel_scale_deg"]
+        )
         dx_endpoints, dy_endpoints = context["observer_path"].trial_offsets(
-            np.array([minus_tau, plus_tau]), np.array([context["distances_au"][velocity_index]])
+            np.array([minus_tau, plus_tau]), np.array([distance])
         )
         dx_minus, dx_plus = float(dx_endpoints[0, 0]), float(dx_endpoints[1, 0])
         dy_minus, dy_plus = float(dy_endpoints[0, 0]), float(dy_endpoints[1, 0])
@@ -244,23 +309,23 @@ def measure_candidate(context, candidate, noise_scale_factor, step_xy=0.5, step_
     offsets = quadratic_design(step_xy=step_xy, step_v=step_v)
 
     def evaluate_center(center):
-        positions = np.array([
+        position_rows = np.array([
             [center[0] + row[0], center[1] + row[1]]
             for row in offsets
         ])
+        velocity_rows = np.array([
+            [center[2] + row[2], center[3] + row[3]]
+            for row in offsets
+        ])
+        positions, position_inverse = np.unique(position_rows, axis=0, return_inverse=True)
+        velocities, velocity_inverse = np.unique(velocity_rows, axis=0, return_inverse=True)
+        vxs, vys, dx_offsets, dy_offsets, _ = measurement_velocity_paths(context, velocities)
         values = fixed_positions_exact_matched_values_gpu(
             context["numerator"], context["inverse_variance"], context["weights"], context["tau"],
-            positions, context["vxs"], context["vys"], context["dx_offsets"], context["dy_offsets"],
+            positions, vxs, vys, dx_offsets, dy_offsets,
         )[:, :, 0]
-        scores = []
-        velocity_indices = []
-        for row_index, row in enumerate(offsets):
-            vx = center[2] + row[2]
-            vy = center[3] + row[3]
-            velocity_index = int(np.argmin((context["vxs"] - vx) ** 2 + (context["vys"] - vy) ** 2))
-            velocity_indices.append(velocity_index)
-            scores.append(float(values[row_index, velocity_index] / noise_scale_factor))
-        return np.array(scores), velocity_indices
+        scores = values[position_inverse, velocity_inverse] / noise_scale_factor
+        return np.array(scores, dtype=float), [int(x) for x in velocity_inverse]
 
     started = time.time()
     center = np.array([float(candidate["x"]), float(candidate["y"]), float(candidate["vx"]), float(candidate["vy"])])
@@ -350,6 +415,7 @@ def main():
     parser.add_argument("fits", type=Path)
     parser.add_argument("--scan-metrics", type=Path, required=True)
     parser.add_argument("--production-chain-metrics", type=Path, default=Path("production-chain-validation-metrics.json"))
+    parser.add_argument("--physical-chain-rank", type=int, default=1)
     parser.add_argument(
         "--benchmark-truth-selected",
         action="store_true",
@@ -360,7 +426,10 @@ def main():
     parser.add_argument("--residual-cache", type=Path, default=Path("gaia-residual-cache.npz"))
     parser.add_argument("--ephemeris-cache", type=Path, default=Path("tess-ephemeris-cache"))
     parser.add_argument("--ephemeris-cache-only", action="store_true")
+    parser.add_argument("--ephemeris-step-hours", type=float, default=3.0)
     parser.add_argument("--label", default="tess")
+    parser.add_argument("--chain-epoch-label", default=None)
+    parser.add_argument("--allow-missing-chain", action="store_true")
     parser.add_argument("--step-xy", type=float, default=0.5)
     parser.add_argument("--step-v", type=float, default=0.04)
     parser.add_argument("--out", type=Path, required=True)
@@ -374,8 +443,36 @@ def main():
         candidate["selection"] = "benchmark-truth-nearest-match"
     else:
         production_chain_metrics = json.loads(args.production_chain_metrics.read_text(encoding="utf-8"))
-        candidate = candidate_from_production_chain(scan_metrics, production_chain_metrics)
-    context = prepare_context(args.fits, args.gaia_cache, args.residual_cache, args.ephemeris_cache, args.ephemeris_cache_only)
+        try:
+            candidate = candidate_from_production_chain(
+                scan_metrics, production_chain_metrics,
+                physical_chain_rank=args.physical_chain_rank,
+                epoch_label=args.chain_epoch_label,
+            )
+        except MissingPhysicalChainError as exc:
+            if not args.allow_missing_chain:
+                raise
+            output = {
+                "schema": "tno2-image-measurement-v2-unavailable",
+                "mode": "requested ranked physical blind production chain is absent; no image measurement performed",
+                "status": "unavailable",
+                "unavailable_reason": str(exc),
+                "candidate_lineage": {
+                    "scan_metrics": str(args.scan_metrics),
+                    "production_chain_metrics": str(args.production_chain_metrics),
+                    "selection": "blind-production-chain",
+                    "epoch": args.chain_epoch_label,
+                    "physical_chain_rank": int(args.physical_chain_rank),
+                },
+            }
+            args.out.parent.mkdir(parents=True, exist_ok=True)
+            args.out.write_text(json.dumps(json_ready(output), separators=(",", ":"), allow_nan=False) + "\n", encoding="utf-8")
+            print(json.dumps({"status": "unavailable", "physical_chain_rank": int(args.physical_chain_rank)}))
+            return
+    context = prepare_context(
+        args.fits, args.gaia_cache, args.residual_cache, args.ephemeris_cache, args.ephemeris_cache_only,
+        settings=scan_reconstruction_settings(scan_metrics, ephemeris_step_hours=args.ephemeris_step_hours),
+    )
     measurement = measure_candidate(
         context, candidate, scan_metrics["noise_calibration"]["noise_scale_factor"],
         step_xy=args.step_xy, step_v=args.step_v,
@@ -390,7 +487,7 @@ def main():
         )
     else:
         limitations.append(
-            "The measurement seed is lineage-linked to the top physical blind production chain; benchmark truth remains post-selection scoring only."
+            "The measurement seed is lineage-linked to a ranked physical blind production chain; benchmark truth remains post-selection scoring only."
         )
     output = {
         "schema": "tno2-image-measurement-v2-lineage",
@@ -412,6 +509,7 @@ def main():
         "observation": observation.__dict__,
         "limitations": limitations,
     }
+    args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(json_ready(output), separators=(",", ":"), allow_nan=False) + "\n", encoding="utf-8")
     print(json.dumps(json_ready({
         "candidate_rank": candidate["rank"],

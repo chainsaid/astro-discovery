@@ -1,0 +1,42 @@
+{
+  "schema": "astro-mining-pilot-config-v1",
+  "name": "tno2-chain-regression",
+  "paths": {
+    "experiment_dir": ".",
+    "work_root": "mining-runs/tno2-chain-regression",
+    "ephemeris_cache": "tess-ephemeris-cache"
+  },
+  "stages": {
+    "acquire": false,
+    "scan": false,
+    "truth_score": false,
+    "chain": true,
+    "measurement": false,
+    "triage": true
+  },
+  "fields": [
+    {
+      "label": "tno2",
+      "epochs": [
+        {
+          "label": "s19",
+          "sector": 19,
+          "fits": "sector19/tess-s0019-1-4_79.000000_39.000000_85x85_astrocut.fits",
+          "scan_metrics": "matched-filter-scan-metrics-s19.json"
+        },
+        {
+          "label": "s59",
+          "sector": 59,
+          "fits": "sector59/tess-s0059-1-4_82.093295_38.868677_85x85_astrocut.fits",
+          "scan_metrics": "matched-filter-scan-metrics-s59.json"
+        },
+        {
+          "label": "s73",
+          "sector": 73,
+          "fits": "sector73/tess-s0073-1-3_82.913834_38.817405_85x85_astrocut.fits",
+          "scan_metrics": "matched-filter-scan-metrics-s73.json"
+        }
+      ]
+    }
+  ]
+}

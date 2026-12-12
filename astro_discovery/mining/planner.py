@@ -1,0 +1,371 @@
+"""Dependency-ordered command planner for mining pilots."""
+from __future__ import annotations
+
+import hashlib
+import json
+import sys
+from dataclasses import dataclass, field
+from pathlib import Path
+from collections import Counter
+from typing import Any
+
+from .config import FieldConfig, MiningPilotConfig
+
+PLAN_SCHEMA = "astro-mining-pilot-plan-v1"
+
+
+@dataclass(frozen=True)
+class PlannedStage:
+    name: str
+    command: tuple[str, ...]
+    inputs: tuple[str, ...] = ()
+    outputs: tuple[str, ...] = ()
+    skip_if_outputs_exist: bool = True
+    metadata: dict[str, Any] = field(default_factory=dict)
+    optional_inputs: tuple[str, ...] = ()
+
+    def as_json(self) -> dict[str, Any]:
+        return {
+            "name": self.name,
+            "command": list(self.command),
+            "inputs": list(self.inputs),
+            "optional_inputs": list(self.optional_inputs),
+            "outputs": list(self.outputs),
+            "skip_if_outputs_exist": self.skip_if_outputs_exist,
+            "metadata": self.metadata,
+        }
+
+
+def _sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def code_inputs_for_stages(stages: tuple[PlannedStage, ...]) -> list[dict[str, str]]:
+    paths = set()
+    package_dir = Path(__file__).resolve().parent
+    paths.update(package_dir.glob("*.py"))
+    for stage in stages:
+        for argument in stage.command:
+            path = Path(argument)
+            if argument.endswith(".py") and path.exists():
+                script = path.resolve()
+                paths.add(script)
+                # Flat experiment scripts share implementation modules; until those
+                # dependencies are explicitly packaged, fingerprint the whole local layer.
+                paths.update(script.parent.glob("*.py"))
+    return [
+        {"path": str(path), "sha256": _sha256(path)}
+        for path in sorted(paths, key=str)
+    ]
+
+
+def input_file_states_for_stages(stages: tuple[PlannedStage, ...]) -> list[dict[str, object]]:
+    rows = []
+    seen = set()
+    produced = {output for stage in stages for output in stage.outputs}
+    for stage in stages:
+        for value in (*stage.inputs, *stage.optional_inputs):
+            if value in seen or value in produced:
+                continue
+            seen.add(value)
+            path = Path(value)
+            row = {"path": str(path), "exists": path.exists()}
+            if path.exists() and path.is_file():
+                stat = path.stat()
+                row.update({"bytes": stat.st_size, "mtime_ns": stat.st_mtime_ns})
+            rows.append(row)
+    return rows
+
+
+@dataclass(frozen=True)
+class PilotPlan:
+    config_name: str
+    config_path: Path
+    work_root: Path
+    stages: tuple[PlannedStage, ...]
+
+    def as_json(self) -> dict[str, Any]:
+        return {
+            "schema": PLAN_SCHEMA,
+            "config_name": self.config_name,
+            "config_path": str(self.config_path),
+            "config_sha256": hashlib.sha256(self.config_path.read_bytes()).hexdigest() if self.config_path.exists() else None,
+            "work_root": str(self.work_root),
+            "code_inputs": code_inputs_for_stages(self.stages),
+            "input_file_states": input_file_states_for_stages(self.stages),
+            "stages": [stage.as_json() for stage in self.stages],
+        }
+
+    def dumps(self) -> str:
+        return json.dumps(self.as_json(), indent=2, sort_keys=True) + "\n"
+
+
+def _script(config: MiningPilotConfig, name: str) -> str:
+    return str(config.experiment_dir / name)
+
+
+def field_root(config: MiningPilotConfig, field: FieldConfig) -> Path:
+    return config.work_root / "fields" / field.label
+
+
+def scan_dir(config: MiningPilotConfig, field: FieldConfig, label: str) -> Path:
+    return field_root(config, field) / "scans" / label
+
+
+def scan_metrics_path(config: MiningPilotConfig, field: FieldConfig, epoch) -> Path:
+    if config.stage_enabled("scan") or epoch.scan_metrics is None:
+        return scan_dir(config, field, epoch.label) / f"matched-filter-scan-metrics-{epoch.label}.json"
+    return epoch.scan_metrics
+
+def measurement_cache_dir(config: MiningPilotConfig, field: FieldConfig, epoch, shared_metrics_parents: set[Path]) -> Path:
+    metrics_parent = scan_metrics_path(config, field, epoch).parent
+    if metrics_parent in shared_metrics_parents:
+        return scan_dir(config, field, epoch.label)
+    return metrics_parent
+
+
+
+def acquired_fits_path(config: MiningPilotConfig, field: FieldConfig, epoch) -> Path:
+    return epoch.fits or (field_root(config, field) / "raw" / f"{epoch.label}.fits")
+
+
+def truth_score_path(config: MiningPilotConfig, field: FieldConfig, label: str) -> Path:
+    return field_root(config, field) / "truth" / f"scan-truth-score-{label}.json"
+
+
+def chain_metrics_path(config: MiningPilotConfig, field: FieldConfig) -> Path:
+    return field_root(config, field) / "chain" / "production-chain-validation-metrics.json"
+
+
+def chain_benchmark_path(config: MiningPilotConfig, field: FieldConfig) -> Path:
+    return field_root(config, field) / "chain" / config.benchmark.diagnostics_out
+
+
+def triage_path(config: MiningPilotConfig, field: FieldConfig) -> Path:
+    return field_root(config, field) / "triage" / "candidate-triage.json"
+
+
+def triage_index_path(config: MiningPilotConfig) -> Path:
+    return config.work_root / "triage" / "candidate-triage-index.json"
+
+
+def measurement_path(config: MiningPilotConfig, field: FieldConfig, label: str, physical_chain_rank: int = 1) -> Path:
+    return field_root(config, field) / "measurements" / f"image-measurement-r{int(physical_chain_rank)}-{label}.json"
+
+
+def _scan_args(config: MiningPilotConfig) -> list[str]:
+    args: list[str] = []
+    for key, value in sorted(config.scan_options.items()):
+        args.extend([f"--{key.replace('_', '-')}", str(value)])
+    for key, enabled in sorted(config.scan_flags.items()):
+        if enabled:
+            args.append(f"--{key.replace('_', '-')}")
+    return args
+
+
+def _field_epochs(config: MiningPilotConfig):
+    for field in config.fields:
+        for epoch in field.epochs:
+            yield field, epoch
+
+
+def build_plan(config: MiningPilotConfig, python: str | None = None) -> PilotPlan:
+    python = python or sys.executable
+    stages: list[PlannedStage] = []
+    scan_args = _scan_args(config)
+    multi_field = len(config.fields) > 1
+
+    def named(field: FieldConfig, kind: str, suffix: str | None = None) -> str:
+        field_part = f"{field.label}:" if multi_field else ""
+        if suffix is None:
+            return f"{kind}:{field.label}" if multi_field else kind
+        return f"{kind}:{field_part}{suffix}"
+
+    for field, epoch in _field_epochs(config):
+        fits_path = acquired_fits_path(config, field, epoch)
+        if config.stage_enabled("acquire") and epoch.needs_acquisition:
+            stages.append(PlannedStage(
+                name=named(field, "acquire", epoch.label),
+                command=(
+                    python, "-m", "astro_discovery.mining", "acquire",
+                    "--ra", str(epoch.ra_deg), "--dec", str(epoch.dec_deg),
+                    "--size", str(epoch.size), "--sector", str(epoch.sector),
+                    "--out", str(fits_path),
+                ),
+                outputs=(str(fits_path),),
+                metadata={"kind": "tesscut-acquisition", "field": field.label, "epoch": epoch.label},
+            ))
+
+    scan_outputs: dict[tuple[str, str], Path] = {}
+    for field, epoch in _field_epochs(config):
+        fits_path = acquired_fits_path(config, field, epoch)
+        metrics = scan_metrics_path(config, field, epoch)
+        scan_outputs[(field.label, epoch.label)] = metrics
+        if config.stage_enabled("scan"):
+            output_dir = scan_dir(config, field, epoch.label)
+            stages.append(PlannedStage(
+                name=named(field, "scan", epoch.label),
+                command=(
+                    python, _script(config, "matched_filter_scan.py"), str(fits_path),
+                    "--gaia-cache", str(output_dir / "gaia-dr3-cache.ecsv"),
+                    "--residual-cache", str(output_dir / "gaia-residual-cache.npz"),
+                    "--ephemeris-cache", str(config.ephemeris_cache),
+                    "--out", str(output_dir),
+                    "--metrics-name", metrics.name,
+                    *scan_args,
+                ),
+                inputs=(str(fits_path),),
+                outputs=(str(metrics),),
+                metadata={"kind": "production-scan", "field": field.label, "epoch": epoch.label, "truth_free": True},
+            ))
+
+    metrics_parent_counts = Counter(path.parent for path in scan_outputs.values())
+    shared_metrics_parents = {path for path, count in metrics_parent_counts.items() if count > 1}
+
+    triage_outputs: list[Path] = []
+    for field in config.fields:
+        if config.stage_enabled("chain"):
+            output_chain_count = max(
+                config.triage_max_chains if config.stage_enabled("triage") else 1,
+                max(config.measurement_ranks) if config.stage_enabled("measurement") else 1,
+            )
+            command: tuple[str, ...] = (
+                python, _script(config, "production_chain_validation.py"),
+                "--out", str(chain_metrics_path(config, field)),
+                "--ephemeris-cache", str(config.ephemeris_cache),
+                "--max-output-chains", str(output_chain_count),
+                "--ephemeris-step-hours", str(config.scan_options.get("ephemeris_step_hours", 3.0)),
+            )
+            inputs = []
+            for epoch in field.epochs:
+                fits_path = acquired_fits_path(config, field, epoch)
+                metrics = scan_outputs[(field.label, epoch.label)]
+                command = (*command, "--epoch", epoch.label, str(fits_path), str(metrics))
+                inputs.extend([str(fits_path), str(metrics)])
+            stages.append(PlannedStage(
+                name=named(field, "chain"),
+                command=command,
+                inputs=tuple(inputs),
+                outputs=(str(chain_metrics_path(config, field)),),
+                metadata={"kind": "production-cross-epoch-chain", "field": field.label, "truth_free": True},
+            ))
+
+        if config.stage_enabled("triage"):
+            triage_outputs.append(triage_path(config, field))
+            stages.append(PlannedStage(
+                name=named(field, "triage"),
+                command=(
+                    python, "-m", "astro_discovery.mining", "triage",
+                    "--chain-metrics", str(chain_metrics_path(config, field)),
+                    "--out", str(triage_path(config, field)),
+                    "--max-chains", str(config.triage_max_chains),
+                    "--field-label", field.label,
+                ),
+                inputs=(str(chain_metrics_path(config, field)),),
+                outputs=(str(triage_path(config, field)),),
+                metadata={"kind": "truth-free-candidate-triage", "field": field.label, "truth_free": True},
+            ))
+
+        if config.stage_enabled("truth_score"):
+            command = (
+                python, _script(config, "scan_truth_scoring.py"),
+                "--out-dir", str(field_root(config, field) / "truth"),
+                "--ephemeris-cache", str(config.ephemeris_cache),
+                "--ephemeris-step-hours", str(config.scan_options.get("ephemeris_step_hours", 3.0)),
+            )
+            inputs = []
+            for epoch in field.epochs:
+                fits_path = acquired_fits_path(config, field, epoch)
+                metrics = scan_outputs[(field.label, epoch.label)]
+                command = (*command, "--epoch", epoch.label, str(fits_path), str(metrics))
+                inputs.extend([str(fits_path), str(metrics)])
+            outputs = tuple(str(truth_score_path(config, field, epoch.label)) for epoch in field.epochs)
+            stages.append(PlannedStage(
+                name=named(field, "truth-score"),
+                command=command,
+                inputs=tuple(inputs),
+                outputs=outputs,
+                metadata={"kind": "post-selection-benchmark-scoring", "field": field.label, "truth_free": False},
+            ))
+            command = (
+                python, _script(config, "chain_truth_scoring.py"),
+                "--chain-metrics", str(chain_metrics_path(config, field)),
+                "--out", str(chain_benchmark_path(config, field)),
+            )
+            inputs = [str(chain_metrics_path(config, field))]
+            for epoch in field.epochs:
+                command = (*command, "--truth-score", epoch.label, str(truth_score_path(config, field, epoch.label)))
+                inputs.append(str(truth_score_path(config, field, epoch.label)))
+            stages.append(PlannedStage(
+                name=named(field, "chain-truth-score"),
+                command=command,
+                inputs=tuple(inputs),
+                outputs=(str(chain_benchmark_path(config, field)),),
+                metadata={"kind": "post-selection-chain-benchmark-scoring", "field": field.label, "truth_free": False},
+            ))
+
+        if config.stage_enabled("measurement"):
+            for physical_chain_rank in config.measurement_ranks:
+                for epoch in field.epochs:
+                    fits_path = acquired_fits_path(config, field, epoch)
+                    metrics = scan_outputs[(field.label, epoch.label)]
+                    out = measurement_path(config, field, epoch.label, physical_chain_rank)
+                    cache_dir = measurement_cache_dir(config, field, epoch, shared_metrics_parents)
+                    command = (
+                        python, _script(config, "image_likelihood_measurement.py"), str(fits_path),
+                        "--scan-metrics", str(metrics),
+                        "--production-chain-metrics", str(chain_metrics_path(config, field)),
+                        "--physical-chain-rank", str(physical_chain_rank),
+                        "--chain-epoch-label", epoch.label,
+                        "--allow-missing-chain",
+                        "--gaia-cache", str(cache_dir / "gaia-dr3-cache.ecsv"),
+                        "--residual-cache", str(cache_dir / "gaia-residual-cache.npz"),
+                        "--ephemeris-cache", str(config.ephemeris_cache),
+                        "--ephemeris-step-hours", str(config.scan_options.get("ephemeris_step_hours", 3.0)),
+                        "--label", epoch.label,
+                        "--out", str(out),
+                    )
+                    cache_paths = (
+                        cache_dir / "gaia-dr3-cache.ecsv",
+                        cache_dir / "gaia-residual-cache.npz",
+                    )
+                    inputs = [
+                        str(fits_path),
+                        str(metrics),
+                        str(chain_metrics_path(config, field)),
+                    ]
+                    stages.append(PlannedStage(
+                        name=named(field, "measurement", f"r{physical_chain_rank}:{epoch.label}"),
+                        command=command,
+                        inputs=tuple(inputs),
+                        optional_inputs=tuple(str(path) for path in cache_paths),
+                        outputs=(str(out),),
+                        metadata={
+                            "kind": "lineage-linked-image-measurement",
+                            "field": field.label,
+                            "epoch": epoch.label,
+                            "physical_chain_rank": int(physical_chain_rank),
+                        },
+                    ))
+
+    if config.stage_enabled("triage") and triage_outputs:
+        command = (
+            python, "-m", "astro_discovery.mining", "triage-index",
+            "--out", str(triage_index_path(config)),
+        )
+        for artifact in triage_outputs:
+            command = (*command, "--artifact", str(artifact))
+        stages.append(PlannedStage(
+            name="triage-index",
+            command=command,
+            inputs=tuple(str(path) for path in triage_outputs),
+            outputs=(str(triage_index_path(config)),),
+            metadata={"kind": "cross-field-candidate-triage-index", "truth_free": True},
+        ))
+
+    return PilotPlan(
+        config_name=config.name,
+        config_path=config.config_path,
+        work_root=config.work_root,
+        stages=tuple(stages),
+    )

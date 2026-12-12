@@ -16,3 +16,4 @@ experiments/tess-tno2-sector19/mining-pilot-*-summary.json linguist-generated
 experiments/tess-tno2-sector19/mining-pilot-*-diagnostic.json linguist-generated
 experiments/tess-tno2-sector19/moving-followup-*-validation.json linguist-generated
 experiments/tess-tno2-sector19/tracklet-response-*-validation.json linguist-generated
+experiments/tess-tno2-sector19/moving-followup-plan-*-validation.json linguist-generated

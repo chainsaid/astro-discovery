@@ -82,6 +82,14 @@ class LinkEpochs(unittest.TestCase):
         self.assertEqual(rows, [{"rank": 1}])
         self.assertEqual(source, "raw-forward-clusters")
 
+    def test_empty_consistency_rows_do_not_fall_back_to_raw_clusters(self):
+        rows, source = forward_candidate_rows({
+            "post_selection_consistency_filtered_candidates": [],
+            "forward_time": {"clustered_candidates": [{"rank": 1}]},
+        })
+        self.assertEqual(rows, [])
+        self.assertEqual(source, "consistency-filtered")
+
 
 
 if __name__ == "__main__":

@@ -42,7 +42,9 @@ def local_wcs_jacobian(wcs, x, y, step=0.5):
 
 def forward_candidate_rows(metrics):
     """Select the production forward candidates used for cross-epoch linking."""
-    rows = metrics.get("post_selection_consistency_filtered_candidates") or metrics.get("consistent_candidates")
+    rows = metrics.get("post_selection_consistency_filtered_candidates")
+    if rows is None:
+        rows = metrics.get("consistent_candidates")
     if rows is not None:
         return rows, "consistency-filtered"
     return metrics["forward_time"]["clustered_candidates"], "raw-forward-clusters"

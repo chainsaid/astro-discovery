@@ -75,6 +75,7 @@ def _missing_inputs(stage: PlannedStage) -> list[str]:
 def run_stage(plan: PilotPlan, stage: PlannedStage, force: bool = False) -> dict:
     outputs = [Path(path) for path in stage.outputs]
     fingerprint = stage_fingerprint(plan, stage)
+    fingerprint["output_states"] = [input_state(value) for value in stage.outputs]
     fingerprint_file = fingerprint_path(plan, stage)
     if outputs and not force and stage.skip_if_outputs_exist and all(path.exists() for path in outputs):
         if read_json(fingerprint_file) == fingerprint:
@@ -112,6 +113,7 @@ def run_stage(plan: PilotPlan, stage: PlannedStage, force: bool = False) -> dict
             result["status"] = "failed-missing-outputs"
             result["missing_outputs"] = missing_outputs
         else:
+            fingerprint["output_states"] = [input_state(value) for value in stage.outputs]
             fingerprint_file.parent.mkdir(parents=True, exist_ok=True)
             fingerprint_file.write_text(json.dumps(fingerprint, separators=(",", ":"), allow_nan=False) + "\n", encoding="utf-8")
     return result

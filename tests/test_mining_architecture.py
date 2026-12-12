@@ -343,6 +343,26 @@ class MiningRunnerTest(unittest.TestCase):
             self.assertEqual(out.read_text(encoding="utf-8"), "second")
 
 
+    def test_corrupted_output_invalidates_stage_fingerprint(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            out = root / "work" / "out.txt"
+            config = root / "config.json"
+            config.write_text("{}", encoding="utf-8")
+            command = (sys.executable, "-c", f"open({str(out)!r}, 'w').write('clean')")
+            plan = PilotPlan(
+                config_name="runner-test",
+                config_path=config,
+                work_root=root / "work",
+                stages=(PlannedStage(name="write", command=command, outputs=(str(out),)),),
+            )
+            self.assertEqual(run_plan(plan)["status"], "completed")
+            out.write_text("corrupted-longer", encoding="utf-8")
+            result = run_plan(plan)
+            self.assertEqual(result["stages"][0]["status"], "completed")
+            self.assertEqual(out.read_text(encoding="utf-8"), "clean")
+
+
 
 class CandidateTriageTest(unittest.TestCase):
     def test_triage_is_compact_truth_free_and_explicitly_unscreened(self):

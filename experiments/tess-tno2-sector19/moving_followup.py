@@ -126,12 +126,23 @@ def circular_orbit_state_from_truth(truth, wcs, x, y, ephemeris):
     observer = np.asarray(ephemeris.position_equatorial(reference_jd), dtype=float)
     distance = float(truth["distance_au"])
     position = observer + distance * direction
-    east, north = le.tangent_basis(float(ra), float(dec))
-    velocity = distance * (
+    heliocentric_distance = float(np.linalg.norm(position))
+    heliocentric_direction = position / heliocentric_distance
+    heliocentric_ra = float(np.degrees(np.arctan2(heliocentric_direction[1], heliocentric_direction[0])) % 360.0)
+    heliocentric_dec = float(np.degrees(np.arcsin(np.clip(heliocentric_direction[2], -1.0, 1.0))))
+    east, north = le.tangent_basis(heliocentric_ra, heliocentric_dec)
+    velocity = heliocentric_distance * (
         east * np.radians(float(truth["heliocentric_rate_xi_deg_day"]))
         + north * np.radians(float(truth["heliocentric_rate_eta_deg_day"]))
     )
-    return position, velocity, {"ra_deg": float(ra), "dec_deg": float(dec), "radial_velocity_au_day": 0.0}
+    radial_velocity = float(np.dot(position, velocity) / heliocentric_distance)
+    return position, velocity, {
+        "ra_deg": float(ra),
+        "dec_deg": float(dec),
+        "heliocentric_distance_au": heliocentric_distance,
+        "radial_velocity_au_day": radial_velocity,
+        "model": "zero heliocentric radial velocity; scan angular rates are applied perpendicular to the Sun-to-object direction",
+    }
 
 
 def propagate_orbit_at_epoch(position0, velocity0, reference_epoch_btjd, target_epoch_btjd, ephemeris, wcs):

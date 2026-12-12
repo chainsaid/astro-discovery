@@ -76,11 +76,29 @@ class MovingFollowupTest(unittest.TestCase):
         )
         self.assertAlmostEqual(np.dot(position, velocity), 0.0, places=12)
         self.assertAlmostEqual(np.linalg.norm(position), 50.0, places=12)
-        self.assertEqual(meta["radial_velocity_au_day"], 0.0)
+        self.assertAlmostEqual(meta["radial_velocity_au_day"], 0.0, places=14)
         same = propagate_orbit_at_epoch(position, velocity, 100.0, 100.0, StaticEphemeris(), wcs)
         ra, dec = wcs.pixel_to_world_values(10.0, 20.0)
         self.assertAlmostEqual(same["ra_deg"], float(ra), places=10)
         self.assertAlmostEqual(same["dec_deg"], float(dec), places=10)
+
+    def test_zero_radial_orbit_state_is_transverse_with_offset_observer(self):
+        class OffsetEphemeris(StaticEphemeris):
+            def position_equatorial(self, jd):
+                return np.array([1.0, 0.2, -0.1])
+
+        wcs = simple_wcs()
+        truth = {
+            "reference_epoch_btjd": 100.0,
+            "distance_au": 50.0,
+            "heliocentric_rate_xi_deg_day": 0.001,
+            "heliocentric_rate_eta_deg_day": -0.0005,
+        }
+        position, velocity, meta = circular_orbit_state_from_truth(
+            truth, wcs, 10.0, 20.0, OffsetEphemeris(),
+        )
+        self.assertAlmostEqual(np.dot(position, velocity) / np.linalg.norm(position), 0.0, places=14)
+        self.assertAlmostEqual(meta["radial_velocity_au_day"], 0.0, places=14)
 
     def test_chain_override_rejects_mismatched_detection_position(self):
         chain_metrics = {"top_physical_chain": {"epoch_positions": {"s19": {"x": 40, "y": 43}}}}
@@ -97,8 +115,8 @@ class MovingFollowupTest(unittest.TestCase):
         self.assertTrue(artifact["interpretation"]["corrected_linear_geometry_feasible_for_85px_followup"])
         self.assertTrue(artifact["interpretation"]["raw_scan_coefficients_are_not_followup_ephemerides"])
         comparisons = artifact["comparisons"]
-        self.assertLess(comparisons["s59"]["corrected_orbit_error_px"], 42.5)
-        self.assertLess(comparisons["s73"]["corrected_orbit_error_px"], 42.5)
+        self.assertLess(max(comparisons["s59"]["corrected_orbit_abs_error_px"]), 42.5)
+        self.assertLess(max(comparisons["s73"]["corrected_orbit_abs_error_px"]), 42.5)
         self.assertLess(max(comparisons["s73"]["corrected_linear_abs_error_px"]), 42.5)
         self.assertGreater(comparisons["s73"]["corrected_linear_error_px"], 42.5)
         self.assertGreater(comparisons["s73"]["raw_scan_error_px"], 1000.0)

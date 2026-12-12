@@ -1,5 +1,6 @@
 """Validate hierarchical moving-followup geometry on the truth-free TNO-2 chain."""
 import argparse
+import hashlib
 import json
 import sys
 from pathlib import Path
@@ -40,6 +41,23 @@ def compact_dump(payload, path):
     path.write_text(json.dumps(blind_search.json_ready(payload), sort_keys=True, separators=(",", ":")) + "\n", encoding="utf-8")
 
 
+def validate_chain_detection_lineage(chain_metrics, scan_metrics_path, scan_metrics, detection):
+    """Reject a chain override whose s19 evidence does not match the bundled scan."""
+    epoch_input = (chain_metrics.get("epoch_inputs") or {}).get("s19") or {}
+    expected_scan_hash = epoch_input.get("scan_metrics_sha256")
+    if expected_scan_hash:
+        actual_scan_hash = hashlib.sha256(Path(scan_metrics_path).read_bytes()).hexdigest()
+        if actual_scan_hash != expected_scan_hash:
+            raise ValueError("chain override s19 scan-metrics hash does not match the bundled scan artifact")
+    chain_position = chain_metrics["top_physical_chain"]["epoch_positions"]["s19"]
+    position_error = max(
+        abs(float(chain_position["x"]) - float(detection["x"])),
+        abs(float(chain_position["y"]) - float(detection["y"])),
+    )
+    if position_error > 0.5:
+        raise ValueError("chain override s19 position does not match the selected bundled scan detection")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", default=str(EXPERIMENT / "moving-followup-tno2-validation.json"))
@@ -66,6 +84,9 @@ def main():
     if detection is None:
         raise ValueError(f"s19 rank {rank} production candidate is missing")
     detection = {key: detection[key] for key in ("rank", "x", "y", "vx", "vy")}
+    validate_chain_detection_lineage(
+        chain_metrics, EPOCHS["s19"]["scan_metrics"], scan_metrics["s19"], detection,
+    )
 
     truth, corrected_linear = propagate_detection(
         detection, scan_metrics["s19"], wcs["s19"], target_epochs, wcs, ephemeris, tangent_reference,

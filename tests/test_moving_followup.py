@@ -9,6 +9,7 @@ from astropy.wcs import WCS
 EXPERIMENT = Path(__file__).resolve().parents[1] / "experiments" / "tess-tno2-sector19"
 sys.path.insert(0, str(EXPERIMENT))
 
+from moving_followup_validation import validate_chain_detection_lineage  # noqa: E402
 from moving_followup import (  # noqa: E402
     circular_orbit_state_from_truth,
     propagate_orbit_at_epoch,
@@ -80,6 +81,14 @@ class MovingFollowupTest(unittest.TestCase):
         ra, dec = wcs.pixel_to_world_values(10.0, 20.0)
         self.assertAlmostEqual(same["ra_deg"], float(ra), places=10)
         self.assertAlmostEqual(same["dec_deg"], float(dec), places=10)
+
+    def test_chain_override_rejects_mismatched_detection_position(self):
+        chain_metrics = {"top_physical_chain": {"epoch_positions": {"s19": {"x": 40, "y": 43}}}}
+        detection = {"x": 48, "y": 31}
+        with self.assertRaisesRegex(ValueError, "position"):
+            validate_chain_detection_lineage(
+                chain_metrics, EXPERIMENT / "matched-filter-scan-metrics-s19.json", {}, detection,
+            )
 
     def test_tno2_followup_validation_artifact(self):
         artifact = json.loads((EXPERIMENT / "moving-followup-tno2-validation.json").read_text(encoding="utf-8"))

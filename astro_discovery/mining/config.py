@@ -238,6 +238,16 @@ def load_config(path: str | Path) -> MiningPilotConfig:
     measurement_ranks = tuple(int(value) for value in ranks_raw)
     if any(value < 1 for value in measurement_ranks) or len(set(measurement_ranks)) != len(measurement_ranks):
         raise ValueError("measurement.physical_chain_ranks must contain unique positive integers")
+    if not stages.get("acquire", False):
+        missing_acquisition = [epoch.label for epoch in epochs if epoch.needs_acquisition]
+        if missing_acquisition:
+            raise ValueError(f"epochs require acquisition but acquire stage is disabled: {missing_acquisition}")
+    if stages.get("triage") and not stages.get("chain", False):
+        raise ValueError("triage stage requires the chain stage")
+    if stages.get("measurement") and not stages.get("chain", False):
+        raise ValueError("measurement stage requires the chain stage")
+    if stages.get("truth_score") and not stages.get("chain", False):
+        raise ValueError("truth_score stage requires the chain stage because chain diagnostics are also planned")
     if stages.get("chain"):
         short_fields = [field.label for field in fields if len(field.epochs) < 2]
         if short_fields:
@@ -248,7 +258,7 @@ def load_config(path: str | Path) -> MiningPilotConfig:
             raise ValueError(f"measurement stage requires numeric sector for epochs {missing_sector}")
     if not stages.get("scan", False):
         missing_metrics = [epoch.label for epoch in epochs if epoch.scan_metrics is None]
-        if missing_metrics and (stages.get("chain") or stages.get("measurement")):
+        if missing_metrics and (stages.get("truth_score") or stages.get("chain") or stages.get("measurement")):
             raise ValueError(f"epochs lack precomputed scan_metrics for scanless stages: {missing_metrics}")
     return MiningPilotConfig(
         name=name,

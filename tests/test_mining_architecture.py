@@ -77,6 +77,30 @@ class MiningConfigTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "at least two epochs"):
                 load_config(path)
 
+
+    def test_missing_fits_requires_acquire_stage(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            payload = json.loads(write_config(Path(tmp)).read_text())
+            payload["stages"]["acquire"] = False
+            payload["epochs"] = payload["epochs"][:1] + [{
+                "label": "s73", "sector": 73, "ra_deg": 82.0, "dec_deg": 38.8, "size": 85
+            }]
+            path = Path(tmp) / "missing-fits.json"
+            path.write_text(json.dumps(payload), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "acquire stage is disabled"):
+                load_config(path)
+
+    def test_triage_and_measurement_require_chain(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for stage in ("triage", "measurement"):
+                payload = json.loads(write_config(Path(tmp)).read_text())
+                payload["stages"] = {"scan": True, "chain": False, "triage": False, "measurement": False}
+                payload["stages"][stage] = True
+                path = Path(tmp) / f"{stage}.json"
+                path.write_text(json.dumps(payload), encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "requires the chain stage"):
+                    load_config(path)
+
     def test_duplicate_labels_are_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -92,6 +116,7 @@ class MiningConfigTest(unittest.TestCase):
             payload = json.loads(write_config(Path(tmp)).read_text())
             payload["stages"]["acquire"] = True
             payload["stages"]["chain"] = False
+            payload["stages"]["triage"] = False
             payload["stages"]["measurement"] = False
             payload["epochs"] = [{
                 "label": "s19", "sector": 19, "ra_deg": 82.0, "dec_deg": 38.8, "size": 85

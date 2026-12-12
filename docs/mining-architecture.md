@@ -119,7 +119,8 @@ Mining pilots use schema `astro-mining-pilot-config-v1`. A production-oriented c
   "archive": {
     "ztf_physical_chain_ranks": [1],
     "ztf_window_pad_days": 2.0,
-    "ztf_max_exposures_per_group": 20
+    "ztf_max_exposures_per_group": 20,
+    "ztf_min_exposures_per_group": 3
   },
   "injection": {
     "random_injection_count": 2,

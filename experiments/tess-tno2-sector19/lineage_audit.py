@@ -169,7 +169,7 @@ def audit_lineage(root=Path(".")):
         })
     downstream = audit_downstream_posterior_inputs(root)
     return {
-        "schema": "tno2-lineage-audit-v3-downstream",
+        "schema": "tno2-lineage-audit-v4-downstream-astrometry",
         "mode": "blind production-chain lineage audit through compressed and image-level TESS measurements",
         "production_chain_metrics": "production-chain-validation-metrics.json",
         "sectors": rows,

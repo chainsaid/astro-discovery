@@ -210,7 +210,7 @@ def split_rhat_1d(values):
     half = steps // 2
     if half < 2 or walkers < 1:
         return float("nan")
-    split = np.concatenate([values[:half], values[half:2 * half]], axis=1)
+    split = np.concatenate([values[:half], values[steps - half:]], axis=1)
     chain_means = np.mean(split, axis=0)
     chain_variances = np.var(split, axis=0, ddof=1)
     within = float(np.mean(chain_variances))

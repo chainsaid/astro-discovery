@@ -1451,6 +1451,19 @@ class ArchivalValidationHelpers(unittest.TestCase):
         self.assertLess(stationary_rhat, 1.1)
         self.assertGreater(offset_rhat, stationary_rhat + 0.1)
 
+    def test_odd_length_split_rhat_drops_midpoint_not_final_step(self):
+        rng = np.random.default_rng(11)
+        values = rng.normal(size=(101, 4))
+        half = len(values) // 2
+        split = np.concatenate([values[:half], values[len(values) - half:]], axis=1)
+        chain_means = np.mean(split, axis=0)
+        chain_variances = np.var(split, axis=0, ddof=1)
+        within = float(np.mean(chain_variances))
+        between = float(half * np.var(chain_means, ddof=1))
+        marginal_variance = ((half - 1.0) / half) * within + between / half
+        expected = float(np.sqrt(marginal_variance / within))
+        self.assertAlmostEqual(orbit_state_posterior.split_rhat_1d(values), expected)
+
     def test_folded_split_rhat_detects_walker_scale_offsets(self):
         rng = np.random.default_rng(4)
         values = np.column_stack([

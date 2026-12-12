@@ -87,6 +87,34 @@ class ImageLikelihoodMeasurement(unittest.TestCase):
         self.assertEqual((candidate["x"], candidate["y"], candidate["vx"], candidate["vy"]), (40.0, 43.0, -2.68, -0.04))
         self.assertEqual(candidate["selection"], "blind-production-chain")
 
+
+    def test_candidate_from_production_chain_can_select_lower_physical_rank(self):
+        scan_metrics = {
+            "sector": 59,
+            "post_selection_consistency_filtered_candidates": [
+                {"rank": 2, "x": 40.0, "y": 43.0, "vx": -2.68, "vy": -0.04},
+                {"rank": 4, "x": 20.0, "y": 44.0, "vx": -2.00, "vy": 0.10},
+            ],
+        }
+        chain_metrics = {
+            "top_physical_chains": [
+                {
+                    "epoch_ranks": {"s59": 2},
+                    "epoch_positions": {"s59": {"x": 40.0, "y": 43.0}},
+                    "chain_rank": 1,
+                    "physical_chain_rank": 1,
+                },
+                {
+                    "epoch_ranks": {"s59": 4},
+                    "epoch_positions": {"s59": {"x": 20.0, "y": 44.0}},
+                    "chain_rank": 5,
+                    "physical_chain_rank": 2,
+                },
+            ]
+        }
+        candidate = candidate_from_production_chain(scan_metrics, chain_metrics, physical_chain_rank=2)
+        self.assertEqual((candidate["rank"], candidate["x"], candidate["physical_chain_rank"]), (4, 20.0, 2))
+
     def test_candidate_from_production_chain_rejects_scan_chain_mismatch(self):
         scan_metrics = {
             "sector": 59,

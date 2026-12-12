@@ -1,0 +1,403 @@
+import json
+import tempfile
+import unittest
+import sys
+import zipfile
+from pathlib import Path
+
+EXPERIMENT = Path(__file__).resolve().parents[1] / "experiments" / "tess-tno2-sector19"
+sys.path.insert(0, str(EXPERIMENT))
+
+import chain_truth_scoring
+
+from astro_discovery.mining import build_plan, load_config
+from astro_discovery.mining.planner import PLAN_SCHEMA, PilotPlan, PlannedStage
+from astro_discovery.mining.runner import run_plan
+from astro_discovery.mining.tesscut import materialize_tesscut_download
+from astro_discovery.mining.triage import TRIAGE_INDEX_SCHEMA, TRIAGE_SCHEMA, build_triage, build_triage_index
+
+
+def write_config(root, overrides=None):
+    payload = {
+        "schema": "astro-mining-pilot-config-v1",
+        "name": "unit-pilot",
+        "paths": {"experiment_dir": ".", "work_root": "work"},
+        "stages": {
+            "acquire": False,
+            "scan": True,
+            "truth_score": False,
+            "chain": True,
+            "triage": True,
+            "measurement": True,
+        },
+        "scan_options": {"velocity_step": 0.08, "margin": 8},
+        "scan_flags": {"no_time_controls": True},
+        "epochs": [
+            {"label": "s19", "sector": 19, "fits": "a.fits"},
+            {"label": "s59", "sector": 59, "fits": "b.fits"},
+        ],
+    }
+    if overrides:
+        payload.update(overrides)
+    path = root / "pilot.json"
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    return path
+
+
+class MiningConfigTest(unittest.TestCase):
+    def test_loads_scan_chain_measurement_config(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            config = load_config(write_config(Path(tmp)))
+            self.assertEqual(config.name, "unit-pilot")
+            self.assertTrue(config.stage_enabled("scan"))
+            self.assertFalse(config.benchmark.enabled)
+            self.assertEqual(config.scan_options["velocity_step"], 0.08)
+
+    def test_truth_stage_requires_explicit_benchmark_namespace(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = write_config(Path(tmp), overrides={
+                "stages": {"scan": True, "truth_score": True, "chain": True, "measurement": False}
+            })
+            with self.assertRaisesRegex(ValueError, "benchmark.enabled"):
+                load_config(path)
+
+    def test_benchmark_requires_truth_stage(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = write_config(Path(tmp), overrides={"benchmark": {"enabled": True}})
+            with self.assertRaisesRegex(ValueError, "truth_score"):
+                load_config(path)
+
+
+    def test_chain_requires_at_least_two_epochs_per_field(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            payload = json.loads(write_config(Path(tmp)).read_text())
+            payload["epochs"] = payload["epochs"][:1]
+            path = Path(tmp) / "short.json"
+            path.write_text(json.dumps(payload), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "at least two epochs"):
+                load_config(path)
+
+    def test_duplicate_labels_are_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            payload = json.loads(write_config(root).read_text())
+            payload["epochs"][1]["label"] = "s19"
+            path = root / "duplicate.json"
+            path.write_text(json.dumps(payload), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "unique"):
+                load_config(path)
+
+    def test_acquisition_only_epoch_is_valid(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            payload = json.loads(write_config(Path(tmp)).read_text())
+            payload["stages"]["acquire"] = True
+            payload["stages"]["chain"] = False
+            payload["stages"]["measurement"] = False
+            payload["epochs"] = [{
+                "label": "s19", "sector": 19, "ra_deg": 82.0, "dec_deg": 38.8, "size": 85
+            }]
+            path = Path(tmp) / "acquire.json"
+            path.write_text(json.dumps(payload), encoding="utf-8")
+            config = load_config(path)
+            self.assertTrue(config.epochs[0].needs_acquisition)
+
+
+class MiningPlannerTest(unittest.TestCase):
+    def test_production_plan_is_truth_free_and_ordered(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            config = load_config(write_config(Path(tmp)))
+            plan = build_plan(config, python="python-test")
+            names = [stage.name for stage in plan.stages]
+            self.assertEqual(names[:2], ["scan:s19", "scan:s59"])
+            self.assertLess(names.index("chain"), names.index("triage"))
+            self.assertLess(names.index("triage"), names.index("measurement:r1:s19"))
+            scan = plan.stages[0]
+            self.assertIn("--no-time-controls", scan.command)
+            self.assertIn("--velocity-step", scan.command)
+            chain_command = next(stage for stage in plan.stages if stage.name == "chain").command
+            max_index = chain_command.index("--max-output-chains")
+            self.assertEqual(chain_command[max_index + 1], "10")
+            all_command_text = "\n".join(" ".join(stage.command) for stage in plan.stages)
+            self.assertNotIn("scan_truth_scoring.py", all_command_text)
+            self.assertNotIn("--truth-score", all_command_text)
+            self.assertNotIn("--benchmark-truth-score", all_command_text)
+
+    def test_chain_declares_fits_and_scan_inputs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            config = load_config(write_config(Path(tmp)))
+            plan = build_plan(config, python="python-test")
+            chain = next(stage for stage in plan.stages if stage.name == "chain")
+            self.assertEqual(len(chain.inputs), 4)
+            self.assertTrue(any(path.endswith("a.fits") for path in chain.inputs))
+            self.assertTrue(any("matched-filter-scan-metrics-s19.json" in path for path in chain.inputs))
+
+    def test_benchmark_plan_isolated_to_post_selection_sidecars(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            overrides = {
+                "stages": {"scan": False, "truth_score": True, "chain": True, "measurement": True},
+                "benchmark": {"enabled": True},
+                "epochs": [
+                    {"label": "s19", "sector": 19, "fits": "a.fits", "scan_metrics": "scan-a.json"},
+                    {"label": "s59", "sector": 59, "fits": "b.fits", "scan_metrics": "scan-b.json"},
+                ],
+            }
+            config = load_config(write_config(Path(tmp), overrides=overrides))
+            plan = build_plan(config, python="python-test")
+            names = [stage.name for stage in plan.stages]
+            self.assertEqual(names[0], "chain")
+            self.assertLess(names.index("chain"), names.index("truth-score"))
+            self.assertLess(names.index("truth-score"), names.index("chain-truth-score"))
+            truth = next(stage for stage in plan.stages if stage.name == "truth-score")
+            self.assertIn("scan_truth_scoring.py", " ".join(truth.command))
+            chain = next(stage for stage in plan.stages if stage.name == "chain")
+            self.assertNotIn("--truth-score", chain.command)
+            self.assertNotIn("--benchmark-diagnostics-out", chain.command)
+            chain_truth = next(stage for stage in plan.stages if stage.name == "chain-truth-score")
+            self.assertIn("chain_truth_scoring.py", " ".join(chain_truth.command))
+            measurement = next(stage for stage in plan.stages if stage.name == "measurement:r1:s19")
+            self.assertNotIn("--benchmark-truth-score", measurement.command)
+
+    def test_plan_serializes_versioned_schema(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            plan = build_plan(load_config(write_config(Path(tmp))), python="python-test")
+            encoded = json.loads(plan.dumps())
+            self.assertEqual(encoded["schema"], PLAN_SCHEMA)
+            self.assertIn("stages", encoded)
+
+    def test_multi_field_plan_chains_within_fields_and_builds_index(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            payload = {
+                "schema": "astro-mining-pilot-config-v1",
+                "name": "multi-field",
+                "paths": {"experiment_dir": ".", "work_root": "work"},
+                "stages": {"scan": False, "chain": True, "triage": True, "measurement": False},
+                "fields": [
+                    {"label": "field-a", "epochs": [
+                        {"label": "s19", "sector": 19, "fits": "a19.fits", "scan_metrics": "a19.json"},
+                        {"label": "s59", "sector": 59, "fits": "a59.fits", "scan_metrics": "a59.json"},
+                    ]},
+                    {"label": "field-b", "epochs": [
+                        {"label": "s19", "sector": 19, "fits": "b19.fits", "scan_metrics": "b19.json"},
+                        {"label": "s59", "sector": 59, "fits": "b59.fits", "scan_metrics": "b59.json"},
+                    ]},
+                ],
+            }
+            path = Path(tmp) / "multi.json"
+            path.write_text(json.dumps(payload), encoding="utf-8")
+            plan = build_plan(load_config(path), python="python-test")
+            names = [stage.name for stage in plan.stages]
+            self.assertIn("chain:field-a", names)
+            self.assertIn("chain:field-b", names)
+            self.assertIn("triage:field-a", names)
+            self.assertEqual(names[-1], "triage-index")
+            chain_a = next(stage for stage in plan.stages if stage.name == "chain:field-a")
+            self.assertTrue(any("a19.fits" in item for item in chain_a.inputs))
+            self.assertFalse(any("b19.fits" in item for item in chain_a.inputs))
+            self.assertIn("fields/field-a/chain", " ".join(chain_a.command))
+            index = plan.stages[-1]
+            self.assertEqual(len(index.inputs), 2)
+
+
+
+class ChainTruthScoringTest(unittest.TestCase):
+    def test_annotates_frozen_truth_free_chain_without_rescanning(self):
+        chain_metrics = json.loads((EXPERIMENT / "production-chain-validation-metrics.json").read_text())
+        truth_scores = {
+            label: json.loads((EXPERIMENT / f"scan-truth-score-{label}.json").read_text())
+            for label in ("s19", "s59", "s73")
+        }
+        result = chain_truth_scoring.annotate_chain_artifact(
+            chain_metrics, truth_scores,
+            truth_score_files={label: f"truth-{label}.json" for label in truth_scores},
+        )
+        self.assertEqual(result["schema"], "tno2-production-chain-benchmark-diagnostics-v2-posthoc")
+        errors = result["top_physical_chain"]["post_selection_position_errors_px"]
+        self.assertLess(errors["s19"], 0.5)
+        self.assertLess(errors["s59"], 1.0)
+        self.assertLess(errors["s73"], 0.4)
+        self.assertNotIn("post_selection_position_errors_px", chain_metrics["top_physical_chain"])
+        self.assertEqual(result["truth_score_files"]["s19"], "truth-s19.json")
+
+    def test_rejects_non_production_schema(self):
+        with self.assertRaisesRegex(ValueError, "truth-free"):
+            chain_truth_scoring.annotate_chain_artifact({"schema": "other"}, {})
+
+
+
+
+class MiningRunnerTest(unittest.TestCase):
+    def test_missing_declared_input_fails_before_execution(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            plan = PilotPlan(
+                config_name="runner-test",
+                config_path=root / "config.json",
+                work_root=root / "work",
+                stages=(PlannedStage(
+                    name="needs-input",
+                    command=("python", "-c", "raise SystemExit(0)"),
+                    inputs=(str(root / "missing.fits"),),
+                    outputs=(str(root / "work" / "out.json"),),
+                ),),
+            )
+            result = run_plan(plan)
+            self.assertEqual(result["status"], "failed")
+            self.assertEqual(result["stages"][0]["status"], "failed-missing-inputs")
+            self.assertFalse((root / "work" / "out.json").exists())
+
+    def test_existing_output_is_skipped_for_resume(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            out = root / "work" / "out.json"
+            command = (sys.executable, "-c", f"open({str(out)!r}, 'w').write('existing')")
+            plan = PilotPlan(
+                config_name="runner-test",
+                config_path=root / "config.json",
+                work_root=root / "work",
+                stages=(PlannedStage(
+                    name="already-done",
+                    command=command,
+                    outputs=(str(out),),
+                ),),
+            )
+            first = run_plan(plan)
+            self.assertEqual(first["status"], "completed")
+            result = run_plan(plan)
+            self.assertEqual(result["status"], "completed")
+            self.assertEqual(result["stages"][0]["status"], "skipped-existing")
+            self.assertEqual(out.read_text(encoding="utf-8"), "existing")
+
+    def test_changed_plan_reexecutes_instead_of_reusing_stale_output(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            out = root / "work" / "out.txt"
+            config = root / "config.json"
+            config.write_text("{}", encoding="utf-8")
+            def plan_for(text):
+                return PilotPlan(
+                    config_name="runner-test",
+                    config_path=config,
+                    work_root=root / "work",
+                    stages=(PlannedStage(
+                        name="write-output",
+                        command=(sys.executable, "-c", f"open({str(out)!r}, 'w').write({text!r})"),
+                        outputs=(str(out),),
+                    ),),
+                )
+            first = run_plan(plan_for("first"))
+            self.assertEqual(first["status"], "completed")
+            self.assertEqual(out.read_text(encoding="utf-8"), "first")
+            second = run_plan(plan_for("second"))
+            self.assertEqual(second["status"], "completed")
+            self.assertEqual(out.read_text(encoding="utf-8"), "second")
+
+
+    def test_changed_external_input_reexecutes_instead_of_reusing_output(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "input.txt"
+            out = root / "work" / "out.txt"
+            config = root / "config.json"
+            config.write_text("{}", encoding="utf-8")
+            source.write_text("first", encoding="utf-8")
+            command = (
+                sys.executable, "-c",
+                f"import shutil; shutil.copyfile({str(source)!r}, {str(out)!r})",
+            )
+            plan = PilotPlan(
+                config_name="runner-test",
+                config_path=config,
+                work_root=root / "work",
+                stages=(PlannedStage(name="copy", command=command, inputs=(str(source),), outputs=(str(out),)),),
+            )
+            self.assertEqual(run_plan(plan)["status"], "completed")
+            self.assertEqual(out.read_text(encoding="utf-8"), "first")
+            source.write_text("second", encoding="utf-8")
+            result = run_plan(plan)
+            self.assertEqual(out.read_text(encoding="utf-8"), "second")
+
+
+
+class CandidateTriageTest(unittest.TestCase):
+    def test_triage_is_compact_truth_free_and_explicitly_unscreened(self):
+        chain_path = EXPERIMENT / "production-chain-validation-metrics.json"
+        chain_metrics = json.loads(chain_path.read_text())
+        result = build_triage(chain_metrics, chain_path, max_chains=2)
+        self.assertEqual(result["schema"], TRIAGE_SCHEMA)
+        self.assertEqual(result["candidate_count"], 2)
+        top = result["candidates"][0]
+        self.assertEqual(top["review_state"], "pending")
+        self.assertEqual(top["screening"]["known_objects"], "not-run")
+        self.assertIn("known-object-screen-not-run", top["flags"])
+        self.assertAlmostEqual(top["chi2"], 40.69988628607753)
+        self.assertEqual(top["epoch_ranks"], {"s19": 1, "s59": 2, "s73": 1})
+        self.assertNotIn("benchmark", result["mode"])
+
+    def test_triage_rejects_truth_annotated_or_foreign_schema(self):
+        with self.assertRaisesRegex(ValueError, "truth-free"):
+            build_triage({"schema": "other"}, EXPERIMENT / "production-chain-validation-metrics.json")
+
+    def test_triage_index_merges_fields_and_sorts_by_chi2(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            chain_path = EXPERIMENT / "production-chain-validation-metrics.json"
+            chain_metrics = json.loads(chain_path.read_text())
+            artifacts = []
+            for label in ("field-b", "field-a"):
+                path = root / f"{label}.json"
+                payload = build_triage(chain_metrics, chain_path, max_chains=2, field_label=label)
+                path.write_text(json.dumps(payload), encoding="utf-8")
+                artifacts.append((path, payload))
+            result = build_triage_index(artifacts)
+            self.assertEqual(result["schema"], TRIAGE_INDEX_SCHEMA)
+            self.assertEqual(result["candidate_count"], 4)
+            self.assertEqual(result["candidates"][0]["triage_key"], "field-b:physical-chain-1")
+            self.assertEqual(len(result["source_artifacts"]), 2)
+            chi2_values = [row["chi2"] for row in result["candidates"]]
+            self.assertEqual(chi2_values, sorted(chi2_values))
+
+
+class TesscutMaterializationTest(unittest.TestCase):
+    def test_extracts_first_fits_from_zip_to_deterministic_output(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            zip_path = root / "download.zip"
+            with zipfile.ZipFile(zip_path, "w") as archive:
+                archive.writestr("nested/cutout.fits", "fits-bytes")
+            out = root / "deterministic.fits"
+            result = materialize_tesscut_download([zip_path], out)
+            self.assertEqual(result, out)
+            self.assertEqual(out.read_bytes(), b"fits-bytes")
+
+
+    def test_accepts_astroquery_table_local_path_column(self):
+        class FakeTable:
+            colnames = ["Local Path"]
+
+            def __getitem__(self, key):
+                return self.rows[key]
+
+            def __init__(self, rows):
+                self.rows = rows
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "source.fits"
+            source.write_bytes(b"fits")
+            out = root / "out.fits"
+            result = materialize_tesscut_download(FakeTable({"Local Path": [str(source)]}), out)
+            self.assertEqual(result.read_bytes(), b"fits")
+
+    def test_rejects_zip_path_traversal(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            zip_path = root / "download.zip"
+            with zipfile.ZipFile(zip_path, "w") as archive:
+                archive.writestr("../evil.fits", "bad")
+            with self.assertRaisesRegex(ValueError, "unsafe path"):
+                materialize_tesscut_download([zip_path], root / "out.fits")
+
+
+
+if __name__ == "__main__":
+    unittest.main()

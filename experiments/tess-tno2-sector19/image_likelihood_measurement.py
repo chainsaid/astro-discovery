@@ -170,15 +170,27 @@ def candidate_near_truth(truth_score_metrics):
     }
 
 
-def candidate_from_production_chain(scan_metrics, production_chain_metrics):
-    """Select the exact raw-scan candidate already chosen by the blind production chain."""
+def select_physical_chain(production_chain_metrics, physical_chain_rank=1):
+    """Return one ranked physical chain without using benchmark truth."""
+    physical_chain_rank = int(physical_chain_rank)
+    if physical_chain_rank < 1:
+        raise ValueError("physical_chain_rank must be positive")
+    chains = production_chain_metrics.get("top_physical_chains") or []
+    matches = [row for row in chains if int(row.get("physical_chain_rank", -1)) == physical_chain_rank]
+    if len(matches) == 1:
+        return matches[0]
+    if physical_chain_rank == 1 and production_chain_metrics.get("top_physical_chain"):
+        return production_chain_metrics["top_physical_chain"]
+    raise ValueError(f"production-chain metrics do not contain exactly one physical chain rank {physical_chain_rank}")
+
+
+def candidate_from_production_chain(scan_metrics, production_chain_metrics, physical_chain_rank=1):
+    """Select the exact raw-scan candidate already chosen by a blind production chain."""
     sector = scan_metrics.get("sector")
     if sector is None:
         raise ValueError("scan metrics contain no sector identifier")
     epoch = f"s{int(sector)}"
-    chain = production_chain_metrics.get("top_physical_chain")
-    if not chain:
-        raise ValueError("production-chain metrics contain no top_physical_chain")
+    chain = select_physical_chain(production_chain_metrics, physical_chain_rank)
     try:
         rank = int(chain["epoch_ranks"][epoch])
         expected = chain["epoch_positions"][epoch]
@@ -350,6 +362,7 @@ def main():
     parser.add_argument("fits", type=Path)
     parser.add_argument("--scan-metrics", type=Path, required=True)
     parser.add_argument("--production-chain-metrics", type=Path, default=Path("production-chain-validation-metrics.json"))
+    parser.add_argument("--physical-chain-rank", type=int, default=1)
     parser.add_argument(
         "--benchmark-truth-selected",
         action="store_true",
@@ -374,7 +387,10 @@ def main():
         candidate["selection"] = "benchmark-truth-nearest-match"
     else:
         production_chain_metrics = json.loads(args.production_chain_metrics.read_text(encoding="utf-8"))
-        candidate = candidate_from_production_chain(scan_metrics, production_chain_metrics)
+        candidate = candidate_from_production_chain(
+            scan_metrics, production_chain_metrics,
+            physical_chain_rank=args.physical_chain_rank,
+        )
     context = prepare_context(args.fits, args.gaia_cache, args.residual_cache, args.ephemeris_cache, args.ephemeris_cache_only)
     measurement = measure_candidate(
         context, candidate, scan_metrics["noise_calibration"]["noise_scale_factor"],
@@ -390,7 +406,7 @@ def main():
         )
     else:
         limitations.append(
-            "The measurement seed is lineage-linked to the top physical blind production chain; benchmark truth remains post-selection scoring only."
+            "The measurement seed is lineage-linked to a ranked physical blind production chain; benchmark truth remains post-selection scoring only."
         )
     output = {
         "schema": "tno2-image-measurement-v2-lineage",

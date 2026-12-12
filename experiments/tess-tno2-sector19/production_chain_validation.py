@@ -102,6 +102,7 @@ def main():
     parser.add_argument("--earth-center-observer", action="store_true")
     parser.add_argument("--truth-score", nargs=2, action="append", default=[], metavar=("LABEL", "SCORE_JSON"))
     parser.add_argument("--benchmark-diagnostics-out", type=Path, default=None)
+    parser.add_argument("--max-output-chains", type=int, default=10)
     args = parser.parse_args()
     if len(args.epoch) < 2:
         parser.error("production chain validation requires at least two epochs")
@@ -140,7 +141,7 @@ def main():
         "top_physical_chain": top,
         "next_physical_chi2": physical[1]["chi2"] if len(physical) > 1 else None,
         "physical_chi2_separation": (physical[1]["chi2"] - physical[0]["chi2"]) if len(physical) > 1 else None,
-        "top_physical_chains": physical[:10],
+        "top_physical_chains": physical[:args.max_output_chains],
         "caveats": [
             "The chain is built only from candidates passing the production single-sector consistency filter.",
             "Benchmark truth is scored in separate diagnostic artifacts and is not used to rank or select the chain.",
@@ -157,7 +158,7 @@ def main():
             "schema": "tno2-production-chain-benchmark-diagnostics-v1",
             "mode": "post-selection benchmark diagnostics for production chain validation; never used for selection",
             "top_physical_chain": diagnostic_physical[0] if diagnostic_physical else None,
-            "top_physical_chains": diagnostic_physical[:10],
+            "top_physical_chains": diagnostic_physical[:args.max_output_chains],
             "truth_score_files": {label: str(path) for label, path in args.truth_score},
         }
         args.benchmark_diagnostics_out.write_text(

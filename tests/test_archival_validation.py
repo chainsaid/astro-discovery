@@ -1361,6 +1361,43 @@ class ArchivalValidationHelpers(unittest.TestCase):
         np.testing.assert_array_equal(resumed_log_prob, reference_log_prob)
         np.testing.assert_array_equal(resumed_metadata["accepted_counts"], reference_metadata["accepted_counts"])
 
+    def test_sampler_checkpoint_rejects_mismatched_posterior_key(self):
+        def log_probability(row):
+            return -0.5 * float(np.sum(row * row))
+
+        initial = np.array([[0.1, 0.2], [0.2, 0.1], [-0.1, 0.1], [0.1, -0.1]])
+        with tempfile.TemporaryDirectory() as tmp:
+            checkpoint = Path(tmp) / "chain-checkpoint.npz"
+            sampler = orbit_state_posterior.emcee.EnsembleSampler(4, 2, log_probability)
+            sampler.random_state = orbit_state_posterior.proposal_random_state(9)
+            orbit_state_posterior.run_sampler_mcmc(
+                sampler, initial, 4, checkpoint_path=checkpoint,
+                checkpoint_interval=4, checkpoint_key="model-a",
+            )
+            resumed_sampler = orbit_state_posterior.emcee.EnsembleSampler(4, 2, log_probability)
+            resumed_sampler.random_state = orbit_state_posterior.proposal_random_state(9)
+            with self.assertRaisesRegex(ValueError, "different posterior inputs"):
+                orbit_state_posterior.run_sampler_mcmc(
+                    resumed_sampler, None, 4, checkpoint_path=checkpoint,
+                    checkpoint_interval=2, resume=True, checkpoint_key="model-b",
+                )
+
+    def test_posterior_checkpoint_key_tracks_observations_and_prior_bounds(self):
+        observation_a = orbit_fit.SkyObservation("a", 2459000.0, 10.0, 20.0, 0.01, -0.02)
+        observation_b = orbit_fit.SkyObservation("b", 2459001.0, 10.1, 20.1, 0.01, -0.02)
+        center = np.zeros(6)
+        key = orbit_state_posterior.posterior_checkpoint_key(
+            [observation_b, observation_a], 2458800.0, center, 16, 8.0, 5e-4, 0.03, 2e-5
+        )
+        reordered = orbit_state_posterior.posterior_checkpoint_key(
+            [observation_a, observation_b], 2458800.0, center, 16, 8.0, 5e-4, 0.03, 2e-5
+        )
+        changed_width = orbit_state_posterior.posterior_checkpoint_key(
+            [observation_a, observation_b], 2458800.0, center, 16, 8.0, 5e-4, 0.04, 2e-5
+        )
+        self.assertEqual(key, reordered)
+        self.assertNotEqual(key, changed_width)
+
     def test_completed_checkpoint_resume_returns_saved_chain(self):
         def log_probability(row):
             return -0.5 * float(np.sum(row * row))

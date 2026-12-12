@@ -5,10 +5,12 @@ transfer velocity.  Every posterior sample is a heliocentric Cartesian state
 propagated with the same planetary force model used in its likelihood.
 """
 import argparse
+import hashlib
 import json
 import multiprocessing
 import time
 import warnings
+from dataclasses import asdict
 from pathlib import Path
 
 import emcee
@@ -55,7 +57,7 @@ def restore_sampler_random_state(data):
     )
 
 
-def write_sampler_checkpoint(path, sampler, chain=None, log_prob=None, accepted=None, runtime_seconds=None):
+def write_sampler_checkpoint(path, sampler, chain=None, log_prob=None, accepted=None, runtime_seconds=None, checkpoint_key=None):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     last = sampler.get_last_sample()
@@ -73,6 +75,8 @@ def write_sampler_checkpoint(path, sampler, chain=None, log_prob=None, accepted=
         "rng_has_gauss": np.array([int(random_state[3])], dtype=np.int64),
         "rng_cached_gauss": np.array([float(random_state[4])], dtype=float),
     }
+    if checkpoint_key is not None:
+        payload["checkpoint_key"] = np.array([str(checkpoint_key)])
     if accepted is not None:
         payload["accepted"] = np.asarray(accepted, dtype=np.int64)
     if runtime_seconds is not None:
@@ -90,6 +94,7 @@ def run_sampler_mcmc(
     checkpoint_path=None,
     checkpoint_interval=0,
     resume=False,
+    checkpoint_key=None,
 ):
     steps = int(steps)
     started = time.time()
@@ -109,6 +114,9 @@ def run_sampler_mcmc(
         completed = int(data["iteration"][0])
         if completed > steps:
             raise ValueError("checkpoint already has more steps than requested")
+        stored_key = str(data["checkpoint_key"][0]) if "checkpoint_key" in data else None
+        if checkpoint_key is not None and stored_key != checkpoint_key:
+            raise ValueError("chain checkpoint was produced for different posterior inputs")
         state = np.asarray(data["last_coords"], dtype=float)
         sampler.random_state = restore_sampler_random_state(data)
         if "accepted" in data:
@@ -163,6 +171,7 @@ def run_sampler_mcmc(
             log_prob=log_prob,
             accepted=metadata["accepted_counts"],
             runtime_seconds=metadata["runtime_seconds"],
+            checkpoint_key=checkpoint_key,
         )
         state = None
     chain, log_prob = combined_chain()
@@ -353,6 +362,32 @@ def summarize_state_samples(samples):
     return summary
 
 
+def posterior_checkpoint_key(
+    observations,
+    state_jd,
+    center,
+    walkers,
+    position_sigma_arcsec,
+    rate_sigma_deg_day,
+    position_half_width_au,
+    velocity_half_width_au_day,
+):
+    ordered = sorted(observations, key=lambda row: (float(row.jd), str(row.label)))
+    payload = {
+        "observations": [asdict(row) for row in ordered],
+        "state_jd": float(state_jd),
+        "center_state": np.asarray(center, dtype=float),
+        "walkers": int(walkers),
+        "position_sigma_arcsec": float(position_sigma_arcsec),
+        "rate_sigma_deg_day": float(rate_sigma_deg_day),
+        "position_half_width_au": float(position_half_width_au),
+        "velocity_half_width_au_day": float(velocity_half_width_au_day),
+        "model": "planetary-lighttime-cartesian-v1",
+    }
+    encoded = json.dumps(json_ready(payload), sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+
+
 def run_state_posterior(
     observations,
     initial_state,
@@ -388,6 +423,16 @@ def run_state_posterior(
         "position_sigma_arcsec": float(position_sigma_arcsec),
         "rate_sigma_deg_day": float(rate_sigma_deg_day),
     }
+    checkpoint_key = posterior_checkpoint_key(
+        observations,
+        state_jd,
+        center,
+        walkers,
+        position_sigma_arcsec,
+        rate_sigma_deg_day,
+        position_half_width_au,
+        velocity_half_width_au_day,
+    )
 
     rng = np.random.default_rng(seed)
     scales = np.array([
@@ -417,6 +462,7 @@ def run_state_posterior(
                 checkpoint_path=chain_checkpoint_path,
                 checkpoint_interval=checkpoint_interval,
                 resume=resume_chain_checkpoint,
+                checkpoint_key=checkpoint_key,
             )
     else:
         initialize_mcmc_worker(context)
@@ -426,6 +472,7 @@ def run_state_posterior(
             checkpoint_path=chain_checkpoint_path,
             checkpoint_interval=checkpoint_interval,
             resume=resume_chain_checkpoint,
+            checkpoint_key=checkpoint_key,
         )
     sampling_finished = time.time()
     chain_by_step = full_chain[int(burn):]

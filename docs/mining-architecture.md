@@ -93,7 +93,9 @@ From the repository root:
 
 # Execute or resume a run. Existing stage outputs are reused only when their stage
 # fingerprint matches; fingerprints cover command, config, scanner/orchestrator code,
-# and input state. Changed upstream artifacts invalidate downstream stages. --force reruns.
+# and input state. Rebuildable measurement caches are optional fingerprint inputs: they may be
+# absent on a cold run, but later changes still invalidate dependent measurement outputs.
+# Changed upstream artifacts invalidate downstream stages. --force reruns.
 .venv/bin/python -m astro_discovery.mining run experiments/tess-tno2-sector19/mining-pilot-tno2-regression.json
 
 # Rerun one stage, assuming inputs already exist.
@@ -138,7 +140,7 @@ Solved now:
 - compact per-field triage artifacts plus a cross-field review index;
 - lineage-linked measurement of configurable physical-chain ranks, with explicit unavailable artifacts when a field has fewer physical chains than requested;
 - explicit post-selection benchmark namespace;
-- ordered execution with resumable outputs, per-stage input/output fingerprint invalidation, and content hashes;
+- ordered execution with resumable outputs, per-stage input/output fingerprint invalidation, optional rebuildable-cache provenance, and content hashes;
 - a regression path proving the existing TNO-2 chain survives the new architecture.
 
 Still open before scale-up:

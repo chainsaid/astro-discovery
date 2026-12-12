@@ -259,7 +259,7 @@ class MiningPlannerTest(unittest.TestCase):
             self.assertIn("chain_truth_scoring.py", " ".join(chain_truth.command))
             measurement = next(stage for stage in plan.stages if stage.name == "measurement:r1:s19")
             self.assertNotIn("--benchmark-truth-score", measurement.command)
-            self.assertTrue(any(path.endswith("gaia-residual-cache.npz") for path in measurement.inputs))
+            self.assertTrue(any(path.endswith("gaia-residual-cache.npz") for path in measurement.optional_inputs))
 
     def test_plan_serializes_versioned_schema(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -439,6 +439,36 @@ class MiningRunnerTest(unittest.TestCase):
             result = run_plan(plan)
             self.assertEqual(result["stages"][0]["status"], "completed")
             self.assertEqual(out.read_text(encoding="utf-8"), "clean")
+
+
+    def test_optional_side_effect_input_does_not_force_second_run(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cache = root / "work" / "cache.txt"
+            out = root / "work" / "out.txt"
+            config = root / "config.json"
+            config.write_text("{}", encoding="utf-8")
+            command = (
+                sys.executable, "-c",
+                f"open({str(cache)!r}, 'w').write('cache'); open({str(out)!r}, 'w').write('done')",
+            )
+            plan = PilotPlan(
+                config_name="runner-test",
+                config_path=config,
+                work_root=root / "work",
+                stages=(PlannedStage(
+                    name="optional-cache",
+                    command=command,
+                    optional_inputs=(str(cache),),
+                    outputs=(str(out),),
+                ),),
+            )
+            self.assertEqual(run_plan(plan)["status"], "completed")
+            result = run_plan(plan)
+            self.assertEqual(result["stages"][0]["status"], "skipped-existing")
+            cache.write_text("changed", encoding="utf-8")
+            result = run_plan(plan)
+            self.assertEqual(result["stages"][0]["status"], "completed")
 
 
 

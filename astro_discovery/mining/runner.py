@@ -52,6 +52,7 @@ def stage_fingerprint(plan: PilotPlan, stage: PlannedStage) -> dict:
         "config_sha256": sha256_file(plan.config_path) if plan.config_path.exists() else None,
         "code_inputs": code_inputs_for_stages((stage,)),
         "input_states": [input_state(value) for value in stage.inputs],
+        "optional_input_states": [input_state(value) for value in stage.optional_inputs],
     }
 
 
@@ -117,6 +118,7 @@ def run_stage(plan: PilotPlan, stage: PlannedStage, force: bool = False) -> dict
             result["status"] = "failed-missing-outputs"
             result["missing_outputs"] = missing_outputs
         else:
+            fingerprint["optional_input_states"] = [input_state(value) for value in stage.optional_inputs]
             fingerprint["output_states"] = [input_state(value) for value in stage.outputs]
             fingerprint_file.parent.mkdir(parents=True, exist_ok=True)
             fingerprint_file.write_text(json.dumps(fingerprint, separators=(",", ":"), allow_nan=False) + "\n", encoding="utf-8")

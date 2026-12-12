@@ -22,12 +22,14 @@ class PlannedStage:
     outputs: tuple[str, ...] = ()
     skip_if_outputs_exist: bool = True
     metadata: dict[str, Any] = field(default_factory=dict)
+    optional_inputs: tuple[str, ...] = ()
 
     def as_json(self) -> dict[str, Any]:
         return {
             "name": self.name,
             "command": list(self.command),
             "inputs": list(self.inputs),
+            "optional_inputs": list(self.optional_inputs),
             "outputs": list(self.outputs),
             "skip_if_outputs_exist": self.skip_if_outputs_exist,
             "metadata": self.metadata,
@@ -62,7 +64,7 @@ def input_file_states_for_stages(stages: tuple[PlannedStage, ...]) -> list[dict[
     seen = set()
     produced = {output for stage in stages for output in stage.outputs}
     for stage in stages:
-        for value in stage.inputs:
+        for value in (*stage.inputs, *stage.optional_inputs):
             if value in seen or value in produced:
                 continue
             seen.add(value)
@@ -332,14 +334,11 @@ def build_plan(config: MiningPilotConfig, python: str | None = None) -> PilotPla
                         str(metrics),
                         str(chain_metrics_path(config, field)),
                     ]
-                    inputs.extend(
-                        str(path) for path in cache_paths
-                        if config.stage_enabled("scan") or path.exists()
-                    )
                     stages.append(PlannedStage(
                         name=named(field, "measurement", f"r{physical_chain_rank}:{epoch.label}"),
                         command=command,
                         inputs=tuple(inputs),
+                        optional_inputs=tuple(str(path) for path in cache_paths),
                         outputs=(str(out),),
                         metadata={
                             "kind": "lineage-linked-image-measurement",

@@ -12,6 +12,7 @@ import hashlib
 import json
 import math
 import os
+import tempfile
 import time
 from pathlib import Path
 from typing import Any, Callable
@@ -34,6 +35,22 @@ def write_json(path: str | Path, payload: dict) -> None:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(payload, separators=(",", ":"), allow_nan=False) + "\n", encoding="utf-8")
+
+
+def write_json_atomic(path: str | Path, payload: dict, validate=None) -> None:
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    descriptor, temporary_name = tempfile.mkstemp(prefix=path.name + ".", suffix=".tmp", dir=path.parent)
+    os.close(descriptor)
+    temporary = Path(temporary_name)
+    try:
+        write_json(temporary, payload)
+        if validate is not None:
+            validate(temporary)
+        os.replace(temporary, path)
+    except Exception:
+        temporary.unlink(missing_ok=True)
+        raise
 
 
 def read_json(path: str | Path) -> dict:
@@ -419,14 +436,9 @@ def generate_pilot(selection_path: str | Path, out: str | Path, metrics_out: str
         write_json(metrics_out, result)
         return {"pilot_config": None, "selection_result": result}
     pilot = pilot_config_from_selection(result, config["pilot"])
-    write_json(out, pilot)
-    try:
-        from .config import load_config
+    from .config import load_config
 
-        load_config(out)
-    except Exception:
-        Path(out).unlink(missing_ok=True)
-        raise
+    write_json_atomic(out, pilot, validate=load_config)
     result["pilot_config_status"] = "generated-and-validated"
     write_json(metrics_out, result)
     return {"pilot_config": pilot, "selection_result": result}

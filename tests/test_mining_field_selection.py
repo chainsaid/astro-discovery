@@ -91,6 +91,25 @@ class MiningFieldSelectionTest(unittest.TestCase):
             metrics = json.loads(metrics_path.read_text(encoding="utf-8"))
             self.assertEqual(metrics["budget"]["max_scan_gpu_hours"], 20.0)
 
+    def test_failed_regeneration_preserves_previous_valid_pilot(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            payload = selection_payload()
+            payload["grid"]["ecliptic_longitude_deg"] = {"values": [0.0]}
+            selection_path = root / "selection.json"
+            selection_path.write_text(json.dumps(payload), encoding="utf-8")
+            out = root / "pilot.json"
+            metrics = root / "metrics.json"
+            coverage = lambda ra, dec: [1, 2, 59]
+            generate_pilot(selection_path, out, metrics, coverage_query=coverage)
+            original = out.read_text(encoding="utf-8")
+            payload["pilot"]["scan_options"] = {"velocity_step": "invalid"}
+            selection_path.write_text(json.dumps(payload), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                generate_pilot(selection_path, out, metrics, coverage_query=coverage)
+            self.assertEqual(out.read_text(encoding="utf-8"), original)
+            self.assertFalse(any(path.name.endswith(".tmp") for path in root.iterdir()))
+
     def test_no_selected_fields_writes_selection_evidence_without_invalid_pilot(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

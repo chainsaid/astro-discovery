@@ -89,6 +89,9 @@ class MiningPilotSummaryTest(unittest.TestCase):
             self.assertEqual(summary["injection"]["by_flux"]["0.8"]["recovered_count"], 3)
             self.assertEqual(summary["injection"]["by_flux"]["0.8"]["consistency_filtered_recovered_count"], 1)
             self.assertEqual(summary["injection"]["by_flux"]["0.8"]["consistency_filtered_injection_count"], 4)
+            joint = summary["injection"]["by_flux"]["0.8"]["independent_epoch_joint_recovery_estimate"]
+            self.assertEqual(joint["by_field"], {"default": 0.0})
+            self.assertEqual(joint["mean"], 0.0)
             self.assertEqual(summary["chain"]["physical_chain_count"], 1)
             self.assertEqual(summary["measurement_status_counts"], {"measured": 2})
             self.assertEqual(summary["archive_status_counts"], {"skipped": 2})

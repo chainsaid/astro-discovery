@@ -2,7 +2,7 @@
 import argparse
 import json
 import sys
-from collections import Counter
+from collections import Counter, defaultdict
 from pathlib import Path
 
 import numpy as np
@@ -95,6 +95,7 @@ def summarize_injections(rows, fluxes):
         consistency_count = consistency_recovered = 0
         incomplete_epochs = []
         consistency_incomplete_epochs = []
+        consistency_epoch_fractions = defaultdict(dict)
         for field_label, epoch_label, metrics in rows:
             summary = (metrics.get("flux_summary") or {}).get(str(flux))
             if summary is None:
@@ -110,8 +111,12 @@ def summarize_injections(rows, fluxes):
                     "count": summary.get("count"),
                 })
             if "consistency_filtered_recovered" in summary:
-                consistency_count += int(summary.get("count") or 0)
-                consistency_recovered += int(summary.get("consistency_filtered_recovered") or 0)
+                epoch_count = int(summary.get("count") or 0)
+                consistency_count += epoch_count
+                epoch_recovered = int(summary.get("consistency_filtered_recovered") or 0)
+                consistency_recovered += epoch_recovered
+                if epoch_count:
+                    consistency_epoch_fractions[field_label][epoch_label] = epoch_recovered / epoch_count
                 if summary.get("consistency_filtered_recovery_fraction") != 1.0:
                     consistency_incomplete_epochs.append({
                         "field": field_label,
@@ -119,6 +124,13 @@ def summarize_injections(rows, fluxes):
                         "recovered": summary.get("consistency_filtered_recovered"),
                         "count": summary.get("count"),
                     })
+        joint_estimates = {}
+        for field_label, epoch_fractions in sorted(consistency_epoch_fractions.items()):
+            joint = 1.0
+            for fraction in epoch_fractions.values():
+                joint *= fraction
+            joint_estimates[field_label] = joint
+        joint_values = list(joint_estimates.values())
         by_flux[str(flux)] = {
             "injection_count": count,
             "recovered_count": recovered,
@@ -128,6 +140,13 @@ def summarize_injections(rows, fluxes):
             "consistency_filtered_recovery_fraction": consistency_recovered / consistency_count if consistency_count else None,
             "incomplete_epochs": incomplete_epochs,
             "consistency_incomplete_epochs": consistency_incomplete_epochs,
+            "independent_epoch_joint_recovery_estimate": {
+                "by_field": joint_estimates,
+                "mean": float(np.mean(joint_values)) if joint_values else None,
+                "min": min(joint_values) if joint_values else None,
+                "max": max(joint_values) if joint_values else None,
+                "model": "product of per-epoch consistency-filtered injection recovery fractions assuming independent epochs; not an end-to-end physical-chain injection test",
+            },
         }
     return {"by_flux": by_flux, "missing_flux_summary_count": int(missing_epoch_count)}
 

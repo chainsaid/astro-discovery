@@ -1193,6 +1193,15 @@ class ArchivalValidationHelpers(unittest.TestCase):
         np.testing.assert_array_equal(first.random_state[1], second.random_state[1])
         self.assertFalse(np.array_equal(first.random_state[1], different.random_state[1]))
 
+    def test_wide_seeded_ensemble_sampler_preserves_small_seed_compatibility(self):
+        small = orbit_state_posterior.seeded_ensemble_sampler(4, 2, 123)
+        np.testing.assert_array_equal(small.random_state[1], np.random.RandomState(123).get_state()[1])
+        wide = orbit_state_posterior.seeded_ensemble_sampler(4, 2, 2**32 + 123)
+        wide_repeat = orbit_state_posterior.seeded_ensemble_sampler(4, 2, 2**32 + 123)
+        different_wide = orbit_state_posterior.seeded_ensemble_sampler(4, 2, 2**32 + 124)
+        np.testing.assert_array_equal(wide.random_state[1], wide_repeat.random_state[1])
+        self.assertFalse(np.array_equal(wide.random_state[1], different_wide.random_state[1]))
+
     def test_posterior_sampling_diagnostics_keep_walker_and_step_axes(self):
         chain = np.zeros((4, 2, 6))
         for step in range(4):

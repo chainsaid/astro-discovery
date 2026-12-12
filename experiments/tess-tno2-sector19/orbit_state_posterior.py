@@ -25,9 +25,17 @@ def initialize_mcmc_worker(context):
     _MCMC_CONTEXT = context
 
 
+def proposal_random_state(seed):
+    seed = int(seed)
+    if 0 <= seed < 2**32:
+        return np.random.RandomState(seed).get_state()
+    seed_material = np.random.SeedSequence(seed).generate_state(4, dtype=np.uint32)
+    return np.random.RandomState(seed_material).get_state()
+
+
 def seeded_ensemble_sampler(walkers, ndim, seed, pool=None):
     sampler = emcee.EnsembleSampler(int(walkers), int(ndim), state_log_probability, pool=pool)
-    sampler.random_state = np.random.RandomState(int(seed)).get_state()
+    sampler.random_state = proposal_random_state(seed)
     return sampler
 
 

@@ -1,6 +1,7 @@
 """Cross-epoch validation of production consistency-filtered matched-filter candidates."""
 import argparse
 import copy
+import hashlib
 import json
 from pathlib import Path
 
@@ -9,6 +10,26 @@ import numpy as np
 import chain_false_alarm as cf
 import link_epochs as le
 from blind_search import json_ready
+
+def file_sha256(path):
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def validate_scan_fits_identity(metrics, fits_path, metrics_path):
+    expected = metrics.get("fits_sha256")
+    if expected is None:
+        return
+    actual = file_sha256(fits_path)
+    if actual != expected:
+        raise ValueError(
+            f"{metrics_path}: scan metrics were produced for FITS sha256 {expected}, "
+            f"but {fits_path} has sha256 {actual}"
+        )
+
 
 
 def production_consistency_candidates(metrics):
@@ -30,6 +51,7 @@ def production_consistency_candidates(metrics):
 
 def prepare_production_epoch(label, fits_path, metrics_path):
     metrics = json.loads(Path(metrics_path).read_text(encoding="utf-8"))
+    validate_scan_fits_identity(metrics, fits_path, metrics_path)
     candidates = production_consistency_candidates(metrics)
     converted, crval = cf.convert_candidates(fits_path, candidates, slope_offset=0.0)
     return {

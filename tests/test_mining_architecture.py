@@ -1,3 +1,4 @@
+import hashlib
 import json
 import tempfile
 import unittest
@@ -9,6 +10,7 @@ EXPERIMENT = Path(__file__).resolve().parents[1] / "experiments" / "tess-tno2-se
 sys.path.insert(0, str(EXPERIMENT))
 
 import chain_truth_scoring
+import production_chain_validation
 
 from astro_discovery.mining import build_plan, load_config
 from astro_discovery.mining.planner import PLAN_SCHEMA, PilotPlan, PlannedStage
@@ -170,6 +172,20 @@ class MiningPlannerTest(unittest.TestCase):
             self.assertTrue(any(path.endswith("a.fits") for path in chain.inputs))
             self.assertTrue(any("matched-filter-scan-metrics-s19.json" in path for path in chain.inputs))
 
+
+
+    def test_scan_metrics_fits_identity_is_validated(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            fits = Path(tmp) / "cutout.fits"
+            fits.write_bytes(b"replacement")
+            metrics_path = Path(tmp) / "scan.json"
+            metrics = {
+                "fits_sha256": hashlib.sha256(b"original").hexdigest(),
+                "reference_epoch_btjd": 0.0,
+            }
+            metrics_path.write_text(json.dumps(metrics), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "scan metrics were produced"):
+                production_chain_validation.validate_scan_fits_identity(metrics, fits, metrics_path)
 
     def test_scanless_measurement_allows_missing_rebuildable_caches(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -478,7 +478,8 @@ def main():
                 ),
                 "reference_night_leave_one_out_count": len(ztf_2023_empirical_crossfilter["reference_night_leave_one_out"]),
                 "reference_night_leave_one_out_min_margin_z": min(
-                    row["comparison_center_margin_z"] for row in ztf_2023_empirical_crossfilter["reference_night_leave_one_out"]
+                    (row["comparison_center_margin_z"] for row in ztf_2023_empirical_crossfilter["reference_night_leave_one_out"]),
+                    default=None,
                 ),
                 "reference_night_leave_one_out_failures": [
                     row["omitted_reference_date"] for row in ztf_2023_empirical_crossfilter["reference_night_leave_one_out"]

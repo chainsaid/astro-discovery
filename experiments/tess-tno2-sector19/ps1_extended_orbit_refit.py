@@ -216,6 +216,12 @@ def refit(args):
     }), separators=(",", ":"), allow_nan=False), flush=True)
 
 
+def default_output_path(require_strong=False):
+    if require_strong:
+        return Path("ps1-extended-orbit-refit-strong-metrics.json")
+    return Path("ps1-extended-orbit-refit-metrics.json")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--ps1-metrics", type=Path, default=Path("ps1-validation-imagelevel-metrics.json"))
@@ -227,9 +233,12 @@ def main():
     parser.add_argument("--leave-one-out", action=argparse.BooleanOptionalAction, default=True)
     parser.add_argument("--leave-one-out-max-nfev", type=int, default=180)
     parser.add_argument("--leave-one-out-workers", type=int, default=5)
-    parser.add_argument("--out", type=Path, default=Path("ps1-extended-orbit-refit-metrics.json"))
+    parser.add_argument("--out", type=Path, default=None)
     parser.add_argument("--scan-posterior-out", type=Path, default=None)
-    refit(parser.parse_args())
+    args = parser.parse_args()
+    if args.out is None:
+        args.out = default_output_path(args.require_strong)
+    refit(args)
 
 
 if __name__ == "__main__":

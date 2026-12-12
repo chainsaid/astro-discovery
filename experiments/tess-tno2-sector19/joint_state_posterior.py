@@ -22,11 +22,17 @@ def load_joint_inputs(validation_path, extended_refit_path=None):
     return validation, extended, observations, least_squares_fit
 
 
+def default_output_path(extended_refit_path=None):
+    if extended_refit_path is not None:
+        return Path("orbit-state-posterior-joint-extendedps1-imagelevel.json")
+    return Path("orbit-state-posterior-joint-exact-final.json")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--validation", type=Path, default=Path("ps1-validation-exact-metrics.json"))
     parser.add_argument("--extended-refit", type=Path, default=None)
-    parser.add_argument("--out", type=Path, default=Path("orbit-state-posterior-joint-exact-final.json"))
+    parser.add_argument("--out", type=Path, default=None)
     parser.add_argument("--walkers", type=int, default=18)
     parser.add_argument("--steps", type=int, default=500)
     parser.add_argument("--burn", type=int, default=150)
@@ -38,6 +44,8 @@ def main():
     parser.add_argument("--initial-velocity-scale-au-day", type=float, default=2e-8)
     parser.add_argument("--initial-covariance-json", type=Path, default=None)
     args = parser.parse_args()
+    if args.out is None:
+        args.out = default_output_path(args.extended_refit)
 
     validation, extended, observations, least_squares_fit = load_joint_inputs(args.validation, args.extended_refit)
     initial_state = least_squares_fit["initial_state_ecliptic"]

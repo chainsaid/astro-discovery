@@ -1168,6 +1168,24 @@ class ArchivalValidationHelpers(unittest.TestCase):
         self.assertEqual(payload["planetary_state_posterior"]["best_state_vector"]["r_au"], [1.0, 2.0, 3.0])
         self.assertIs(payload["planetary_state_least_squares"], fit)
 
+    def test_sensitivity_modes_do_not_overwrite_baseline_default_outputs(self):
+        self.assertEqual(
+            ps1_extended_orbit_refit.default_output_path(require_strong=True),
+            Path("ps1-extended-orbit-refit-strong-metrics.json"),
+        )
+        self.assertEqual(
+            ps1_extended_orbit_refit.default_output_path(require_strong=False),
+            Path("ps1-extended-orbit-refit-metrics.json"),
+        )
+        self.assertEqual(
+            joint_state_posterior.default_output_path(Path("ps1-extended-orbit-refit-metrics.json")),
+            Path("orbit-state-posterior-joint-extendedps1-imagelevel.json"),
+        )
+        self.assertEqual(
+            joint_state_posterior.default_output_path(),
+            Path("orbit-state-posterior-joint-exact-final.json"),
+        )
+
     def test_seeded_ensemble_sampler_reuses_seed_for_proposal_rng(self):
         first = orbit_state_posterior.seeded_ensemble_sampler(4, 2, 123)
         second = orbit_state_posterior.seeded_ensemble_sampler(4, 2, 123)

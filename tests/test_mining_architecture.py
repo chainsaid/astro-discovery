@@ -495,6 +495,7 @@ class ArchiveValidationArchitectureTest(unittest.TestCase):
     def test_archive_adapter_skips_known_object_without_invoking_ztf(self):
         chain_metrics = json.loads((EXPERIMENT / "production-chain-validation-metrics.json").read_text())
         triage = build_triage(chain_metrics, EXPERIMENT / "production-chain-validation-metrics.json", max_chains=1)
+        triage["schema"] = SCREENED_TRIAGE_SCHEMA
         triage["candidates"][0]["screening"] = {
             "known_objects": "known-object-match",
             "artifact_classification": "moving-source-consistent",

@@ -15,6 +15,7 @@ from pathlib import Path
 import numpy as np
 
 from .runner import sha256_file
+from .screening import SCREENED_TRIAGE_SCHEMA
 
 ZTF_ARCHIVE_SCHEMA = "astro-mining-ztf-archive-validation-v1"
 ARCHIVE_INDEX_SCHEMA = "astro-mining-archive-validation-index-v1"
@@ -50,7 +51,7 @@ def finite_float(value):
     return value if np.isfinite(value) else None
 
 
-def summarize_ztf_metrics(metrics: dict) -> dict:
+def summarize_ztf_metrics(metrics: dict, min_exposures_per_group: int = 3) -> dict:
     groups = metrics.get("groups", {}) or {}
     exposure_count = 0
     usable_groups = 0
@@ -65,7 +66,7 @@ def summarize_ztf_metrics(metrics: dict) -> dict:
         peak = scores.get("peak") or {}
         peak_z = finite_float(peak.get("z"))
         center_z = finite_float(scores.get("center_z"))
-        if count >= 3 and scores:
+        if count >= int(min_exposures_per_group) and scores:
             usable_groups += 1
         row = {
             "group": str(key),
@@ -137,6 +138,8 @@ def ztf_archive_main(argv=None):
     args = parser.parse_args(argv)
 
     triage = json.loads(args.screened_triage.read_text(encoding="utf-8"))
+    if triage.get("schema") != SCREENED_TRIAGE_SCHEMA:
+        raise ValueError("ZTF archive validation requires the screened triage artifact")
     candidate = candidate_for_rank(triage, args.physical_chain_rank)
     action, reason = screening_decision(candidate)
     result = base_result(args, candidate, "skipped" if action == "skip" else "requested", reason)
@@ -177,7 +180,7 @@ def ztf_archive_main(argv=None):
         write_json(args.summary_out, result)
         return 1
     metrics = json.loads(metrics_path.read_text(encoding="utf-8"))
-    summary = summarize_ztf_metrics(metrics)
+    summary = summarize_ztf_metrics(metrics, min_exposures_per_group=args.min_exposures_per_group)
     result.update({
         "status": "completed",
         "status_reason": "ztf_validate completed",

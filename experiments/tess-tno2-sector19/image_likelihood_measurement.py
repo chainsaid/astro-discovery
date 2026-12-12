@@ -103,9 +103,9 @@ def pixel_measurement_transform(wcs, x, y):
     return transform
 
 
-def prepare_context(fits_path, gaia_cache, residual_cache, ephemeris_cache, ephemeris_cache_only=True):
+def prepare_context(fits_path, gaia_cache, residual_cache, ephemeris_cache, ephemeris_cache_only=True, bin_hours=3.0):
     source, wcs, meta, residuals, coefficients = load_residuals(
-        fits_path, gaia_cache, residual_cache, bin_hours=3.0
+        fits_path, gaia_cache, residual_cache, bin_hours=bin_hours
     )
     use_bins, rejection_meta = quality_bins(residuals, coefficients)
     tm = source.time[use_bins]
@@ -392,7 +392,10 @@ def main():
             scan_metrics, production_chain_metrics,
             physical_chain_rank=args.physical_chain_rank,
         )
-    context = prepare_context(args.fits, args.gaia_cache, args.residual_cache, args.ephemeris_cache, args.ephemeris_cache_only)
+    context = prepare_context(
+        args.fits, args.gaia_cache, args.residual_cache, args.ephemeris_cache, args.ephemeris_cache_only,
+        bin_hours=float(scan_metrics.get("bin_hours", 3.0)),
+    )
     measurement = measure_candidate(
         context, candidate, scan_metrics["noise_calibration"]["noise_scale_factor"],
         step_xy=args.step_xy, step_v=args.step_v,

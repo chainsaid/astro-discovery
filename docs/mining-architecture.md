@@ -86,7 +86,7 @@ Schema `astro-mining-field-selection-v1` is the pre-acquisition gate for batch p
 
 The generator writes two artifacts:
 
-- a frozen `astro-mining-pilot-config-v1` containing explicit field/epoch RA/Dec/sector acquisition entries;
+- a frozen `astro-mining-pilot-config-v1` containing explicit field/epoch RA/Dec/sector acquisition entries, with template-relative paths rebased to the output config directory;
 - an `astro-mining-field-selection-result-v1` evidence artifact with constraints, coverage errors, evaluated/rejected grid points, selected sectors, budget, and stop criteria.
 
 This separation matters scientifically and operationally: the live coverage service is used only during selection, while the mining run consumes immutable coordinates. Sector coverage is geometric coverage only; it is not proof that a cutout is uncrowded, downloadable, or scientifically useful. Budget and stop criteria are explicit selection-policy metadata, but the sequential runner does not yet enforce GPU-hour or archive-count counters.

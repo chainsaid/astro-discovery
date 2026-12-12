@@ -413,8 +413,30 @@ def select_fields(config: dict[str, Any], coverage_query: Callable[[float, float
     }
 
 
-def pilot_config_from_selection(result: dict[str, Any], pilot_template: dict[str, Any]) -> dict[str, Any]:
+def rebase_relative_path(value: Any, template_base: Path, output_base: Path) -> Any:
+    if not isinstance(value, str) or not value:
+        return value
+    path = Path(value).expanduser()
+    if path.is_absolute():
+        return value
+    target = (template_base / path).resolve()
+    return os.path.relpath(target, output_base)
+
+
+def pilot_config_from_selection(
+    result: dict[str, Any],
+    pilot_template: dict[str, Any],
+    template_base: str | Path | None = None,
+    output_base: str | Path | None = None,
+) -> dict[str, Any]:
     config = copy.deepcopy(pilot_template)
+    if template_base is not None and output_base is not None and isinstance(config.get("paths"), dict):
+        template_base = Path(template_base).resolve()
+        output_base = Path(output_base).resolve()
+        config["paths"] = {
+            key: rebase_relative_path(value, template_base, output_base)
+            for key, value in config["paths"].items()
+        }
     config["schema"] = PILOT_CONFIG_SCHEMA
     config["fields"] = [
         {"label": field["label"], "epochs": copy.deepcopy(field["epochs"])}
@@ -435,7 +457,12 @@ def generate_pilot(selection_path: str | Path, out: str | Path, metrics_out: str
         result["pilot_config_status"] = "not-generated-no-selected-fields"
         write_json(metrics_out, result)
         return {"pilot_config": None, "selection_result": result}
-    pilot = pilot_config_from_selection(result, config["pilot"])
+    pilot = pilot_config_from_selection(
+        result,
+        config["pilot"],
+        template_base=config["_path"].parent,
+        output_base=Path(out).expanduser().resolve().parent,
+    )
     from .config import load_config
 
     write_json_atomic(out, pilot, validate=load_config)

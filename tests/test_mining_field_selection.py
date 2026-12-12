@@ -91,6 +91,28 @@ class MiningFieldSelectionTest(unittest.TestCase):
             metrics = json.loads(metrics_path.read_text(encoding="utf-8"))
             self.assertEqual(metrics["budget"]["max_scan_gpu_hours"], 20.0)
 
+    def test_generated_pilot_rebases_template_paths_to_output_directory(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            payload = selection_payload()
+            payload["grid"]["ecliptic_longitude_deg"] = {"values": [0.0]}
+            payload["pilot"]["paths"]["ephemeris_cache"] = "tess-ephemeris-cache"
+            selection_path = root / "selection.json"
+            selection_path.write_text(json.dumps(payload), encoding="utf-8")
+            out_dir = root / "generated"
+            out_dir.mkdir()
+            out = out_dir / "pilot.json"
+            metrics = root / "metrics.json"
+            generate_pilot(selection_path, out, metrics, coverage_query=lambda ra, dec: [1, 2, 59])
+            pilot = json.loads(out.read_text(encoding="utf-8"))
+            self.assertEqual(pilot["paths"]["experiment_dir"], "..")
+            self.assertEqual(pilot["paths"]["work_root"], "../mining-runs/test-pilot")
+            self.assertEqual(pilot["paths"]["ephemeris_cache"], "../tess-ephemeris-cache")
+            loaded = load_config(out)
+            self.assertEqual(loaded.experiment_dir, root)
+            self.assertEqual(loaded.work_root, root / "mining-runs/test-pilot")
+            self.assertEqual(loaded.ephemeris_cache, root / "tess-ephemeris-cache")
+
     def test_failed_regeneration_preserves_previous_valid_pilot(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

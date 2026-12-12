@@ -1017,6 +1017,10 @@ class ArchivalValidationHelpers(unittest.TestCase):
         self.assertFalse(canonical)
         self.assertNotEqual(ra, igaps_catalog_validation.CANONICAL_QUERY_RA_DEG)
 
+    def test_independent_convergence_optional_posterior_hash_is_none_when_missing(self):
+        missing = Path("/tmp/definitely-missing-production-posterior.json")
+        self.assertIsNone(independent_posterior_convergence.optional_file_sha256(missing))
+
     def test_false_alarm_target_matches_accept_truth_sidecar_without_scan_metrics(self):
         truth = {
             "candidate_matches": [{"position_error_px": 0.2, "z": 7.1}],

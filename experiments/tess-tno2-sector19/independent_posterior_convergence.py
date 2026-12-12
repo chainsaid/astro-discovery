@@ -430,6 +430,12 @@ def observation_inputs_match(observations, stored_rows):
     return current == stored
 
 
+def optional_file_sha256(path):
+    if path is None or not Path(path).exists():
+        return None
+    return sha256_file(path)
+
+
 def default_output_path(kernel):
     if str(kernel) == "independence":
         return Path("independent-posterior-convergence-metrics.json")
@@ -501,8 +507,8 @@ def main():
             "initial_covariance": str(args.initial_covariance_json),
             "initial_covariance_sha256": sha256_file(args.initial_covariance_json),
             "production_posterior": str(args.production_posterior),
-            "production_posterior_sha256": sha256_file(args.production_posterior),
-            "posterior_sha256": sha256_file(args.production_posterior),
+            "production_posterior_sha256": optional_file_sha256(args.production_posterior),
+            "posterior_sha256": optional_file_sha256(args.production_posterior),
         },
     })
     args.out.write_text(json.dumps(json_ready(metrics), separators=(",", ":"), sort_keys=True) + "\n", encoding="utf-8")

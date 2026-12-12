@@ -8,7 +8,8 @@ EXPERIMENT = Path(__file__).resolve().parents[1] / "experiments" / "tess-tno2-se
 sys.path.insert(0, str(EXPERIMENT))
 
 import tracklet_response as tr  # noqa: E402
-from tracklet_response_validation import validate_fits_provenance  # noqa: E402
+from tracklet_response_validation import production_scan_settings, validate_fits_provenance  # noqa: E402
+
 
 
 def test_quadratic_velocity_response_recovers_width():
@@ -65,6 +66,30 @@ def test_fits_provenance_rejects_hash_mismatch(tmp_path):
         assert "provenance" in str(exc)
     else:
         raise AssertionError("hash mismatch was accepted")
+
+
+def test_production_scan_settings_rejects_unverified_legacy_plane():
+    metrics = {"search_domain": {"velocity_step_px_day": 0.04, "raw_grid_count": 123}}
+    try:
+        production_scan_settings(metrics)
+    except ValueError as exc:
+        assert "velocity_plane" in str(exc)
+    else:
+        raise AssertionError("ambiguous legacy velocity plane was accepted")
+
+
+def test_production_scan_settings_uses_recorded_nondefaults():
+    metrics = {
+        "search_domain": {"velocity_step_px_day": 0.04, "raw_grid_count": 999, "velocity_plane": "oriented-parallax"},
+        "epsf_solver": "fast-normal-equations-v1",
+        "ephemeris_step_hours": 6.0,
+        "scattered_light_rejection": {"sigma": 4.0},
+    }
+    settings = production_scan_settings(metrics)
+    assert settings["oriented_velocity_grid"] is True
+    assert settings["epsf_solver"] == "fast-normal-equations-v1"
+    assert settings["ephemeris_step_hours"] == 6.0
+    assert settings["background_outlier_sigma"] == 4.0
 
 
 def test_tno2_tracklet_response_artifact():

@@ -25,6 +25,7 @@ import blind_search  # noqa: E402
 import tracklet_response as tr  # noqa: E402
 from curve_injection_recovery import exact_context  # noqa: E402
 from gaia_pilot import load_residuals, quality_bins  # noqa: E402
+from gaia_starfield import EPSF_SOLVER_RANK_REVEALING  # noqa: E402
 from matched_filter_scan import (  # noqa: E402
     combine_path_measurements,
     exact_path_frame_measurements,
@@ -55,18 +56,50 @@ def production_detection(scan_metrics):
     }
 
 
+def production_scan_settings(scan_metrics):
+    """Recover scan-generation settings, rejecting ambiguous legacy artifacts.
+
+    The frozen TNO-2 scan predates explicit solver/plane metadata.  Its legacy
+    westward plane can be verified from the raw grid count; an artifact that
+    cannot be verified is safer to reject than to reanalyze with defaults.
+    """
+    search = scan_metrics["search_domain"]
+    plane = search.get("velocity_plane")
+    if plane is None:
+        step = float(search["velocity_step_px_day"])
+        legacy_vxs, legacy_vys = blind_search.velocity_grid(-6.0, 0.0, step, -3.2, 3.2, step)
+        if int(search["raw_grid_count"]) != len(legacy_vxs):
+            raise ValueError("scan metrics omit velocity_plane and do not match the legacy westward grid")
+        oriented_velocity_grid = False
+    elif plane == "legacy-westward":
+        oriented_velocity_grid = False
+    elif plane == "oriented-parallax":
+        oriented_velocity_grid = True
+    else:
+        raise ValueError(f"unsupported scan velocity plane: {plane}")
+    rejection = scan_metrics.get("scattered_light_rejection") or {}
+    return {
+        "epsf_solver": scan_metrics.get("epsf_solver") or EPSF_SOLVER_RANK_REVEALING,
+        "background_outlier_sigma": float(rejection.get("sigma", 3.0)),
+        "ephemeris_step_hours": float(scan_metrics.get("ephemeris_step_hours", 3.0)),
+        "oriented_velocity_grid": oriented_velocity_grid,
+    }
+
+
 def load_production_inputs(experiment):
     scan_metrics_path = experiment / "matched-filter-scan-metrics-s19.json"
     scan_metrics = json.loads(scan_metrics_path.read_text())
     fits_path = experiment / "sector19" / "tess-s0019-1-4_79.000000_39.000000_85x85_astrocut.fits"
     validate_fits_provenance(fits_path, scan_metrics)
+    settings = production_scan_settings(scan_metrics)
     source, wcs, _, residuals, coefficients = load_residuals(
         fits_path,
         experiment / "gaia-dr3-cache.ecsv",
         experiment / "gaia-residual-cache.npz",
         bin_hours=float(scan_metrics["bin_hours"]),
+        epsf_solver=settings["epsf_solver"],
     )
-    use_bins, _ = quality_bins(residuals, coefficients, background_sigma=3.0)
+    use_bins, _ = quality_bins(residuals, coefficients, background_sigma=settings["background_outlier_sigma"])
     tm = source.time[use_bins]
     numerator, inverse_variance, weights, _, _ = prepare_matched_filter_frames(
         residuals[use_bins], tm, filter_sigma=float(scan_metrics["matched_filter"]["filter_sigma_px"]),
@@ -84,7 +117,8 @@ def load_production_inputs(experiment):
         min_speed=float(search["speed_range_px_day"][0]),
         max_speed=float(search["speed_range_px_day"][1]),
         parallactic_cone_deg=float(search["parallactic_cone_deg"]),
-        oriented_velocity_grid=False,
+        oriented_velocity_grid=settings["oriented_velocity_grid"],
+        ephemeris_step_hours=settings["ephemeris_step_hours"],
     )
     return scan_metrics_path, scan_metrics, source, wcs, numerator, inverse_variance, weights, context
 

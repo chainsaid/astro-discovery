@@ -315,6 +315,7 @@ def candidate_from_production_chain(metrics, production_chain_metrics):
     if len(matches) != 1:
         raise ValueError(f"scan metrics contain {len(matches)} candidates at the production-chain position for {epoch}")
     candidate = dict(matches[0])
+    candidate["epoch"] = epoch
     candidate["production_chain_epoch_rank"] = chain_rank
     candidate["production_chain_physical_rank"] = int(chain.get("physical_chain_rank", 0))
     candidate["selection"] = "blind-production-chain-position"
@@ -325,6 +326,7 @@ def refine_from_metrics(fits_path, metrics_path, rank=None, production_chain_met
     metrics, wcs, data, weights, tau = load_candidate_metrics(
         fits_path, metrics_path, gaia_cache=gaia_cache, residual_cache=residual_cache
     )
+    chain_path = None
     if rank is not None:
         candidate = next(
             row for row in metrics["forward_time"]["clustered_candidates"]
@@ -366,6 +368,15 @@ def refine_from_metrics(fits_path, metrics_path, rank=None, production_chain_met
     refined["rate_half_step_day"] = float((np.max(tau) - np.min(tau)) / 2.0)
     refined["sky"] = sky_position_and_rate(wcs, refined, slope_offset=slope_offset)
     refined["input_candidate"] = candidate
+    if candidate.get("selection") == "blind-production-chain-position":
+        refined["candidate_lineage"] = {
+            "production_chain_metrics": str(chain_path),
+            "selection": candidate["selection"],
+            "epoch": candidate["epoch"],
+            "production_chain_epoch_rank": candidate["production_chain_epoch_rank"],
+            "physical_chain_rank": candidate["production_chain_physical_rank"],
+            "scan_rank_in_exact_curve_scan": candidate.get("rank"),
+        }
     refined["reference_epoch_btjd"] = metrics["reference_epoch_btjd"]
     return refined
 

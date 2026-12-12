@@ -52,7 +52,7 @@ def quadratic_velocity_response(vxs, vys, snr, noise_scale_factor=1.0, fit_radiu
     if np.min(eigvals_cov) <= 0.0:
         raise ValueError("linearized velocity covariance is not positive definite")
     linear = np.array([linear_x, linear_y], dtype=float)
-    vertex_offset = -np.linalg.solve(curvature, linear)
+    vertex_offset = np.linalg.solve(curvature, linear)
     vertex_peak = float(peak + 0.5 * linear @ np.linalg.solve(curvature, linear))
     correlation = float(covariance[0, 1] / np.sqrt(covariance[0, 0] * covariance[1, 1]))
     return {

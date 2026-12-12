@@ -43,6 +43,18 @@ def test_scan_physical_velocity_round_trip():
     np.testing.assert_allclose(tr.raw_scan_velocity(physical, slope, 60.0, 55.0), raw)
 
 
+def test_quadratic_velocity_vertex_follows_fitted_gradient():
+    vals = np.arange(-0.08, 0.08001, 0.005)
+    vx = np.array([a for a in vals for _ in vals])
+    vy = np.array([b for _ in vals for b in vals])
+    dx = vx - 0.01
+    dy = vy + 0.005
+    snr = 10.0 - 0.5 * (600.0 * dx**2 + 500.0 * dy**2)
+    result = tr.quadratic_velocity_response(vx, vy, snr, noise_scale_factor=1.0)
+    assert result["peak_vx_px_day"] == pytest.approx(0.01, abs=1e-8)
+    assert result["peak_vy_px_day"] == pytest.approx(-0.005, abs=1e-8)
+
+
 def test_tno2_tracklet_response_artifact():
     import json
 

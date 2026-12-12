@@ -999,6 +999,28 @@ class ArchivalValidationHelpers(unittest.TestCase):
         self.assertAlmostEqual(north, 0.0, places=6)
         self.assertAlmostEqual(separation, 0.5, places=6)
 
+    def test_population_control_reads_moving_prediction_center_from_catalog_metrics(self):
+        metrics = {
+            "catalog_query": {"center_ra_deg": 10.0, "center_dec_deg": 20.0},
+            "posterior_prediction_center": {"ra_deg": 10.001, "dec_deg": 20.002},
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "catalog.json"
+            path.write_text(json.dumps(metrics), encoding="utf-8")
+            argv = [
+                "igaps_population_control.py",
+                "--center-from-catalog-metrics", str(path),
+                "--out", str(Path(tmp) / "out.json"),
+            ]
+            with mock.patch.object(igaps_population_control, "validate") as validate, \
+                 mock.patch.object(sys, "argv", argv):
+                igaps_population_control.main()
+        args = validate.call_args.args[0]
+        self.assertEqual(args.center_ra, 10.0)
+        self.assertEqual(args.center_dec, 20.0)
+        self.assertEqual(args.prediction_center_ra, 10.001)
+        self.assertEqual(args.prediction_center_dec, 20.002)
+
     def test_igaps_catalog_cone_reuses_pinned_cone_for_small_prediction_shift(self):
         ra, dec, canonical, offset = igaps_catalog_validation.igaps_catalog_cone_center(
             igaps_catalog_validation.CANONICAL_QUERY_RA_DEG + 0.0001,

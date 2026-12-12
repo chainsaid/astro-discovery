@@ -227,6 +227,14 @@ def validate(args):
     sqlite_path, metadata_source = ensure_metadata(args.cache_dir, cache_only=args.cache_only)
     center_ra = float(args.center_ra)
     center_dec = float(args.center_dec)
+    prediction_center_ra = getattr(args, "prediction_center_ra", None)
+    prediction_center_dec = getattr(args, "prediction_center_dec", None)
+    if prediction_center_ra is None:
+        prediction_center_ra = center_ra
+    if prediction_center_dec is None:
+        prediction_center_dec = center_dec
+    prediction_center_ra = float(prediction_center_ra)
+    prediction_center_dec = float(prediction_center_dec)
     canonical_query = (
         round(center_ra, 7) == round(CANONICAL_QUERY_RA_DEG, 7)
         and round(center_dec, 7) == round(CANONICAL_QUERY_DEC_DEG, 7)
@@ -294,7 +302,10 @@ def validate(args):
         if separation > radius_arcsec:
             continue
         if strict_nonrecurring_duplicate(row, r_prefixes, g_prefixes)["accepted"]:
-            exact_rows.append((row, separation))
+            _, _, prediction_separation = tangent_offsets_arcsec(
+                row["RAJ2000"], row["DEJ2000"], prediction_center_ra, prediction_center_dec
+            )
+            exact_rows.append((row, separation, prediction_separation))
         if broad_nonrecurring_duplicate(row, lookup):
             r_cover, g_cover, duplicate_covered = point_duplicate_coverage(
                 float(row["RAJ2000"]), float(row["DEJ2000"]), r_frames, g_frames, args.time_span_minutes,
@@ -303,9 +314,9 @@ def validate(args):
                 broad_rows_accepted.append((row, separation, r_cover, g_cover))
     if not exact_rows:
         raise RuntimeError("no exact target-frame strict duplicate source was found in the population-control cone")
-    exact_rows.sort(key=lambda item: item[1])
-    candidate, candidate_separation = exact_rows[0]
-    exact_background = [row for row, _ in exact_rows[1:]]
+    exact_rows.sort(key=lambda item: item[2])
+    candidate, candidate_separation, candidate_prediction_separation = exact_rows[0]
+    exact_background = [row for row, _, _ in exact_rows[1:]]
 
     broad_all = []
     for row, separation, r_cover, g_cover in broad_rows_accepted:
@@ -331,17 +342,17 @@ def validate(args):
     exact_control = density_control(
         len(exact_background),
         coverage["target_overlap_area_arcsec2"],
-        candidate_separation,
+        candidate_prediction_separation,
     )
     broad_control = density_control(
         len(broad_background),
         coverage["duplicate_area_arcsec2"],
-        candidate_separation,
+        candidate_prediction_separation,
     )
     magnitude_control = density_control(
         len(magnitude_matched),
         coverage["duplicate_area_arcsec2"],
-        candidate_separation,
+        candidate_prediction_separation,
     )
 
     background_summaries = []
@@ -383,6 +394,10 @@ def validate(args):
             "catalog_votable_sha256": sha256_file(catalog_path),
         },
         "metadata": {"path": str(sqlite_path), "source": metadata_source},
+        "moving_prediction_center": {
+            "center_ra_deg": prediction_center_ra,
+            "center_dec_deg": prediction_center_dec,
+        },
         "catalog_query": {
             "center_ra_deg": center_ra,
             "center_dec_deg": center_dec,
@@ -403,6 +418,7 @@ def validate(args):
         "candidate": {
             **catalog_row_summary(candidate),
             "separation_from_query_center_arcsec": float(candidate_separation),
+            "separation_from_moving_prediction_arcsec": float(candidate_prediction_separation),
             "weighted_ru_mag": float(target_ru),
         },
         "magnitude_window": {
@@ -453,6 +469,10 @@ def main():
         query = catalog_metrics["catalog_query"]
         args.center_ra = float(query["center_ra_deg"])
         args.center_dec = float(query["center_dec_deg"])
+        prediction_center = catalog_metrics.get("posterior_prediction_center") or {}
+        if "ra_deg" in prediction_center and "dec_deg" in prediction_center:
+            args.prediction_center_ra = float(prediction_center["ra_deg"])
+            args.prediction_center_dec = float(prediction_center["dec_deg"])
     validate(args)
 
 

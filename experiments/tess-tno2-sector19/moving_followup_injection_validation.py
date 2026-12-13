@@ -100,12 +100,21 @@ def load_scan_state(fits_path, metrics_path, workdir, label, epoch_label, window
     }
 
 
+def validate_manifest_scan_row(scan_row, metrics_path):
+    actual = sha256_file(metrics_path)
+    expected = scan_row.get("scan_metrics_sha256")
+    if actual != expected:
+        raise ValueError(f"execution scan metrics hash does not match manifest row: {metrics_path}")
+    return actual
+
+
 def _load_followup_state(job):
     acquisition, plan, scan_row = job
     label = scan_row["epoch_label"]
     window_index = int(scan_row["window_index"])
     metrics_path = Path(scan_row["scan_metrics_path"])
     workdir = metrics_path.resolve().parent.parent
+    validate_manifest_scan_row(scan_row, metrics_path)
     scan_metrics = json.loads(metrics_path.read_text())
     validate_acquisition_lineage(
         acquisition, plan, scan_metrics, acquisition["fits_path"], label, window_index,

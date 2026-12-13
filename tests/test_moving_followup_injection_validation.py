@@ -166,3 +166,13 @@ def test_moving_followup_injection_artifact_documents_coverage_dominant_scan_fai
     assert len(failed_epochs) == 16
     assert len(high_snr) == 15
     assert len(split_high_snr) == 13
+
+
+def test_validate_manifest_scan_row_rejects_stale_scan_metrics(tmp_path):
+    metrics = tmp_path / "metrics.json"
+    metrics.write_text("{}")
+    row = {"scan_metrics_sha256": harness.sha256_file(metrics)}
+    assert harness.validate_manifest_scan_row(row, metrics) == row["scan_metrics_sha256"]
+    row["scan_metrics_sha256"] = "0" * 64
+    with pytest.raises(ValueError, match="does not match manifest"):
+        harness.validate_manifest_scan_row(row, metrics)

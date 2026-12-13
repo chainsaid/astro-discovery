@@ -37,14 +37,23 @@ def compact_write(payload, path):
     Path(path).write_text(json.dumps(payload, sort_keys=True, separators=(",", ":"), allow_nan=False) + "\n", encoding="utf-8")
 
 
-def production_detection(scan_metrics, candidate_rank=1):
-    rows = scan_metrics.get("post_selection_consistency_filtered_candidates") or []
+def production_detection(scan_metrics, candidate_rank=1, candidate_population="consistency_filtered"):
+    if candidate_population == "consistency_filtered":
+        rows = scan_metrics.get("post_selection_consistency_filtered_candidates") or []
+        missing_rows_error = "scan metrics lack post-selection consistency-filtered candidates"
+        missing_rank_error = f"scan metrics lack consistency-filtered candidate rank {candidate_rank}"
+    elif candidate_population == "scan_state":
+        rows = scan_metrics.get("post_selection_candidate_matched_calibrations") or []
+        missing_rows_error = "scan metrics lack post-selection scan-state candidates"
+        missing_rank_error = f"scan metrics lack scan-state candidate rank {candidate_rank}"
+    else:
+        raise ValueError(f"unknown candidate population: {candidate_population}")
     if not rows:
-        raise ValueError("scan metrics lack post-selection consistency-filtered candidates")
+        raise ValueError(missing_rows_error)
     for row in rows:
         if int(row.get("rank", -1)) == int(candidate_rank):
             return {key: row[key] for key in ("rank", "x", "y", "vx", "vy")}
-    raise ValueError(f"scan metrics lack consistency-filtered candidate rank {candidate_rank}")
+    raise ValueError(missing_rank_error)
 
 
 def validate_observer_path_lineage(scan_metrics, context):
@@ -109,7 +118,8 @@ def load_scan_inputs(scan_metrics_path, fits_path, gaia_cache_path, residual_cac
 
 
 def response_input_identity(scan_metrics_path, fits_path, gaia_cache_path, residual_cache_path, candidate_rank,
-                            velocity_step, velocity_halfwidth, rho_min, rho_max, rho_step):
+                            velocity_step, velocity_halfwidth, rho_min, rho_max, rho_step,
+                            candidate_population="consistency_filtered"):
     return {
         "response_code_fingerprint": scan_code_fingerprint(Path(__file__).resolve()),
         "scan_metrics_sha256": sha256_file(scan_metrics_path),
@@ -117,6 +127,7 @@ def response_input_identity(scan_metrics_path, fits_path, gaia_cache_path, resid
         "gaia_cache_sha256": sha256_file(gaia_cache_path),
         "residual_cache_sha256": sha256_file(residual_cache_path),
         "candidate_rank": int(candidate_rank),
+        "candidate_population": candidate_population,
         "velocity_step_px_day": float(velocity_step),
         "velocity_halfwidth_px_day": float(velocity_halfwidth),
         "rho_min_au": float(rho_min),
@@ -154,7 +165,8 @@ def write_stable_response(payload, path):
 
 def emit_tracklet_response(scan_metrics_path, fits_path, gaia_cache_path, residual_cache_path, ephemeris_cache_dir,
                            out_path, candidate_rank=1, velocity_step=0.005, velocity_halfwidth=0.12,
-                           rho_min=20.0, rho_max=160.0, rho_step=5.0, force=False):
+                           rho_min=20.0, rho_max=160.0, rho_step=5.0, force=False,
+                           candidate_population="consistency_filtered"):
     """Measure or reuse a lineage-bound local response artifact for one scan candidate."""
     scan_metrics_path = Path(scan_metrics_path)
     fits_path = Path(fits_path)
@@ -168,10 +180,13 @@ def emit_tracklet_response(scan_metrics_path, fits_path, gaia_cache_path, residu
     identity = response_input_identity(
         scan_metrics_path, fits_path, gaia_cache_path, residual_cache_path, candidate_rank,
         velocity_step, velocity_halfwidth, rho_min, rho_max, rho_step,
+        candidate_population=candidate_population,
     )
     if not force and response_artifact_matches(out_path, identity):
         return json.loads(out_path.read_text()), False
-    detection = production_detection(scan_metrics, candidate_rank=candidate_rank)
+    detection = production_detection(
+        scan_metrics, candidate_rank=candidate_rank, candidate_population=candidate_population,
+    )
     rho_grid = np.arange(float(rho_min), float(rho_max) + float(rho_step) / 2.0, float(rho_step))
     payload = blind_search.json_ready({
         "schema": "astro-moving-followup-tracklet-response-v1",

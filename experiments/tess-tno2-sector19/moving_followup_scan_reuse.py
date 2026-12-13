@@ -36,6 +36,8 @@ def scan_derived_target_epochs(target_scan_specs):
     rows = {}
     for label, spec in sorted(target_scan_specs.items()):
         scan_metrics = json.loads(Path(spec["scan_path"]).read_text())
+        if scan_metrics.get("pixel_scale_deg") is None:
+            raise ValueError(f"target scan metrics missing pixel_scale_deg: {spec['scan_path']}")
         rows[label] = {
             "sector": int(scan_metrics["sector"]),
             "reference_epoch_btjd": float(scan_metrics["reference_epoch_btjd"]),
@@ -74,13 +76,15 @@ def load_existing_scan_epoch(label, scan_path, fits_path, tangent_reference):
 
 def evaluate_preexisting_scan_link(discovery_scan_path, discovery_fits_path, target_scan_specs,
                                    ephemeris_cache_dir, rho_grid, candidate_rank=1, out_path=None,
-                                   tracklet_response_path=None):
+                                   tracklet_response_path=None, candidate_population="consistency_filtered"):
     discovery_scan_path = Path(discovery_scan_path)
     discovery_fits_path = Path(discovery_fits_path)
     discovery_scan = json.loads(discovery_scan_path.read_text())
     discovery_fits_hash = validate_scan_fits_lineage(discovery_scan, discovery_fits_path)
     discovery_wcs = load_wcs(discovery_fits_path)
-    discovery = production_detection(discovery_scan, candidate_rank=candidate_rank)
+    discovery = production_detection(
+        discovery_scan, candidate_rank=candidate_rank, candidate_population=candidate_population,
+    )
     tangent_reference = {"ra_deg": float(discovery_scan["center_ra"]), "dec_deg": float(discovery_scan["center_dec"])}
 
     discovery_sector = int(discovery_scan["sector"])
@@ -186,13 +190,17 @@ def evaluate_preexisting_scan_link(discovery_scan_path, discovery_fits_path, tar
 
 
 def infer_response_rho_grid(discovery_scan_path, discovery_fits_path, gaia_cache_path, residual_cache_path,
-                            ephemeris_cache_dir, response_path, candidate_rank=1):
+                            ephemeris_cache_dir, response_path, candidate_rank=1,
+                            candidate_population="consistency_filtered"):
     response, _ = emit_tracklet_response(
         discovery_scan_path, discovery_fits_path, gaia_cache_path, residual_cache_path, ephemeris_cache_dir,
         response_path, candidate_rank=candidate_rank, force=False,
+        candidate_population=candidate_population,
     )
     scan_metrics = json.loads(Path(discovery_scan_path).read_text())
-    detection = production_detection(scan_metrics, candidate_rank=candidate_rank)
+    detection = production_detection(
+        scan_metrics, candidate_rank=candidate_rank, candidate_population=candidate_population,
+    )
     _, rho_grid = circular_distance_and_grid(
         detection, scan_metrics, response["velocity_response"]["linearized_covariance_px_day2"],
     )

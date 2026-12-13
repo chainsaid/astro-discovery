@@ -173,12 +173,20 @@ def acquisition_cost_exceeds(cost, max_windows=None, max_pixels_per_cadence=None
     return reasons
 
 
+def acquisition_cache_candidates(cache_root):
+    cache_root = Path(cache_root)
+    candidates = [cache_root / "moving-followup-execution-manifest.json"]
+    candidates.extend(sorted(cache_root.glob("moving-followup-execution-*-manifest.json")))
+    candidates.extend(sorted(cache_root.glob("*/moving-followup-execution-*-manifest.json")))
+    return candidates
+
+
 def execute_or_reuse_acquisitions(plan_payload, plan_path, output_root, cache_root=CACHE_EXECUTION_ROOT,
-                                  acquire_workers=2, scan_workers=1, scan_args=None):
+                                  acquire_workers=2, scan_workers=1, scan_args=None, extra_cache_roots=None):
     output_root = Path(output_root)
-    cache_manifest = Path(cache_root) / "moving-followup-execution-manifest.json"
-    cache_candidates = [cache_manifest]
-    cache_candidates.extend(sorted(output_root.glob("moving-followup-execution-*-manifest.json")))
+    cache_candidates = []
+    for root in [cache_root, output_root, *(extra_cache_roots or [])]:
+        cache_candidates.extend(acquisition_cache_candidates(root))
     for candidate in cache_candidates:
         if execution_manifest_matches_plan(candidate, plan_payload):
             return load_json(candidate), candidate, True
@@ -229,12 +237,20 @@ def mosaic_execution_manifest_matches(manifest_path, source_manifest_path, scan_
     )
 
 
+def mosaic_cache_candidates(cache_root):
+    cache_root = Path(cache_root)
+    candidates = [cache_root / "moving-followup-mosaic-execution-manifest.json"]
+    candidates.extend(sorted(cache_root.glob("mosaic-execution-*/moving-followup-mosaic-execution-manifest.json")))
+    candidates.extend(sorted(cache_root.glob("*/mosaic-execution-*/moving-followup-mosaic-execution-manifest.json")))
+    return candidates
+
+
 def execute_or_reuse_mosaic(source_manifest_path, output_root, cache_root=CACHE_MOSAIC_ROOT, scan_args=None,
-                            scan_workers=1):
+                            scan_workers=1, extra_cache_roots=None):
     output_root = Path(output_root)
-    cache_manifest = Path(cache_root) / "moving-followup-mosaic-execution-manifest.json"
-    cache_candidates = [cache_manifest]
-    cache_candidates.extend(sorted(output_root.glob("mosaic-execution-*/moving-followup-mosaic-execution-manifest.json")))
+    cache_candidates = []
+    for root in [cache_root, output_root, *(extra_cache_roots or [])]:
+        cache_candidates.extend(mosaic_cache_candidates(root))
     for candidate in cache_candidates:
         if mosaic_execution_manifest_matches(candidate, source_manifest_path, scan_args):
             return execute_mosaic_scans(
@@ -277,13 +293,15 @@ def write_stable_validation(payload, path):
 def link_closed_loop(plan_path, source_manifest_path, mosaic_manifest_path,
                      discovery_scan_path=DISCOVERY_SCAN, discovery_fits_path=DISCOVERY_FITS,
                      ephemeris_cache_dir=EPHEMERIS_CACHE, chain_metrics_path=None, candidate_rank=1,
-                     original_scan_paths=None):
+                     original_scan_paths=None, candidate_population="consistency_filtered"):
     plan = load_json(plan_path)
     tangent_reference = plan_tangent_reference(plan)
     discovery_scan = load_json(discovery_scan_path)
     discovery_fits_hash = validate_scan_fits_lineage(discovery_scan, discovery_fits_path)
     discovery_wcs = load_wcs(discovery_fits_path)
-    discovery = production_detection(discovery_scan, candidate_rank=candidate_rank)
+    discovery = production_detection(
+        discovery_scan, candidate_rank=candidate_rank, candidate_population=candidate_population,
+    )
     loaded = load_mosaic_candidates(mosaic_manifest_path, source_manifest_path, tangent_reference)
     candidates_by_epoch = loaded[1]
     target_scans = loaded[2]
@@ -391,9 +409,10 @@ def run_closed_loop(output_root=DEFAULT_OUTPUT_ROOT, discovery_scan_path=DISCOVE
                     discovery_fits_path=DISCOVERY_FITS, gaia_cache_path=DISCOVERY_GAIA_CACHE,
                     residual_cache_path=DISCOVERY_RESIDUAL_CACHE, ephemeris_cache_dir=EPHEMERIS_CACHE,
                     target_epochs=None, cache_execution_root=CACHE_EXECUTION_ROOT,
-                    cache_mosaic_root=CACHE_MOSAIC_ROOT, chain_metrics_path=None,
+                    cache_mosaic_root=CACHE_MOSAIC_ROOT, extra_cache_roots=None, chain_metrics_path=None,
                     original_scan_paths=None, candidate_rank=1, scan_args=None, acquire_workers=2,
-                    scan_workers=1, force_response=False, max_windows=None, max_pixels_per_cadence=None):
+                    scan_workers=1, force_response=False, max_windows=None, max_pixels_per_cadence=None,
+                    candidate_population="consistency_filtered"):
     started = time.time()
     for name, value in (("max_windows", max_windows), ("max_pixels_per_cadence", max_pixels_per_cadence)):
         if value is not None and int(value) < 1:
@@ -405,10 +424,13 @@ def run_closed_loop(output_root=DEFAULT_OUTPUT_ROOT, discovery_scan_path=DISCOVE
     response, response_recomputed = emit_tracklet_response(
         discovery_scan_path, discovery_fits_path, gaia_cache_path, residual_cache_path, ephemeris_cache_dir,
         canonical_response_path, candidate_rank=candidate_rank, force=force_response,
+        candidate_population=candidate_population,
     )
     response_path = content_addressed_copy(canonical_response_path, "tracklet-response")
     discovery_scan = load_json(discovery_scan_path)
-    detection = production_detection(discovery_scan, candidate_rank=candidate_rank)
+    detection = production_detection(
+        discovery_scan, candidate_rank=candidate_rank, candidate_population=candidate_population,
+    )
     discovery_wcs = load_wcs(discovery_fits_path)
     target_epochs = target_epochs or default_target_epochs(original_scan_paths)
     refs = [float(discovery_scan["reference_epoch_btjd"])]
@@ -467,6 +489,7 @@ def run_closed_loop(output_root=DEFAULT_OUTPUT_ROOT, discovery_scan_path=DISCOVE
                 "response_plan_sha256": sha256_file(plan_path),
                 "response_plan_file": plan_path.name,
                 "candidate_rank": int(candidate_rank),
+                "candidate_population": candidate_population,
             },
             "execution": {
                 "scan_args": scan_args,
@@ -504,6 +527,7 @@ def run_closed_loop(output_root=DEFAULT_OUTPUT_ROOT, discovery_scan_path=DISCOVE
         source_manifest, source_manifest_path, acquisition_cache_hit = execute_or_reuse_acquisitions(
             plan_payload, plan_path, output_root, cache_root=cache_execution_root,
             acquire_workers=acquire_workers, scan_workers=scan_workers, scan_args=scan_args,
+            extra_cache_roots=extra_cache_roots,
         )
     except PlannedWindowCoverageError as exc:
         payload = blind_search.json_ready({
@@ -517,6 +541,7 @@ def run_closed_loop(output_root=DEFAULT_OUTPUT_ROOT, discovery_scan_path=DISCOVE
                 "response_plan_sha256": sha256_file(plan_path),
                 "response_plan_file": plan_path.name,
                 "candidate_rank": int(candidate_rank),
+                "candidate_population": candidate_population,
             },
             "execution": {
                 "scan_args": scan_args,
@@ -554,7 +579,7 @@ def run_closed_loop(output_root=DEFAULT_OUTPUT_ROOT, discovery_scan_path=DISCOVE
         return payload
     mosaic_manifest, mosaic_manifest_path, mosaic_cache_hit = execute_or_reuse_mosaic(
         source_manifest_path, output_root, cache_root=cache_mosaic_root,
-        scan_args=scan_args, scan_workers=scan_workers,
+        scan_args=scan_args, scan_workers=scan_workers, extra_cache_roots=extra_cache_roots,
     )
     for scan_row in mosaic_manifest["scans"]:
         label = scan_row["epoch_label"]
@@ -570,6 +595,7 @@ def run_closed_loop(output_root=DEFAULT_OUTPUT_ROOT, discovery_scan_path=DISCOVE
         chain_metrics_path=chain_metrics_path,
         candidate_rank=candidate_rank,
         original_scan_paths=original_scan_paths,
+        candidate_population=candidate_population,
     )
     payload = blind_search.json_ready({
         "schema": "astro-moving-followup-closed-loop-validation-v1",
@@ -584,6 +610,7 @@ def run_closed_loop(output_root=DEFAULT_OUTPUT_ROOT, discovery_scan_path=DISCOVE
             "source_execution_manifest_sha256": sha256_file(source_manifest_path),
             "mosaic_execution_manifest_sha256": sha256_file(mosaic_manifest_path),
             "candidate_rank": int(candidate_rank),
+            "candidate_population": candidate_population,
         },
         "execution": {
             "scan_args": scan_args,

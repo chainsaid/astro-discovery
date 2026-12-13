@@ -313,10 +313,11 @@ def test_link_closed_loop_returns_explicit_no_complete_chain(tmp_path):
         {}, {"s73": []}, {"s73": {"reference_epoch_btjd": 2400.0}}, {"s73": object()},
         {"s73": ["scan-hash"]}, [], {"s73": [10, 10]}, {"s73": {}},
     )
-    with mock.patch("moving_followup_closed_loop.load_mosaic_candidates", return_value=loaded),             mock.patch("moving_followup_closed_loop.load_wcs", return_value=object()),             mock.patch("moving_followup_closed_loop.production_detection", return_value={"rank": 1}),             mock.patch("moving_followup_closed_loop.TessEphemeris.load_windows", return_value=object()):
+    with mock.patch("moving_followup_closed_loop.load_mosaic_candidates", return_value=loaded),             mock.patch("moving_followup_closed_loop.load_wcs", return_value=object()),             mock.patch("moving_followup_closed_loop.production_detection", return_value={"rank": 1}) as detection_mock,             mock.patch("moving_followup_closed_loop.TessEphemeris.load_windows", return_value=object()):
         result = link_closed_loop(plan, tmp_path / "source.json", tmp_path / "mosaic.json",
                                   discovery_scan_path=scan, discovery_fits_path=fits,
-                                  ephemeris_cache_dir=tmp_path)
+                                  ephemeris_cache_dir=tmp_path, candidate_population="scan_state")
+    assert detection_mock.call_args.kwargs["candidate_population"] == "scan_state"
     assert result["selected_chain"] is None
     assert result["post_selection_chain_scorecard"] is None
     assert result["chain_outcome"] == {
@@ -466,6 +467,71 @@ def test_output_root_mosaic_manifest_reused_across_plan_hash(tmp_path, monkeypat
     loaded, path, cache_hit = execute_or_reuse_mosaic(
         source, tmp_path / "out", cache_root=tmp_path / "missing-cache",
         scan_args=["--epsf-solver", "fast-normal-equations-v1"],
+    )
+    assert cache_hit
+    assert path == manifest_path
+    assert loaded == manifest
+
+
+def test_extra_execution_cache_root_reused(tmp_path, monkeypatch):
+    plan = {"epochs": {"s61": {"sector": 61, "cutout_size_px": 85, "windows": [planned_window(0, 118.6, 6.7)]}}}
+    row = planned_acquisition_inputs(plan)[0]
+    external = tmp_path / "external"
+    hop = external / "hop-01-s61-rank-1"
+    hop.mkdir(parents=True)
+    fits_path = external / "cutout.fits"
+    fits_path.write_bytes(b"fits")
+    manifest = {
+        "acquisitions": [{
+            "epoch_label": row["epoch_label"],
+            "window_index": row["window_index"],
+            "fits_path": str(fits_path),
+            "fits_bytes": fits_path.stat().st_size,
+            "inputs": {"sector": row["sector"], "ra_deg": row["ra_deg"], "dec_deg": row["dec_deg"], "size_px": row["size_px"]},
+        }]
+    }
+    manifest_path = hop / "moving-followup-execution-shared-manifest.json"
+    manifest_path.write_text(json.dumps(manifest))
+
+    def forbidden_execute(*args, **kwargs):
+        raise AssertionError("shared acquisition cache was not reused")
+
+    monkeypatch.setattr("moving_followup_closed_loop.execute_plan", forbidden_execute)
+    loaded, path, cache_hit = execute_or_reuse_acquisitions(
+        plan, tmp_path / "plan.json", tmp_path / "out", cache_root=tmp_path / "missing-cache",
+        extra_cache_roots=[external],
+    )
+    assert cache_hit
+    assert path == manifest_path
+    assert loaded == manifest
+
+
+def test_extra_mosaic_cache_root_reused_from_external_namespace(tmp_path, monkeypatch):
+    import hashlib
+
+    source = tmp_path / "source.json"
+    source.write_bytes(b"{}")
+    source_hash = hashlib.sha256(b"{}").hexdigest()
+    external = tmp_path / "external"
+    mosaic_root = external / "hop-01-s61-rank-1" / "mosaic-execution-old"
+    mosaic_root.mkdir(parents=True)
+    manifest_path = mosaic_root / "moving-followup-mosaic-execution-manifest.json"
+    manifest = {
+        "source_execution_manifest_sha256": source_hash,
+        "scan_args": ["scan-arg"],
+        "scans": [{"scan_metrics_path": str(mosaic_root / "scan" / "metrics.json")}],
+    }
+    manifest_path.write_text(json.dumps(manifest))
+    monkeypatch.setattr("moving_followup_closed_loop.mosaic_cache_scans_current", lambda cached, args: True)
+
+    def reuse_execute(source_manifest, output_root, **kwargs):
+        assert output_root == mosaic_root
+        return manifest
+
+    monkeypatch.setattr("moving_followup_closed_loop.execute_mosaic_scans", reuse_execute)
+    loaded, path, cache_hit = execute_or_reuse_mosaic(
+        source, tmp_path / "new-output", cache_root=tmp_path / "missing-cache",
+        scan_args=["scan-arg"], extra_cache_roots=[external],
     )
     assert cache_hit
     assert path == manifest_path

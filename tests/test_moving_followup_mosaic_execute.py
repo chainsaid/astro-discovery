@@ -4,7 +4,13 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "experiments" / "tess-tno2-sector19"))
 
-from moving_followup_mosaic_execute import group_acquisitions, mosaic_epoch_dirname, mosaic_manifest_filename, mosaic_sidecar_matches
+from moving_followup_mosaic_execute import (
+    group_acquisitions,
+    mosaic_epoch_dirname,
+    mosaic_manifest_filename,
+    mosaic_sidecar_matches,
+    write_stable_manifest,
+)
 
 
 def test_group_acquisitions_sorts_windows_by_epoch():
@@ -102,3 +108,17 @@ def test_validate_mosaic_plan_lineage_rejects_unrelated_plan(tmp_path):
     plan.write_text(json.dumps({"rho_grid_au": [50.0]}))
     with pytest.raises(ValueError, match="does not match the plan"):
         validate_mosaic_plan_lineage(plan, source)
+
+
+def test_write_stable_manifest_preserves_cache_identity_across_runtime_changes(tmp_path):
+    path = tmp_path / "manifest.json"
+    first = {"artifact_type": "x", "scans": [{"epoch_label": "s59"}], "runtime_seconds": 1.0}
+    second = {"artifact_type": "x", "scans": [{"epoch_label": "s59"}], "runtime_seconds": 99.0}
+    written = write_stable_manifest(first, path)
+    first_bytes = path.read_bytes()
+    cached = write_stable_manifest(second, path)
+    assert cached == written
+    assert path.read_bytes() == first_bytes
+    changed = write_stable_manifest({**second, "scans": [{"epoch_label": "s73"}]}, path)
+    assert changed["scans"] == [{"epoch_label": "s73"}]
+    assert path.read_bytes() != first_bytes

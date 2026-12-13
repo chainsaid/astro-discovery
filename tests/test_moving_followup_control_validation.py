@@ -58,6 +58,8 @@ def test_default_control_output_is_scan_unit_specific():
     assert control_validation.default_control_output("mosaic").name == "moving-followup-mosaic-control-validation.json"
     alternate = Path("moving-followup-mosaic-execution-bin2p5h-manifest.json")
     assert control_validation.default_control_output("mosaic", mosaic_manifest_path=alternate).name == "moving-followup-mosaic-control-bin2p5h-validation.json"
+    strict = Path("moving-followup-mosaic-execution-strict/moving-followup-mosaic-execution-manifest.json")
+    assert control_validation.default_control_output("mosaic", mosaic_manifest_path=strict).name == "moving-followup-mosaic-control-strict-validation.json"
 
 
 def test_mosaic_control_inputs_use_supplied_manifest_paths(monkeypatch, tmp_path):

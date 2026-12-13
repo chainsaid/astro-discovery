@@ -184,14 +184,22 @@ def assemble_binned_mosaic(tile_paths, out_fits, sidecar_path, bin_hours=3.0):
 
 
 def mosaic_execution_manifest_variant(manifest_path):
-    name = Path(manifest_path).name
+    path = Path(manifest_path)
+    name = path.name
     prefix = "moving-followup-mosaic-execution"
     suffix = "-manifest.json"
+    parent = path.parent.name
+    parent_variant = ""
+    if parent and parent != "." and parent != prefix:
+        parent_variant = "-" + parent.removeprefix(prefix + "-").replace("_", "-")
     if name == prefix + suffix:
-        return ""
+        return parent_variant
+    name_variant = ""
     if name.startswith(prefix + "-") and name.endswith(suffix):
-        return name[len(prefix):-len(suffix)]
-    return "-" + Path(manifest_path).stem.replace("_", "-")
+        name_variant = name[len(prefix):-len(suffix)]
+    else:
+        name_variant = "-" + path.stem.replace("_", "-")
+    return name_variant + parent_variant
 
 
 def validate_mosaic_plan_lineage(plan_path, source_manifest_path):

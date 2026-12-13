@@ -1,12 +1,12 @@
 {
-  "algorithm": "Select production consistency-filtered scan candidates by rank, derive target epochs directly from target scan metrics when available, schedule each candidate either through zero-acquisition preexisting-scan triage or through the scan-response-plan-acquire-mosaic-link closed loop using an oriented parallax velocity grid in an isolated output namespace, enforce window-count/requested-pixel cost policy before TESScut acquisition, and write a compact batch ledger whose per-candidate outcomes are explicit. Truth remains post-selection scoring only; internal errors are operational evidence rather than scientific non-detections. Planned window-center sector coverage is validated before any uncached TESScut download so geometrically unexecutable plans become explicit target_coverage_incomplete outcomes rather than ambiguous internal errors.",
+  "algorithm": "Select production consistency-filtered scan candidates by rank, derive target epochs and pixel scales directly from target scan metrics when available, schedule each candidate either through zero-acquisition preexisting-scan triage or through the scan-response-plan-acquire-mosaic-link closed loop using an oriented parallax velocity grid in an isolated output namespace, enforce window-count/requested-pixel cost policy before TESScut acquisition, and write a compact batch ledger whose per-candidate outcomes are explicit. Truth remains post-selection scoring only; internal errors are operational evidence rather than scientific non-detections. Planned window-center sector coverage is validated before any uncached TESScut download so geometrically unexecutable plans become explicit target_coverage_incomplete outcomes rather than ambiguous internal errors.",
   "capabilities": [
     "batch-candidate-scheduling",
     "production-rank-selection",
     "pre-acquisition-cost-caps",
     "explicit-no-chain-outcomes",
     "candidate-error-isolation",
-    "scan-derived-target-epochs",
+    "scan-derived-target-epochs-and-scales",
     "preexisting-scan-reuse-mode",
     "chain-quality-triage-propagation",
     "pre-download-target-sector-coverage-validation"

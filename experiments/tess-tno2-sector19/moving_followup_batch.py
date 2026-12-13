@@ -18,6 +18,7 @@ from moving_followup_closed_loop import (  # noqa: E402
     DISCOVERY_SCAN,
     EPHEMERIS_CACHE,
     default_target_epochs,
+    content_addressed_copy,
     parse_target_epoch_spec,
     run_closed_loop,
 )
@@ -139,7 +140,10 @@ def run_candidate_batch(output_root=DEFAULT_BATCH_OUTPUT_ROOT, discovery_scan_pa
                 max_windows=max_windows,
                 max_pixels_per_cadence=max_pixels_per_cadence,
             )
-            outcomes.append(outcome_from_payload(payload, validation_path))
+            immutable_validation_path = content_addressed_copy(
+                validation_path, "moving-followup-closed-loop-validation",
+            )
+            outcomes.append(outcome_from_payload(payload, immutable_validation_path))
         except Exception as exc:  # batch isolation: one candidate must not erase other outcomes
             if not continue_on_error:
                 raise

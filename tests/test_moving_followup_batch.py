@@ -70,6 +70,9 @@ def test_batch_preserves_candidate_outcomes_and_isolates_errors(tmp_path):
         if rank == 2:
             raise RuntimeError("acquisition failed")
         status = "linked" if rank == 1 else "cost_skipped"
+        validation = kwargs["output_root"] / "moving-followup-closed-loop-validation.json"
+        validation.parent.mkdir(parents=True, exist_ok=True)
+        validation.write_text(json.dumps({"candidate_rank": rank, "status": status}))
         return {
             "inputs": {"candidate_rank": rank},
             "chain_outcome": {"status": status, "reason": None if status == "linked" else "cost"},
@@ -92,6 +95,9 @@ def test_batch_preserves_candidate_outcomes_and_isolates_errors(tmp_path):
     assert [row["candidate_rank"] for row in payload["outcomes"]] == [1, 2, 3]
     assert payload["outcomes"][1]["status"] == "internal_error"
     assert "acquisition failed" in payload["outcomes"][1]["reason"]
+    rank1_path = Path(payload["outcomes"][0]["validation_path"])
+    assert rank1_path.name.startswith("moving-followup-closed-loop-validation-")
+    assert json.loads((tmp_path / "batch" / rank1_path).read_text())["candidate_rank"] == 1
     artifact = tmp_path / "batch" / "moving-followup-candidate-batch.json"
     assert json.loads(artifact.read_text())["status_counts"] == payload["status_counts"]
 

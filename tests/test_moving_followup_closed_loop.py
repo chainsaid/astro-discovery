@@ -11,7 +11,7 @@ from moving_followup_closed_loop import (
     parse_target_epoch_spec,
     planned_acquisition_inputs,
 )
-from moving_followup_replan import plan_tangent_reference
+from moving_followup_replan import plan_response_followup, plan_tangent_reference
 from moving_followup_response import write_stable_response
 
 
@@ -152,3 +152,23 @@ def test_mosaic_cache_requires_matching_scan_args(tmp_path):
     assert calls
     assert calls[0][0].name.startswith("mosaic-execution-")
     assert calls[0][1] == ["--epsf-solver", "rank-revealing-gelsy"]
+
+
+def test_response_plan_rejects_duplicate_physical_target_epochs():
+    class NoPropagation:
+        pass
+
+    targets = {
+        "first": {"sector": 59, "reference_epoch_btjd": 2400.0},
+        "second": {"sector": 59, "reference_epoch_btjd": 2400.0},
+    }
+    try:
+        plan_response_followup(
+            {"x": 0, "y": 0, "vx": 0, "vy": 0, "rank": 1},
+            {"exact_observer_path": {"linear_slope_px_day": [0, 0], "reference_rho_au": 60}, "pixel_scale_deg": 0.005, "reference_epoch_btjd": 2000.0},
+            None, {"velocity_response": {"linearized_covariance_px_day2": [[1, 0], [0, 1]]}}, None, None, targets,
+        )
+    except ValueError as exc:
+        assert "double-count" in str(exc)
+    else:
+        raise AssertionError("duplicate physical target epochs were accepted")

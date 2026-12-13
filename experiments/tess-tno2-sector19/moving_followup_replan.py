@@ -82,6 +82,14 @@ def plan_response_followup(detection, scan_metrics, discovery_wcs, response, eph
                            distance_samples=5, systematic_margin_deg=0.0, include_two_body=True,
                            window_layout="tile", cutout_size_px=85, scan_margin_px=8,
                            edge_padding_px=1, rotation_guard_deg=10.0):
+    physical_epochs = {}
+    for label, target in sorted(target_epochs.items()):
+        key = (int(target["sector"]), float(target["reference_epoch_btjd"]))
+        if key in physical_epochs:
+            raise ValueError(
+                f"target epochs {physical_epochs[key]!r} and {label!r} duplicate sector/reference time and would double-count one observation"
+            )
+        physical_epochs[key] = label
     covariance = np.asarray(response["velocity_response"]["linearized_covariance_px_day2"], dtype=float)
     circular, rho_grid = circular_distance_and_grid(
         detection, scan_metrics, covariance,

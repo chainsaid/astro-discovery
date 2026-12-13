@@ -110,6 +110,21 @@ def execution_manifest_matches_plan(manifest_path, plan_payload):
     )
 
 
+
+
+def content_addressed_copy(path, prefix):
+    """Preserve an immutable copy of a canonical mutable artifact."""
+    path = Path(path)
+    digest = sha256_file(path)
+    target = path.with_name(f"{prefix}-{digest[:16]}.json")
+    if target.exists():
+        if sha256_file(target) != digest:
+            raise RuntimeError(f"content-addressed artifact collision or corruption: {target}")
+        return target
+    target.write_bytes(path.read_bytes())
+    return target
+
+
 def execute_or_reuse_acquisitions(plan_payload, plan_path, output_root, cache_root=CACHE_EXECUTION_ROOT,
                                   acquire_workers=2, scan_workers=1, scan_args=None):
     cache_manifest = Path(cache_root) / "moving-followup-execution-manifest.json"
@@ -277,11 +292,12 @@ def run_closed_loop(output_root=DEFAULT_OUTPUT_ROOT, discovery_scan_path=DISCOVE
     output_root = Path(output_root)
     output_root.mkdir(parents=True, exist_ok=True)
     scan_args = list(scan_args or DEFAULT_SCAN_ARGS)
-    response_path = output_root / "tracklet-response.json"
+    canonical_response_path = output_root / "tracklet-response.json"
     response, response_recomputed = emit_tracklet_response(
         discovery_scan_path, discovery_fits_path, gaia_cache_path, residual_cache_path, ephemeris_cache_dir,
-        response_path, candidate_rank=candidate_rank, force=force_response,
+        canonical_response_path, candidate_rank=candidate_rank, force=force_response,
     )
+    response_path = content_addressed_copy(canonical_response_path, "tracklet-response")
     discovery_scan = load_json(discovery_scan_path)
     detection = production_detection(discovery_scan, candidate_rank=candidate_rank)
     discovery_wcs = load_wcs(discovery_fits_path)
@@ -320,11 +336,12 @@ def run_closed_loop(output_root=DEFAULT_OUTPUT_ROOT, discovery_scan_path=DISCOVE
         edge_padding_px=planning_parameters["edge_padding_px"],
         rotation_guard_deg=planning_parameters["rotation_guard_deg"],
     )
-    plan_path = output_root / "moving-followup-response-plan.json"
+    canonical_plan_path = output_root / "moving-followup-response-plan.json"
     plan_payload = write_response_plan(
         discovery_scan_path, response_path, detection, discovery_scan, circular, rho_grid,
-        epoch_results, planning_parameters, plan_path,
+        epoch_results, planning_parameters, canonical_plan_path,
     )
+    plan_path = content_addressed_copy(canonical_plan_path, "moving-followup-response-plan")
     source_manifest, source_manifest_path, acquisition_cache_hit = execute_or_reuse_acquisitions(
         plan_payload, plan_path, output_root, cache_root=cache_execution_root,
         acquire_workers=acquire_workers, scan_workers=scan_workers, scan_args=scan_args,
@@ -355,7 +372,9 @@ def run_closed_loop(output_root=DEFAULT_OUTPUT_ROOT, discovery_scan_path=DISCOVE
             "discovery_scan_sha256": sha256_file(discovery_scan_path),
             "discovery_fits_sha256": link["discovery_fits_sha256"],
             "tracklet_response_sha256": sha256_file(response_path),
+            "tracklet_response_file": response_path.name,
             "response_plan_sha256": sha256_file(plan_path),
+            "response_plan_file": plan_path.name,
             "source_execution_manifest_sha256": sha256_file(source_manifest_path),
             "mosaic_execution_manifest_sha256": sha256_file(mosaic_manifest_path),
             "candidate_rank": int(candidate_rank),

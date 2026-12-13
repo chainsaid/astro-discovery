@@ -6,6 +6,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "experiments" / "tess-tno2-sector19"))
 
 from moving_followup_closed_loop import (
+    content_addressed_copy,
     execute_or_reuse_mosaic,
     execution_manifest_matches_plan,
     parse_target_epoch_spec,
@@ -106,7 +107,7 @@ def test_committed_closed_loop_regression_artifact():
     assert payload["post_selection_chain_scorecard"]["s73"]["velocity_error_px_day"] == 0.040000000000000036
     assert all(len(value) == 64 for key, value in payload["inputs"].items() if key.endswith("sha256"))
 
-    response = json.loads((root / "tracklet-response.json").read_text())
+    response = json.loads((root / payload["inputs"]["tracklet_response_file"]).read_text())
     assert response["schema"] == "astro-moving-followup-tracklet-response-v1"
     assert response["inputs"]["response_code_fingerprint"]
     assert response["velocity_response"]["linearized_sigma_px_day"] == [
@@ -114,7 +115,7 @@ def test_committed_closed_loop_regression_artifact():
         0.01573871708530024,
     ]
 
-    plan = json.loads((root / "moving-followup-response-plan.json").read_text())
+    plan = json.loads((root / payload["inputs"]["response_plan_file"]).read_text())
     assert plan["schema"] == "astro-moving-followup-response-plan-v1"
     assert plan["observer_path_lineage"]["reference_rho_au"] == 60.0
     assert plan["rho_grid_au"] == [
@@ -231,3 +232,16 @@ def test_mosaic_cache_requires_current_scan_execution(tmp_path):
     assert calls
     assert calls[0] != cache
     assert calls[0].name.startswith("mosaic-execution-")
+
+
+def test_content_addressed_copy_preserves_immutable_input(tmp_path):
+    source = tmp_path / "artifact.json"
+    source.write_text('{"a":1}')
+    first = content_addressed_copy(source, "artifact")
+    assert first.name.startswith("artifact-")
+    assert first.read_bytes() == source.read_bytes()
+    source.write_text('{"a":2}')
+    second = content_addressed_copy(source, "artifact")
+    assert second != first
+    assert first.read_text() == '{"a":1}'
+    assert content_addressed_copy(first, "artifact").name.startswith("artifact-")

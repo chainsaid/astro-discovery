@@ -64,7 +64,15 @@ def materialize_tesscut_download(download_result, out: str | Path) -> Path:
     return out
 
 
-def acquire_tess_cutout(ra_deg: float, dec_deg: float, size: int, sector: int, out: str | Path) -> Path:
+def normalize_tesscut_size(size):
+    if isinstance(size, (int, float)):
+        return int(size)
+    if len(size) != 2:
+        raise ValueError("rectangular TESScut size must be (height, width)")
+    return (int(size[0]), int(size[1]))
+
+
+def acquire_tess_cutout(ra_deg: float, dec_deg: float, size, sector: int, out: str | Path) -> Path:
     try:
         from astropy.coordinates import SkyCoord
         import astropy.units as u
@@ -81,7 +89,7 @@ def acquire_tess_cutout(ra_deg: float, dec_deg: float, size: int, sector: int, o
     with tempfile.TemporaryDirectory(prefix=".tesscut-download-", dir=out.parent) as download_dir:
         download = Tesscut.download_cutouts(
             coordinates=coordinates,
-            size=int(size),
+            size=normalize_tesscut_size(size),
             sector=int(sector),
             path=download_dir,
         )

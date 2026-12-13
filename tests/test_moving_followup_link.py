@@ -92,3 +92,26 @@ def test_acquisition_lineage_rejects_moved_window(tmp_path):
         assert "planned window" in str(exc)
     else:
         raise AssertionError("stale acquisition evidence was accepted for a moved window")
+
+
+def test_deduplicate_window_candidates_merges_close_positions():
+    first = {
+        "rank": 1, "ra_deg": 10.0, "dec_deg": 20.0, "raw_matched_filter_snr": 9.0,
+        "tangent_rate_deg_day": [0.001, 0.0], "epoch_label": "s59", "window_index": 0,
+    }
+    duplicate = dict(first, rank=2, ra_deg=10.0001, raw_matched_filter_snr=8.0, window_index=1)
+    distinct = dict(first, rank=3, ra_deg=10.1, raw_matched_filter_snr=7.0, window_index=1)
+    rows = link.deduplicate_window_candidates([first, duplicate, distinct])
+    assert len(rows) == 2
+    merged = next(row for row in rows if row["rank"] == 1)
+    assert merged["duplicate_member_count"] == 2
+    assert len(merged["duplicate_sources"]) == 2
+
+
+def test_deduplicate_window_candidates_rejects_same_position_different_rate():
+    first = {
+        "rank": 1, "ra_deg": 10.0, "dec_deg": 20.0, "raw_matched_filter_snr": 9.0,
+        "tangent_rate_deg_day": [0.001, 0.0], "epoch_label": "s59", "window_index": 0,
+    }
+    other = dict(first, rank=2, tangent_rate_deg_day=[0.002, 0.0], window_index=1)
+    assert len(link.deduplicate_window_candidates([first, other])) == 2

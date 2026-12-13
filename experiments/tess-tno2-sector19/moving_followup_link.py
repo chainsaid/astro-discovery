@@ -21,13 +21,18 @@ def validate_scan_fits_lineage(scan_metrics, fits_path):
     return actual
 
 
-def production_candidates(scan_metrics):
+def production_candidates(scan_metrics, require_consistency=True):
     rows = scan_metrics.get("post_selection_candidate_matched_calibrations") or []
-    return [
-        {key: row[key] for key in ("rank", "x", "y", "vx", "vy", "raw_matched_filter_snr")}
-        for row in rows
-        if (row.get("paper_consistency") or {}).get("passed")
-    ]
+    selected = []
+    for row in rows:
+        passed = bool((row.get("paper_consistency") or {}).get("passed"))
+        if require_consistency and not passed:
+            continue
+        selected.append({
+            **{key: row[key] for key in ("rank", "x", "y", "vx", "vy", "raw_matched_filter_snr")},
+            "paper_consistency_passed": passed,
+        })
+    return selected
 
 
 def invert_scan_state(candidate, scan_metrics, wcs, ephemeris, tangent_reference, distance_au):
@@ -111,3 +116,152 @@ def rank_target_candidates(discovery_candidate, discovery_scan, discovery_wcs,
         )
         rows.append({"candidate": candidate, "match": match})
     return sorted(rows, key=lambda row: (row["match"]["score"], int(row["candidate"]["rank"])))
+
+
+def angular_separation_deg(first, second):
+    cos_dec = np.cos(np.radians((first["dec_deg"] + second["dec_deg"]) / 2.0))
+    delta_ra = (float(first["ra_deg"]) - float(second["ra_deg"]) + 180.0) % 360.0 - 180.0
+    return float(np.hypot(delta_ra * cos_dec, float(first["dec_deg"]) - float(second["dec_deg"])))
+
+
+def tangent_rate_components(candidate):
+    rate = candidate.get("tangent_rate_deg_day")
+    if rate is None:
+        raise ValueError("candidate lacks tangent_rate_deg_day")
+    return np.array(rate, dtype=float)
+
+
+def deduplicate_window_candidates(candidates, position_tolerance_deg=0.03, rate_tolerance_deg_day=0.0004):
+    """Greedily merge duplicate detections of one object in overlapping windows."""
+    ordered = sorted(candidates, key=lambda row: -float(row.get("raw_matched_filter_snr", 0.0)))
+    groups = []
+    for candidate in ordered:
+        rate = tangent_rate_components(candidate)
+        match = None
+        for group in groups:
+            representative = group["representative"]
+            if angular_separation_deg(candidate, representative) <= float(position_tolerance_deg):
+                delta = np.linalg.norm(rate - tangent_rate_components(representative))
+                if delta <= float(rate_tolerance_deg_day):
+                    match = group
+                    break
+        if match is None:
+            groups.append({"representative": candidate, "members": [candidate]})
+        else:
+            match["members"].append(candidate)
+    rows = []
+    for group in groups:
+        representative = dict(group["representative"])
+        representative["duplicate_member_count"] = len(group["members"])
+        representative["duplicate_sources"] = [
+            {"epoch_label": row.get("epoch_label"), "window_index": row.get("window_index"), "rank": row.get("rank")}
+            for row in group["members"]
+        ]
+        rows.append(representative)
+    return rows
+
+
+def score_multiepoch_candidates(discovery_candidate, discovery_scan, discovery_wcs,
+                                candidates_by_epoch, target_scans, target_wcs,
+                                ephemeris, tangent_reference, rho_grid,
+                                position_tolerance_deg=0.25, rate_tolerance_deg_day=0.0003):
+    """Score epoch candidates under one shared rho hypothesis.
+
+    At each rho the best candidate is selected independently within each epoch;
+    the winning rho must minimize the sum across every required epoch. This avoids
+    the hidden inconsistency of letting different epochs choose different distances.
+    """
+    best = None
+    rho_score_curve = []
+    for rho in rho_grid:
+        discovery_state = invert_scan_state(
+            discovery_candidate, discovery_scan, discovery_wcs, ephemeris, tangent_reference, float(rho),
+        )
+        epoch_matches = {}
+        total = 0.0
+        for label, candidates in candidates_by_epoch.items():
+            epoch_best = None
+            for candidate in candidates:
+                candidate_scan = candidate.get("scan_metrics_object") or target_scans[label]
+                candidate_wcs = candidate.get("wcs_object") or target_wcs[label]
+                target_state = invert_scan_state(
+                    candidate, candidate_scan, candidate_wcs, ephemeris, tangent_reference, float(rho),
+                )
+                residual = state_residual(discovery_state, target_state)
+                score = (
+                    (residual["position_norm_deg"] / float(position_tolerance_deg)) ** 2
+                    + (residual["rate_norm_deg_day"] / float(rate_tolerance_deg_day)) ** 2
+                )
+                row = {"candidate": candidate, "score": float(score), "residual": residual, "target_state": target_state}
+                if epoch_best is None or score < epoch_best["score"]:
+                    epoch_best = row
+            if epoch_best is None:
+                epoch_matches = None
+                break
+            epoch_matches[label] = epoch_best
+            total += epoch_best["score"]
+        if epoch_matches is None:
+            continue
+        row = {
+            "distance_au": float(rho),
+            "score": float(total),
+            "epoch_matches": epoch_matches,
+            "tolerances": {
+                "position_deg": float(position_tolerance_deg),
+                "rate_deg_day": float(rate_tolerance_deg_day),
+            },
+        }
+        rho_score_curve.append({"distance_au": float(rho), "score": float(total)})
+        if best is None or total < best["score"]:
+            best = row
+    if best is None:
+        raise ValueError("no complete multi-epoch candidate set was available")
+
+    # Candidate separation is measured at the winning distance by the nearest
+    # chain that keeps every selected epoch except one and replaces that one with
+    # the best other candidate. Replacing additional epochs can only add
+    # nonnegative score, so the single-epoch minimum is the closest competitor.
+    # This is conservative triage evidence, not a posterior odds ratio.
+    best_rho = float(best["distance_au"])
+    discovery_state = invert_scan_state(
+        discovery_candidate, discovery_scan, discovery_wcs, ephemeris, tangent_reference, best_rho,
+    )
+    replacement_chains = []
+    for label, match in best["epoch_matches"].items():
+        selected = match["candidate"]
+        alternative = None
+        for candidate in candidates_by_epoch[label]:
+            if candidate is selected:
+                continue
+            candidate_scan = candidate.get("scan_metrics_object") or target_scans[label]
+            candidate_wcs = candidate.get("wcs_object") or target_wcs[label]
+            target_state = invert_scan_state(
+                candidate, candidate_scan, candidate_wcs, ephemeris, tangent_reference, best_rho,
+            )
+            residual = state_residual(discovery_state, target_state)
+            score = (
+                (residual["position_norm_deg"] / float(position_tolerance_deg)) ** 2
+                + (residual["rate_norm_deg_day"] / float(rate_tolerance_deg_day)) ** 2
+            )
+            if alternative is None or score < alternative:
+                alternative = float(score)
+        if alternative is not None:
+            replacement_chains.append({
+                "replaced_epoch": label,
+                "replacement_epoch_score": float(alternative),
+                "retained_epoch_score": float(best["score"] - match["score"]),
+                "score": float(best["score"] - match["score"] + alternative),
+            })
+    sorted_curve = sorted(rho_score_curve, key=lambda row: row["score"])
+    best["rho_score_curve"] = rho_score_curve
+    best["second_best_rho_score"] = float(sorted_curve[1]["score"]) if len(sorted_curve) > 1 else None
+    nearest_alternative = min(replacement_chains, key=lambda row: row["score"], default=None)
+    best["nearest_alternative_chain"] = nearest_alternative
+    best["nearest_alternative_chain_score"] = (
+        float(nearest_alternative["score"]) if nearest_alternative is not None else None
+    )
+    best["nearest_alternative_chain_score_ratio"] = (
+        float(nearest_alternative["score"] / best["score"])
+        if nearest_alternative is not None and best["score"] > 0.0 else None
+    )
+    return best

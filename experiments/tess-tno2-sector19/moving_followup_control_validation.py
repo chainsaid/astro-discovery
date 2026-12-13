@@ -81,7 +81,9 @@ def load_control_inputs(scan_unit, plan_path=PLAN):
     return plan, manifest, candidates_by_epoch, target_scans, target_wcs, scan_hashes, scan_sources, inputs, scan_unit_metadata
 
 
-def validate_controls(scan_unit="mosaic", top_n=10, plan_path=PLAN, out_path=OUT):
+def validate_controls(scan_unit="mosaic", top_n=10, plan_path=PLAN, out_path=None):
+    if out_path is None:
+        out_path = default_control_output(scan_unit)
     plan, manifest, candidates_by_epoch, target_scans, target_wcs, scan_hashes, scan_sources, input_hashes, scan_unit_metadata = load_control_inputs(
         scan_unit, plan_path=plan_path,
     )

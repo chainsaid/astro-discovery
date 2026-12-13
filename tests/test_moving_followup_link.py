@@ -60,3 +60,24 @@ def test_scan_ephemeris_window_matches_scan_cache_bounds():
 
     window = scan_ephemeris_window({"reference_epoch_btjd": 100.0, "time_offset_range_days": [-2.0, 3.0]})
     assert window == (2457096.0, 2457104.0)
+
+
+def test_acquisition_lineage_rejects_moved_window(tmp_path):
+    import json
+    from moving_followup_link_validation import validate_acquisition_lineage
+
+    root = Path(__file__).parent.parent / "experiments" / "tess-tno2-sector19"
+    acquisition = json.loads((root / "moving-followup-acquisition-s59-window0.json").read_text())
+    plan = json.loads((root / "moving-followup-plan-tno2-validation.json").read_text())
+    scan = json.loads((root / "moving-followup-scan-s59-window0-metrics.json").read_text())
+    fits_path = root / "moving-followup-execution-test" / "s59-window0.fits"
+    if not fits_path.exists():
+        return
+    moved = json.loads(json.dumps(plan))
+    moved["epochs"]["s59"]["windows"][0]["center_ra_deg"] += 0.001
+    try:
+        validate_acquisition_lineage(acquisition, moved, scan, fits_path, "s59", 0)
+    except ValueError as exc:
+        assert "planned window" in str(exc)
+    else:
+        raise AssertionError("stale acquisition evidence was accepted for a moved window")

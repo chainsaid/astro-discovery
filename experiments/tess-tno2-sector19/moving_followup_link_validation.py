@@ -1,6 +1,6 @@
 """Validate truth-free moving-followup scan linking on the first acquired TNO-2 window."""
-import hashlib
 import json
+import math
 import sys
 from pathlib import Path
 
@@ -18,6 +18,7 @@ DISCOVERY_FITS = EXPERIMENT / "sector19" / "tess-s0019-1-4_79.000000_39.000000_8
 DISCOVERY_SCAN = EXPERIMENT / "matched-filter-scan-metrics-s19.json"
 TARGET_FITS = EXPERIMENT / "moving-followup-execution-test" / "s59-window0.fits"
 TARGET_SCAN = EXPERIMENT / "moving-followup-scan-s59-window0-metrics.json"
+ACQUISITION = EXPERIMENT / "moving-followup-acquisition-s59-window0.json"
 PLAN = EXPERIMENT / "moving-followup-plan-tno2-validation.json"
 CHAIN = EXPERIMENT / "production-chain-validation-metrics.json"
 ORIGINAL_S59_SCAN = EXPERIMENT / "matched-filter-scan-metrics-s59.json"
@@ -27,6 +28,22 @@ OUT = EXPERIMENT / "moving-followup-link-tno2-validation.json"
 def load_wcs(path):
     with fits.open(path, memmap=True) as hdul:
         return WCS(hdul[2].header).celestial
+
+
+def validate_acquisition_lineage(acquisition, plan, scan_metrics, fits_path, epoch_label, window_index):
+    inputs = acquisition.get("inputs") or {}
+    window = plan["epochs"][epoch_label]["windows"][int(window_index)]
+    checks = [
+        inputs.get("epoch_label") == epoch_label,
+        int(inputs.get("window_index", -1)) == int(window_index),
+        int(inputs.get("sector", -1)) == int(scan_metrics["sector"]),
+        int(inputs.get("size_px", -1)) == int(scan_metrics["cutout_shape"][0]),
+        math.isclose(float(inputs.get("ra_deg", "nan")), float(window["center_ra_deg"]), rel_tol=0.0, abs_tol=1e-12),
+        math.isclose(float(inputs.get("dec_deg", "nan")), float(window["center_dec_deg"]), rel_tol=0.0, abs_tol=1e-12),
+        acquisition.get("fits_sha256") == sha256_file(fits_path),
+    ]
+    if not all(checks):
+        raise ValueError("followup acquisition inputs or FITS bytes do not match the current planned window")
 
 
 def scan_ephemeris_window(scan_metrics):
@@ -44,10 +61,12 @@ def main():
     plan = json.loads(PLAN.read_text())
     discovery_scan = json.loads(DISCOVERY_SCAN.read_text())
     target_scan = json.loads(TARGET_SCAN.read_text())
+    acquisition = json.loads(ACQUISITION.read_text())
     discovery_wcs = load_wcs(DISCOVERY_FITS)
     target_wcs = load_wcs(TARGET_FITS)
     discovery_fits_hash = validate_scan_fits_lineage(discovery_scan, DISCOVERY_FITS)
     target_fits_hash = validate_scan_fits_lineage(target_scan, TARGET_FITS)
+    validate_acquisition_lineage(acquisition, plan, target_scan, TARGET_FITS, "s59", 0)
 
     discovery_candidates = production_candidates(discovery_scan)
     discovery = next(row for row in discovery_candidates if int(row["rank"]) == 1)
@@ -87,6 +106,7 @@ def main():
             "discovery_scan_sha256": sha256_file(DISCOVERY_SCAN),
             "discovery_fits_sha256": discovery_fits_hash,
             "target_scan_sha256": sha256_file(TARGET_SCAN),
+            "acquisition_sha256": sha256_file(ACQUISITION),
             "target_fits_sha256": target_fits_hash,
             "chain_metrics_sha256": sha256_file(CHAIN),
             "original_s59_scan_sha256": sha256_file(ORIGINAL_S59_SCAN),

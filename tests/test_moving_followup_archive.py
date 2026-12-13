@@ -97,3 +97,26 @@ def test_ztf_adapter_uses_unfiltered_scan_state_candidates():
         "schema": "astro-moving-followup-ztf-chain-adapter-v1",
     }) == "moving_followup_scan_state"
     assert ztf_validate.ephemeris_candidate_set({"candidate_set": "forward_time"}) == "forward_time"
+
+
+def test_ztf_adapter_lineage_rejects_duplicate_epoch_labels(tmp_path):
+    import ztf_validate
+
+    scan = tmp_path / "scan.json"
+    fits = tmp_path / "image.fits"
+    scan.write_bytes(b"scan")
+    fits.write_bytes(b"fits")
+    scan_hash = ztf_validate.sha256_file(scan)
+    fits_hash = ztf_validate.sha256_file(fits)
+    adapter = tmp_path / "adapter.json"
+    adapter.write_text(json.dumps({
+        "schema": "astro-moving-followup-ztf-chain-adapter-v1",
+        "inputs": {
+            "discovery_scan_sha256": scan_hash,
+            "discovery_fits_sha256": fits_hash,
+            "target_scan_sha256_by_epoch": {},
+            "target_fits_sha256_by_epoch": {},
+        },
+    }))
+    with pytest.raises(ValueError, match="duplicate epoch labels"):
+        ztf_validate.validate_moving_followup_adapter_lineage(adapter, [("s88", fits, scan), ("s88", fits, scan)])

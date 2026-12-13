@@ -588,7 +588,10 @@ def validate_moving_followup_adapter_lineage(link_metrics_path, fits_metrics_epo
     discovery_label = payload.get("discovery_epoch_label")
     if discovery_label is not None:
         expected_labels.add(str(discovery_label))
-    actual_labels = {str(label) for label, _, _ in fits_metrics_epochs}
+    actual_label_list = [str(label) for label, _, _ in fits_metrics_epochs]
+    if len(actual_label_list) != len(set(actual_label_list)):
+        raise ValueError("duplicate epoch labels would double-count observations in the archive ephemeris fit")
+    actual_labels = set(actual_label_list)
     if discovery_label is not None and actual_labels != expected_labels:
         raise ValueError(
             "epoch labels do not match moving-followup chain adapter: "

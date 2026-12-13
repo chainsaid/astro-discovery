@@ -5,9 +5,7 @@
   ],
   "collection": {
     "approximate_nonoverlapping_unique_area_deg2": 2.443338775445014,
-    "complete_cross_epoch_chain_count": 0,
     "configured_epoch_count": 30,
-    "consistency_passing_candidate_count": 8,
     "field_count": 10,
     "input_bins": 5592,
     "retained_bins": 4775,
@@ -33,5 +31,5 @@
     "https://github.com/chainsaid/astro-discovery/blob/main/experiments/tess-tno2-sector19/mining-pilot-fixed-field-cross-epoch-geometry.json"
   ],
   "title": "TESS ecliptic mining-pilot cutout collection v0",
-  "usage": "Use as a calibrated negative/geometry diagnostic and as a source of scan, injection, screening, and archive-triage metadata; cite MAST TESScut for the underlying observations."
+  "usage": "Use as scan, injection, screening, and archive-triage input metadata; cite MAST TESScut for the underlying observations. Analysis outcomes (chain and candidate counts) live in the summary artifact, not in this registration record."
 }

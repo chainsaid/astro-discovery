@@ -1,11 +1,13 @@
 {
   "algorithm": "Group same-epoch TESScut tiles sharing a parent FFI raw pixel grid, verify bit-identical overlap and exact binned time axes, stitch flux without resampling into rectangular mosaics, run the production ePSF/matched-filter scan on each mosaic as one spatial unit, convert candidates to tangent-plane scan states, propagate discovery and followup states over a shared rho grid, and score cross-epoch chains without using object truth. High-S/N non-rank-1 triggers are retained as explicit false-chain controls.",
   "capabilities": [
-    "raw-grid-aligned-tesscut-mosaic-stitching",
-    "rectangular-epsf-model-subtraction",
+    "high-snr-moving-followup-false-chain-control",
     "prebinned-rectangular-mosaic-scanning",
-    "truth-free-moving-followup-scan-state-linking",
-    "high-snr-moving-followup-false-chain-control"
+    "raw-grid-aligned-tesscut-mosaic-stitching",
+    "raw-grid-mosaic",
+    "rectangular-epsf-model-subtraction",
+    "tess-ffi-cutout",
+    "truth-free-moving-followup-scan-state-linking"
   ],
   "controls": [
     "overlapping tile pixels must be bit-identical",

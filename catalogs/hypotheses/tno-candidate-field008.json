@@ -1,0 +1,147 @@
+{
+  "alternative": "Residual starlight, detector systematics, or subtraction artifacts line up by chance across the three epochs; the weak marginal sector-34 segment could also be a noise or confusion fluctuation rather than a real source.",
+  "discovery": {
+    "dec": 7.3,
+    "end": "2025-02-14",
+    "ra": 118.95,
+    "radius": 1.8,
+    "start": "2021-01-01"
+  },
+  "discovery_capabilities": [
+    "raw-grid-mosaic",
+    "tess-ffi-cutout"
+  ],
+  "evidence": {
+    "automated_cascade_validation": {
+      "artifact": "experiments/tess-tno2-sector19/moving-followup-field008-cascade-validation/moving-followup-cascade.json",
+      "cache_reuse": {
+        "s34": true,
+        "s61": true
+      },
+      "executed_target_epochs": [
+        "s61",
+        "s34"
+      ],
+      "final_status": "cascade_unconfirmed_or_rejected",
+      "interpretation": "automation smoke validating exact reseed/evidence recovery and reproducing the shifted-grid marginal consistency caveat; it does not overturn the original manual reviewable-lead chain",
+      "joint_score": 18.996673338797635,
+      "quality_flags": [
+        "followup_consistency_failed:s34"
+      ],
+      "rank_path": {
+        "s34": 9,
+        "s61": 1,
+        "s88": 1
+      },
+      "scan_metrics_sha256": {
+        "s34_shifted": "995877eee94de098f628d9b31bc8031ee0b3e9cf9f180605dc1a0056189b2386",
+        "s61": "7e05ace4b7d26c46a3bba5d82ce901bfe4d24c539387e1c00ebb128dcf4c6fd4"
+      },
+      "unexecuted_target_epochs": []
+    },
+    "distance_au": 116.46533685268446,
+    "epoch_positions": {
+      "s34": {
+        "dec_deg": 8.327253782109327,
+        "ra_deg": 118.69284763450005,
+        "rank": 9,
+        "raw_matched_filter_snr": 8.419820619164664
+      },
+      "s61": {
+        "dec_deg": 6.543580811197593,
+        "ra_deg": 119.06518018225984,
+        "rank": 1,
+        "raw_matched_filter_snr": 15.388097607752217
+      }
+    },
+    "joint_score": 19.60505329848513,
+    "joint_validation_artifact": "moving-followup-field008-joint-reuse/candidate-rank-1/moving-followup-scan-reuse-validation-738ec7a18c048a08.json",
+    "known_object_screen_status": "clear",
+    "lead_status": "reviewable_lead_not_confirmed",
+    "nearest_alternative_chain_score_ratio": 3.4403745700594066,
+    "quality_flags": [],
+    "s34_grid_shift_robustness": {
+      "candidate_rank": 9,
+      "coverage_fraction": 0.9115457749800505,
+      "flux_chi2_per_dof": 0.8063905388010235,
+      "interpretation": "overlapping shifted acquisition grid; neither independent confirmation nor physical rejection, but a robustness caveat for the marginal consistency gate",
+      "paper_consistency_passed": false,
+      "position": {
+        "vx": 1.3675993286545038,
+        "vy": 0.5360013806401902,
+        "x": 156,
+        "y": 23
+      },
+      "raw_matched_filter_snr": 8.5530399424985,
+      "scan_metrics_sha256": "995877eee94de098f628d9b31bc8031ee0b3e9cf9f180605dc1a0056189b2386",
+      "without_strongest_fraction": 0.5887644314563262
+    },
+    "scan_metrics_sha256": {
+      "s34": "99b04748b52e7741ddacc9559b522d0cae517b4b2ba32145dd729cf65c91058e",
+      "s34_shifted": "995877eee94de098f628d9b31bc8031ee0b3e9cf9f180605dc1a0056189b2386",
+      "s61": "7e05ace4b7d26c46a3bba5d82ce901bfe4d24c539387e1c00ebb128dcf4c6fd4",
+      "s7": "4e66c3d2525e7396aeb88abe3fec22e68f73723dafc1a868d9ba79840f83626f",
+      "s88": "4de69d02371f846b38599360ae733d929397ed55f3f8681faa6f8a7183fa110d"
+    },
+    "summary_artifact": "experiments/tess-tno2-sector19/moving-followup-field008-lead-summary.json",
+    "ztf_archive_diagnostic_summary": {
+      "ztf-2021-season": {
+        "adapter_lineage_validated": true,
+        "max_center_z": 1.2169209744564136,
+        "max_uncontrolled_peak_z": 8.556908044448422,
+        "predicted_positions_in_footprints": 67
+      },
+      "ztf-2021-season-zg": {
+        "adapter_lineage_validated": true,
+        "max_center_z": 1.0612627551418816,
+        "max_uncontrolled_peak_z": 2.904329796348172,
+        "predicted_positions_in_footprints": 32
+      },
+      "ztf-s34-window": {
+        "adapter_lineage_validated": true,
+        "max_center_z": 0.15326706319679292,
+        "max_uncontrolled_peak_z": 3.9970212089840436,
+        "predicted_positions_in_footprints": 16
+      },
+      "ztf-s61-window": {
+        "adapter_lineage_validated": true,
+        "max_center_z": null,
+        "max_uncontrolled_peak_z": null,
+        "predicted_positions_in_footprints": 0
+      },
+      "ztf-s88-window": {
+        "adapter_lineage_validated": true,
+        "max_center_z": null,
+        "max_uncontrolled_peak_z": null,
+        "predicted_positions_in_footprints": 1
+      }
+    }
+  },
+  "id": "tno-candidate-field008",
+  "kind": "hypotheses",
+  "prediction": "A distant slow-moving source in mining field-008 should appear at consistent positions in TESS sectors 88, 61, and 34 along a scan-corrected track near rho 116 AU, with no known-object matches, and should be recoverable in independent ground-archive imaging at posterior-predicted positions.",
+  "rejection": "The hypothesis is weakened if the marginal sector-34 consistency failure reflects a noise or confusion artifact rather than a source, if curved/orbital linking fails to hold the three epochs together, if injected analogs show the chain quality gates cannot reject false chains at this score, or if deeper archive coverage rules out a source at the predicted positions. The sector-7 fourth-epoch test is already ambiguous/consistency-failed and ZTF shows no center detection, so the lead is unconfirmed.",
+  "sources": [
+    "https://github.com/chainsaid/astro-discovery/blob/main/experiments/tess-tno2-sector19/moving-followup-field008-lead-summary.json",
+    "https://github.com/chainsaid/astro-discovery/blob/main/experiments/tess-tno2-sector19/moving-followup-field008-cascade-validation/moving-followup-cascade.json",
+    "https://github.com/chainsaid/astro-discovery/blob/main/experiments/tess-tno2-sector19/moving-followup-field008-joint-reuse/candidate-rank-1/moving-followup-scan-reuse-validation-738ec7a18c048a08.json",
+    "https://github.com/chainsaid/astro-discovery/blob/main/experiments/tess-tno2-sector19/moving-followup-field008-joint-reuse/candidate-rank-1/known-object-screen.json",
+    "https://github.com/chainsaid/astro-discovery/blob/main/docs/mining-architecture.md"
+  ],
+  "speed_px_day": [
+    1,
+    3
+  ],
+  "title": "Distant slow-moving TNO candidate in TESS mining field-008",
+  "validation": {
+    "dec": 7.3,
+    "end": "2026-12-31",
+    "ra": 118.95,
+    "radius": 4.0,
+    "start": "2021-01-01"
+  },
+  "validation_capabilities": [
+    "astrometry",
+    "difference-imaging"
+  ]
+}

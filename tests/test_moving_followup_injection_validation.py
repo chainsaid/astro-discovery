@@ -176,3 +176,12 @@ def test_validate_manifest_scan_row_rejects_stale_scan_metrics(tmp_path):
     row["scan_metrics_sha256"] = "0" * 64
     with pytest.raises(ValueError, match="does not match manifest"):
         harness.validate_manifest_scan_row(row, metrics)
+
+
+def test_scan_reference_seed_uses_integer_scan_margin():
+    state = {"raw_flux": np.zeros((1, 85, 100)), "settings": {"margin": 8}}
+    assert harness.scan_reference_seed(state, 8.0, 8.0)["searched"] is True
+    assert harness.scan_reference_seed(state, 7.9, 8.0)["searched"] is True
+    assert harness.scan_reference_seed(state, 7.4, 8.0)["searched"] is False
+    assert harness.scan_reference_seed(state, 91.0, 8.0)["searched"] is True
+    assert harness.scan_reference_seed(state, 92.0, 8.0)["searched"] is False

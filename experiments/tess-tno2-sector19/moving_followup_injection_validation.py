@@ -240,6 +240,28 @@ def matched_path_value(numerator, inverse_variance, weights, context, x, y, vx, 
     }
 
 
+def scan_reference_seed(state, x, y):
+    ny, nx = state["raw_flux"].shape[1:]
+    margin = int(state["settings"]["margin"])
+    seed_x = int(round(float(x)))
+    seed_y = int(round(float(y)))
+    return {
+        "x": seed_x,
+        "y": seed_y,
+        "searched": bool(margin <= seed_x < nx - margin and margin <= seed_y < ny - margin),
+    }
+
+
+def annotate_correct_path_searchability(correct_path, state, x, y):
+    seed = scan_reference_seed(state, x, y)
+    return {
+        **correct_path,
+        "reference_seed_x": seed["x"],
+        "reference_seed_y": seed["y"],
+        "reference_seed_searched": seed["searched"],
+    }
+
+
 def scan_injected_state(state, track, total_flux, use_gpu=True):
     centers_x, centers_y = physical_track_centers(state, track)
     injected_raw = state["raw_flux"] + pixel_integrated_gaussian(
@@ -591,10 +613,13 @@ def main():
                 key=lambda row: (row["position_error_px"], row["velocity_error_px_per_day"]),
                 default=None,
             )
-            discovery_correct_path = matched_path_value(
-                injected_scan["numerator"], injected_scan["inverse_variance"], injected_scan["weights"],
-                discovery_state["context"], int(round(scan_truth["x"])), int(round(scan_truth["y"])),
-                scan_truth["vx"], scan_truth["vy"],
+            discovery_correct_path = annotate_correct_path_searchability(
+                matched_path_value(
+                    injected_scan["numerator"], injected_scan["inverse_variance"], injected_scan["weights"],
+                    discovery_state["context"], int(round(scan_truth["x"])), int(round(scan_truth["y"])),
+                    scan_truth["vx"], scan_truth["vy"],
+                ),
+                discovery_state, scan_truth["x"], scan_truth["y"],
             )
             recovered = False
             link_score = None
@@ -637,10 +662,13 @@ def main():
                             key=lambda row: (row["position_error_px"], row["velocity_error_px_per_day"]),
                             default=None,
                         )
-                        correct_path = matched_path_value(
-                            scanned["numerator"], scanned["inverse_variance"], scanned["weights"],
-                            state["context"], int(round(expected_window["x"])), int(round(expected_window["y"])),
-                            expected_window["vx"], expected_window["vy"],
+                        correct_path = annotate_correct_path_searchability(
+                            matched_path_value(
+                                scanned["numerator"], scanned["inverse_variance"], scanned["weights"],
+                                state["context"], int(round(expected_window["x"])), int(round(expected_window["y"])),
+                                expected_window["vx"], expected_window["vy"],
+                            ),
+                            state, expected_window["x"], expected_window["y"],
                         )
                         window_scan_diagnostics[state["label"]] = {
                             "coverage": coverages[state["label"]],
@@ -661,6 +689,9 @@ def main():
                         epoch_correct_path_summary[label][state["label"]] = {
                             "coverage": correct_path["coverage_fraction"],
                             "raw_matched_filter_snr": correct_snr,
+                            "reference_seed_x": correct_path["reference_seed_x"],
+                            "reference_seed_y": correct_path["reference_seed_y"],
+                            "reference_seed_searched": correct_path["reference_seed_searched"],
                             "production_detected": production_window_match is not None,
                             "production_position_detected": production_position_match is not None,
                         }

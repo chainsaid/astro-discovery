@@ -270,6 +270,53 @@ The sector-73 recovery is architecturally important because that candidate fails
 
 `experiments/tess-tno2-sector19/moving-followup-injection-validation.json` now measures the first genuine physical-object injection pass through this multi-window scan/link loop. It injects zero-radial two-body TNO-2-neighborhood objects into the real sector-19 discovery background and all real followup window backgrounds, scans them with production settings, scores the best truth-free chain among the top ten discovery-scan candidates, and uses injected truth only after selection. At flux 0.8 only 3/20 injections entered the production discovery candidate list and 0/20 were recovered end to end. At flux 1.5 discovery detection was 20/20 and unioned multi-window sky coverage was at least 90% in 19/20 trials, but only 5/20 trials had one 85-pixel window in each epoch containing at least 90% of the track. Strict position+velocity end-to-end recovery was 2/20 overall and 2/5 in the single-window-covered subset; position-only lead recovery was 3/20. No failure reached the cross-epoch-link stage: the dominant flux-1.5 failures were followup scan detection (14/20) or followup velocity measurement (3/20), plus one pure geometry failure. In 15 of the 16 epoch-level followup-scan failures the correct path still had raw matched-filter S/N at least 10. Those 15 decompose into 10 searched paths whose within-one-window scan-path coverage was below the scanner's 0.9 acceptance threshold, 3 additional low-coverage paths whose integer reference seed lay outside the scanner's 8-pixel search margin, and 2 paths that were unsearched despite coverage above 0.9 because their reference seed was outside that margin. Thus independent 85-pixel tiles are not a complete moving-followup scan unit even when their mosaic geometrically covers the object, and tile margins also exclude some edge-crossing reference seeds; track-aware rectangular/mosaic scanning or an explicitly recalibrated partial-coverage scan is required before larger batch acquisition. The best incorrect chain score reached 1.59 across flux-1.5 trials, below the 4.23 score of one correct recovery, so chain score magnitude alone is not yet a calibrated false-alarm statistic even though correct chains strongly dominated within the two recovered trials. This harness is conditional on the fixed TNO-2 regression followup geometry rather than closed-loop per-detection replanning. It freezes static null-image coefficients, does not recompute random-path consistency because that calibration does not reorder or filter hierarchical link candidates, uses a TNO-2-conditional zero-radial two-body population rather than a full TNO population, leaves the real TNO-2 signal in the background so faint injections measure confused-neighborhood detectability rather than isolated-object sensitivity, and still requires control scans/false-alarm calibration through the same loop.
 
+### Experimental cross-tile followup search
+
+The opt-in detector-union mode uses the *same acquired tiles*, not a wider
+download. It aligns the residuals on the original CCD pixel grid, groups
+frames by the original TESS full-frame image identities, and draws one value
+per overlapping pixel from the cutout with more edge clearance. Missing
+pixels stay masked. The scanner tries reference positions across the union
+(including tile seams rather than excluding an 8-pixel strip at each tile
+edge), then applies the existing 90% coverage requirement to each complete
+trajectory over unique time bins. It recomputes the matched filter and its
+frame weights on the union; per-tile S/N values are never added together.
+
+This path deliberately rejects mixed CCDs, inconsistent WCS, partly
+overlapping groups of original exposures, and oversized unions. It is a
+bounded, dense CPU/GPU search; it makes no claim to be faster than per-tile
+scanning. The default search and the archived reference results are unchanged.
+
+Run paired passes with the same **bound** FITS, scan metrics, plan, caches and
+execution manifest. Optional input arguments are documented by `--help`.
+The two comparison modes examine every acquired tile and use the same
+epoch-level candidate budget; unlike the archived regression they do not
+skip per-window scans based on the planted object's location.
+
+```bash
+cd experiments/tess-tno2-sector19
+python moving_followup_injection_validation.py --followup-search per-window   --seed 23 --flux 0 --flux 0.8 --flux 1.5 --out per-window-comparison.json
+python moving_followup_injection_validation.py --followup-search cross-tile   --seed 23 --flux 0 --flux 0.8 --flux 1.5 --out cross-tile-comparison.json
+```
+
+The zero-flux pass preserves any real objects present in the image, including
+TNO-2, and is not a calibrated false-positive rate. For a completeness claim,
+run additional matched blank/displaced controls through the same selection
+loop and compare recoveries at a similar false-candidate rate. If the archived
+FITS bytes cannot be recovered, freeze the newly acquired inputs and run
+**both** modes on them; do not use the historical 2/20 as the paired baseline.
+
+A small independent CPU diagnostic is available with
+`python cross_tile_smoke.py /path/to/sector19-85x85-cutout.fits`. It crops one
+real background into overlapping pieces and tries a bright artificial
+track, with and without injection, comparing both tile pieces to the intact
+background. On a re-downloaded Sector 19 example (FITS SHA-256 beginning
+`bce790c4ecd1`, 65 unique bins), the fixed artificial track had 72.3% and
+70.2% per-tile coverage but 100% union coverage. The intact and union scans
+selected the same injected position and velocity with the same raw score;
+neither individual tile selected it. This is an engineering check, not a
+measure of scientific completeness or an astrophysical discovery.
+
 ## Observation-channel boundaries
 
 A field/epoch label names a channel; it is not evidence that the underlying observation is unique. The pilot stores generated scans and mutable Gaia/residual caches under that channel's run directory, even when a precomputed scan is read from an external location.

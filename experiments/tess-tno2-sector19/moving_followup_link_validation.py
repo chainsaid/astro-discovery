@@ -30,6 +30,12 @@ def load_wcs(path):
         return WCS(hdul[2].header).celestial
 
 
+def normalized_shape_pair(value):
+    if isinstance(value, (int, float)):
+        return [int(value), int(value)]
+    return [int(value[0]), int(value[1])]
+
+
 def validate_acquisition_lineage(acquisition, plan, scan_metrics, fits_path, epoch_label, window_index):
     inputs = acquisition.get("inputs") or {}
     epoch_plan = plan["epochs"][epoch_label]
@@ -38,8 +44,11 @@ def validate_acquisition_lineage(acquisition, plan, scan_metrics, fits_path, epo
         inputs.get("epoch_label") == epoch_label,
         int(inputs.get("window_index", -1)) == int(window_index),
         int(inputs.get("sector", -1)) == int(scan_metrics["sector"]),
-        int(inputs.get("size_px", -1)) == int(scan_metrics["cutout_shape"][0]),
-        int(inputs.get("size_px", -1)) == int(epoch_plan.get("cutout_size_px", -1)),
+        normalized_shape_pair(inputs.get("size_px", [-1, -1])) == normalized_shape_pair(scan_metrics["cutout_shape"]),
+        normalized_shape_pair(inputs.get("size_px", [-1, -1])) == normalized_shape_pair([
+            epoch_plan.get("cutout_height_px", epoch_plan.get("cutout_size_px", -1)),
+            epoch_plan.get("cutout_width_px", epoch_plan.get("cutout_size_px", -1)),
+        ]),
         math.isclose(float(inputs.get("ra_deg", "nan")), float(window["center_ra_deg"]), rel_tol=0.0, abs_tol=1e-12),
         math.isclose(float(inputs.get("dec_deg", "nan")), float(window["center_dec_deg"]), rel_tol=0.0, abs_tol=1e-12),
         acquisition.get("fits_sha256") == sha256_file(fits_path),

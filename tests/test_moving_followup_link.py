@@ -1,0 +1,55 @@
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent.parent / "experiments" / "tess-tno2-sector19"))
+import moving_followup_link as link  # noqa: E402
+
+
+def test_state_extrapolation_is_linear():
+    state = {
+        "reference_epoch_btjd": 10.0,
+        "heliocentric_reference_xi_deg": 1.0,
+        "heliocentric_reference_eta_deg": -2.0,
+        "heliocentric_rate_xi_deg_day": 0.1,
+        "heliocentric_rate_eta_deg_day": -0.2,
+    }
+    out = link.extrapolate_state(state, 20.0)
+    assert out["xi_deg"] == 2.0
+    assert out["eta_deg"] == -4.0
+
+
+def test_identical_states_have_zero_residual():
+    state = {
+        "reference_epoch_btjd": 10.0,
+        "heliocentric_reference_xi_deg": 1.0,
+        "heliocentric_reference_eta_deg": -2.0,
+        "heliocentric_rate_xi_deg_day": 0.1,
+        "heliocentric_rate_eta_deg_day": -0.2,
+    }
+    later = dict(state, reference_epoch_btjd=20.0, heliocentric_reference_xi_deg=2.0, heliocentric_reference_eta_deg=-4.0)
+    residual = link.state_residual(state, later)
+    assert residual["position_norm_deg"] < 1e-12
+    assert residual["rate_norm_deg_day"] < 1e-12
+
+
+def test_scan_fits_lineage_rejects_mismatch(tmp_path):
+    path = tmp_path / "cutout.fits"
+    path.write_bytes(b"fits")
+    try:
+        link.validate_scan_fits_lineage({"fits_sha256": "0" * 64}, path)
+    except ValueError as exc:
+        assert "FITS hash" in str(exc)
+    else:
+        raise AssertionError("mismatched scan input was accepted")
+
+
+def test_tno2_followup_link_validation_artifact():
+    import json
+
+    artifact = json.loads((Path(__file__).parent.parent / "experiments" / "tess-tno2-sector19" / "moving-followup-link-tno2-validation.json").read_text())
+    assert artifact["selected_candidate"]["rank"] == 5
+    assert artifact["selected_candidate"]["x"] == 52
+    assert artifact["selected_candidate"]["y"] == 17
+    assert artifact["selection_margin"]["second_to_best_score_ratio"] > 100.0
+    assert artifact["post_selection_chain_scorecard"]["position_error_px"] < 2.0
+    assert artifact["post_selection_chain_scorecard"]["velocity_within_one_grid_step"]

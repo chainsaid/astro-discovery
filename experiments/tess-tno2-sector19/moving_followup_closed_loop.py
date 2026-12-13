@@ -93,6 +93,15 @@ def acquisition_row_matches(row, expected):
         return False
 
 
+def acquisition_file_current(row):
+    """Return whether the immutable FITS payload referenced by a manifest still exists."""
+    try:
+        fits_path = Path(row["fits_path"])
+        return fits_path.is_file() and fits_path.stat().st_size == int(row["fits_bytes"])
+    except (KeyError, TypeError, ValueError, OSError):
+        return False
+
+
 def execution_manifest_matches_plan(manifest_path, plan_payload):
     manifest_path = Path(manifest_path)
     if not manifest_path.exists():
@@ -108,7 +117,8 @@ def execution_manifest_matches_plan(manifest_path, plan_payload):
     )
     expected = sorted(expected, key=lambda row: (row["epoch_label"], row["window_index"]))
     return len(actual) == len(expected) and all(
-        acquisition_row_matches(row, want) for row, want in zip(actual, expected)
+        acquisition_row_matches(row, want) and acquisition_file_current(row)
+        for row, want in zip(actual, expected)
     )
 
 

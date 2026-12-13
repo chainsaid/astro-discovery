@@ -4,7 +4,9 @@ import argparse
 import hashlib
 import json
 import math
+import os
 import sys
+import tempfile
 import time
 from collections import Counter
 from pathlib import Path
@@ -115,13 +117,21 @@ def execution_manifest_matches_plan(manifest_path, plan_payload):
 def content_addressed_copy(path, prefix):
     """Preserve an immutable copy of a canonical mutable artifact."""
     path = Path(path)
-    digest = sha256_file(path)
+    payload = path.read_bytes()
+    digest = hashlib.sha256(payload).hexdigest()
     target = path.with_name(f"{prefix}-{digest[:16]}.json")
     if target.exists():
         if sha256_file(target) != digest:
             raise RuntimeError(f"content-addressed artifact collision or corruption: {target}")
         return target
-    target.write_bytes(path.read_bytes())
+    fd, temporary_name = tempfile.mkstemp(prefix=f".{target.name}.", dir=target.parent)
+    try:
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(payload)
+        os.replace(temporary_name, target)
+    finally:
+        if os.path.exists(temporary_name):
+            os.unlink(temporary_name)
     return target
 
 

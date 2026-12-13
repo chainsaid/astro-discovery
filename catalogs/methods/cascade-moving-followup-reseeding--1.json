@@ -13,6 +13,7 @@
     "cascade target order is explicit and target metadata must be complete before execution",
     "scan-derived target epochs and pixel scales must agree with any explicit overrides",
     "hop mosaic scan metrics and FITS payloads are recovered only when their bytes match the scan hashes recorded in immutable execution manifests",
+    "tracklet responses and closed-loop validations bind the explicit candidate population; cascades use scan-state candidates so partial-track consistency-failed ranks remain geometric seeds while default production response behavior remains consistency-filtered",
     "single-hop chain quality is operational evidence only; final triage comes from joint scan reuse across epochs",
     "unexecuted or failed target epochs are positive-evidence gaps rather than physical non-detections",
     "per-hop validation, joint validation, and tracklet-response artifacts are content-addressed",

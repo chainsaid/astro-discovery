@@ -30,6 +30,13 @@ def group_acquisitions(manifest):
     }
 
 
+def mosaic_epoch_dirname(epoch_label, bin_hours):
+    bin_text = f"{float(bin_hours):g}".replace("-", "m").replace(".", "p")
+    if bin_text == "3":
+        return f"{epoch_label}-mosaic"
+    return f"{epoch_label}-mosaic-bin{bin_text}h"
+
+
 def mosaic_sidecar_matches(sidecar_path, acquisitions, mosaic_fits_path, bin_hours):
     if not Path(sidecar_path).exists() or not Path(mosaic_fits_path).exists():
         return False
@@ -47,7 +54,7 @@ def mosaic_sidecar_matches(sidecar_path, acquisitions, mosaic_fits_path, bin_hou
 
 
 def assemble_epoch_mosaic(epoch_label, acquisitions, output_root, bin_hours=3.0):
-    workdir = Path(output_root) / f"{epoch_label}-mosaic"
+    workdir = Path(output_root) / mosaic_epoch_dirname(epoch_label, bin_hours)
     mosaic_fits = workdir / "mosaic-binned.fits"
     sidecar_path = workdir / "mosaic-sidecar.json"
     if mosaic_sidecar_matches(sidecar_path, acquisitions, mosaic_fits, bin_hours):
@@ -60,7 +67,7 @@ def run_mosaic_scan(experiment_dir, epoch_label, mosaic_sidecar, output_root, py
     experiment_dir = Path(experiment_dir).resolve()
     output_root = Path(output_root).resolve()
     python_executable = python_executable or sys.executable
-    workdir = output_root / f"{epoch_label}-mosaic"
+    workdir = output_root / mosaic_epoch_dirname(epoch_label, mosaic_sidecar.get("bin_hours", 3.0))
     fits_path = Path(mosaic_sidecar["mosaic_fits_path"]).resolve()
     fits_sha256 = mosaic_sidecar["mosaic_fits_sha256"]
     output_dir = workdir / "scan"
@@ -148,7 +155,7 @@ def execute_mosaic_scans(execution_manifest_path, output_root, experiment_dir=No
         "bin_hours": float(bin_hours),
         "epochs": {
             label: {
-                "mosaic_sidecar_path": str(output_root / f"{label}-mosaic" / "mosaic-sidecar.json"),
+                "mosaic_sidecar_path": str(output_root / mosaic_epoch_dirname(label, mosaic_sidecars[label]["bin_hours"]) / "mosaic-sidecar.json"),
                 "mosaic_fits_sha256": mosaic_sidecars[label]["mosaic_fits_sha256"],
                 "shape": mosaic_sidecars[label]["shape"],
                 "tile_count": len(mosaic_sidecars[label]["tiles"]),

@@ -1,0 +1,40 @@
+{
+  "algorithm": "Select production consistency-filtered scan candidates by rank, derive target epochs directly from target scan metrics when available, schedule each candidate either through zero-acquisition preexisting-scan triage or through the scan-response-plan-acquire-mosaic-link closed loop using an oriented parallax velocity grid in an isolated output namespace, enforce window-count/requested-pixel cost policy before TESScut acquisition, and write a compact batch ledger whose per-candidate outcomes are explicit. Truth remains post-selection scoring only; internal errors are operational evidence rather than scientific non-detections. Planned window-center sector coverage is validated before any uncached TESScut download so geometrically unexecutable plans become explicit target_coverage_incomplete outcomes rather than ambiguous internal errors.",
+  "capabilities": [
+    "batch-candidate-scheduling",
+    "production-rank-selection",
+    "pre-acquisition-cost-caps",
+    "explicit-no-chain-outcomes",
+    "candidate-error-isolation",
+    "scan-derived-target-epochs",
+    "preexisting-scan-reuse-mode",
+    "chain-quality-triage-propagation",
+    "pre-download-target-sector-coverage-validation"
+  ],
+  "controls": [
+    "candidate ranks come only from production consistency-filtered scan rows",
+    "each candidate receives an independent validation artifact and content-addressed response/plan inputs",
+    "cost policy is evaluated after response planning but before TESScut acquisition",
+    "candidate exceptions are isolated without erasing other outcomes",
+    "batch ledgers record scan/FITS hashes, rank selection, cost policy, status counts, compact chain metrics, and content-addressed validation evidence",
+    "target scan metrics provide exact sector/reference-time provenance and explicit target overrides must agree with them",
+    "batch outcomes carry chain triage status and quality flags rather than treating every best-chain link as a reviewable lead",
+    "scan-reuse validation evidence and tracklet-response inputs are content-addressed",
+    "target window-center coverage is checked before uncached acquisition; incomplete coverage is not interpreted as a physical non-detection"
+  ],
+  "entrypoint": "experiments/tess-tno2-sector19/moving_followup_batch.py",
+  "id": "batch-moving-followup-orchestration",
+  "kind": "methods",
+  "limitations": "Validated on the rank-1 TNO-2 regression geometry and the first field-008 two-candidate/hierarchical s88\u2192s61\u2192s34 pilot. The scheduler does not yet merge overlapping acquisitions across candidates, adapt a global acquisition budget during execution, scan partial window sets as positive-only evidence, or automatically reseed later epochs from newly validated followup detections. Quality gates are heuristic rather than calibrated global false-alarm thresholds. Requested windows/pixels are triage cost proxies, not network/runtime measurements. internal_error outcomes require operational or code investigation before scientific interpretation.",
+  "sources": [
+    "https://github.com/chainsaid/astro-discovery/blob/main/experiments/tess-tno2-sector19/moving_followup_batch.py",
+    "https://github.com/chainsaid/astro-discovery/blob/main/experiments/tess-tno2-sector19/moving-followup-closed-loop/moving-followup-closed-loop-validation.json",
+    "https://github.com/chainsaid/astro-discovery/blob/main/docs/mining-architecture.md"
+  ],
+  "speed_px_day": [
+    1.0,
+    6.0
+  ],
+  "title": "Batch closed-loop moving-followup candidate orchestration",
+  "version": 2
+}

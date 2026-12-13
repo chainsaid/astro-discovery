@@ -163,9 +163,27 @@ def test_moving_followup_injection_artifact_documents_coverage_dominant_scan_fai
                 failed_epochs.append(max(rows, key=lambda row: row["raw_matched_filter_snr"]))
     high_snr = [row for row in failed_epochs if row["raw_matched_filter_snr"] >= 10.0]
     split_high_snr = [row for row in high_snr if row["coverage"] < 0.9]
+    searchable_split_high_snr = [row for row in split_high_snr if row["reference_seed_searched"]]
+    unsearched_high_snr = [row for row in high_snr if not row["reference_seed_searched"]]
+    unsearched_split_high_snr = [row for row in unsearched_high_snr if row["coverage"] < 0.9]
+    unsearched_covered_high_snr = [row for row in unsearched_high_snr if row["coverage"] >= 0.9]
     assert len(failed_epochs) == 16
     assert len(high_snr) == 15
     assert len(split_high_snr) == 13
+    assert len(searchable_split_high_snr) == 10
+    assert len(unsearched_high_snr) == 5
+    assert len(unsearched_split_high_snr) == 3
+    assert len(unsearched_covered_high_snr) == 2
+    edge_only_counts = []
+    positive_counts = []
+    for trial in strong["trials"]:
+        positive_counts.append(sum(len(rows) for rows in trial["positive_windows"].values()))
+        edge_only_counts.append(
+            sum(len(rows) for rows in trial["injected_scan_windows"].values())
+            - sum(len(rows) for rows in trial["positive_windows"].values())
+        )
+    assert sum(edge_only_counts) == 6
+    assert sum(positive_counts) == 117
 
 
 def test_validate_manifest_scan_row_rejects_stale_scan_metrics(tmp_path):

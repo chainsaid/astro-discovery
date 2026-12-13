@@ -72,7 +72,7 @@ def normalize_tesscut_size(size):
     return (int(size[0]), int(size[1]))
 
 
-def acquire_tess_cutout(ra_deg: float, dec_deg: float, size, sector: int, out: str | Path) -> Path:
+def tesscut_available_sectors(ra_deg: float, dec_deg: float) -> list[int]:
     try:
         from astropy.coordinates import SkyCoord
         import astropy.units as u
@@ -81,7 +81,19 @@ def acquire_tess_cutout(ra_deg: float, dec_deg: float, size, sector: int, out: s
         raise RuntimeError("TESScut acquisition requires astropy and astroquery") from exc
     coordinates = SkyCoord(float(ra_deg), float(dec_deg), unit=u.deg, frame="icrs")
     sectors = Tesscut.get_sectors(coordinates=coordinates)
-    available = [int(row) for row in sectors["sector"]]
+    return sorted({int(row) for row in sectors["sector"]})
+
+
+def acquire_tess_cutout(ra_deg: float, dec_deg: float, size, sector: int, out: str | Path,
+                        available_sectors: list[int] | None = None) -> Path:
+    try:
+        from astropy.coordinates import SkyCoord
+        import astropy.units as u
+        from astroquery.mast import Tesscut
+    except ImportError as exc:
+        raise RuntimeError("TESScut acquisition requires astropy and astroquery") from exc
+    coordinates = SkyCoord(float(ra_deg), float(dec_deg), unit=u.deg, frame="icrs")
+    available = sorted({int(row) for row in (available_sectors if available_sectors is not None else tesscut_available_sectors(ra_deg, dec_deg))})
     if int(sector) not in available:
         raise ValueError(f"TESScut does not report sector {sector} for ({ra_deg}, {dec_deg}); available={available}")
     out = Path(out)

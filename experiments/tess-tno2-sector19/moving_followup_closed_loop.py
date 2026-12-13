@@ -15,9 +15,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import blind_search  # noqa: E402
-from moving_followup_execute import execute_plan, normalize_cutout_shape, scan_code_fingerprint, scan_execution_matches  # noqa: E402
+from moving_followup_execute import PlannedWindowCoverageError, execute_plan, normalize_cutout_shape, scan_code_fingerprint, scan_execution_matches  # noqa: E402
 from moving_followup_execution_validation import load_wcs  # noqa: E402
-from moving_followup_link import NoCompleteChainError, score_multiepoch_candidates, sha256_file, validate_scan_fits_lineage  # noqa: E402
+from moving_followup_link import NoCompleteChainError, evaluate_chain_quality, score_multiepoch_candidates, sha256_file, validate_scan_fits_lineage  # noqa: E402
 from moving_followup_mosaic import compact_write, validate_mosaic_scan_lineage  # noqa: E402
 from moving_followup_mosaic_execute import execute_mosaic_scans  # noqa: E402
 from moving_followup_mosaic_validation import load_mosaic_candidates, public_candidate  # noqa: E402
@@ -165,9 +165,13 @@ def acquisition_cost_exceeds(cost, max_windows=None, max_pixels_per_cadence=None
 
 def execute_or_reuse_acquisitions(plan_payload, plan_path, output_root, cache_root=CACHE_EXECUTION_ROOT,
                                   acquire_workers=2, scan_workers=1, scan_args=None):
+    output_root = Path(output_root)
     cache_manifest = Path(cache_root) / "moving-followup-execution-manifest.json"
-    if execution_manifest_matches_plan(cache_manifest, plan_payload):
-        return load_json(cache_manifest), cache_manifest, True
+    cache_candidates = [cache_manifest]
+    cache_candidates.extend(sorted(output_root.glob("moving-followup-execution-*-manifest.json")))
+    for candidate in cache_candidates:
+        if execution_manifest_matches_plan(candidate, plan_payload):
+            return load_json(candidate), candidate, True
     sectors = {label: int(epoch["sector"]) for label, epoch in plan_payload["epochs"].items()}
     plan_variant = sha256_file(plan_path)[:12]
     fresh_root = Path(output_root) / f"window-acquisitions-{plan_variant}"
@@ -175,7 +179,7 @@ def execute_or_reuse_acquisitions(plan_payload, plan_path, output_root, cache_ro
     manifest = execute_plan(
         plan_path, fresh_root, sectors, acquire_workers=acquire_workers,
         scan_workers=scan_workers, scan_args=scan_args,
-        scan_windows=False, manifest_path=manifest_path,
+        scan_windows=False, manifest_path=manifest_path, precheck_coverage=True,
     )
     return manifest, manifest_path, False
 
@@ -200,20 +204,33 @@ def mosaic_cache_scans_current(cached_manifest, scan_args):
     return True
 
 
+def mosaic_execution_manifest_matches(manifest_path, source_manifest_path, scan_args=None):
+    manifest_path = Path(manifest_path)
+    if not manifest_path.exists():
+        return False
+    try:
+        cached = load_json(manifest_path)
+    except json.JSONDecodeError:
+        return False
+    return (
+        cached.get("source_execution_manifest_sha256") == sha256_file(source_manifest_path)
+        and cached.get("scan_args") == list(scan_args or [])
+        and mosaic_cache_scans_current(cached, scan_args)
+    )
+
+
 def execute_or_reuse_mosaic(source_manifest_path, output_root, cache_root=CACHE_MOSAIC_ROOT, scan_args=None,
                             scan_workers=1):
+    output_root = Path(output_root)
     cache_manifest = Path(cache_root) / "moving-followup-mosaic-execution-manifest.json"
-    if cache_manifest.exists():
-        cached = load_json(cache_manifest)
-        if (
-            cached.get("source_execution_manifest_sha256") == sha256_file(source_manifest_path)
-            and cached.get("scan_args") == list(scan_args or [])
-            and mosaic_cache_scans_current(cached, scan_args)
-        ):
+    cache_candidates = [cache_manifest]
+    cache_candidates.extend(sorted(output_root.glob("mosaic-execution-*/moving-followup-mosaic-execution-manifest.json")))
+    for candidate in cache_candidates:
+        if mosaic_execution_manifest_matches(candidate, source_manifest_path, scan_args):
             return execute_mosaic_scans(
-                source_manifest_path, cache_root, experiment_dir=EXPERIMENT,
+                source_manifest_path, candidate.parent, experiment_dir=EXPERIMENT,
                 scan_workers=scan_workers, scan_args=scan_args,
-            ), cache_manifest, True
+            ), candidate, True
     scan_variant_payload = {
         "scan_args": list(scan_args or []),
         "scan_code_fingerprint": scan_code_fingerprint(EXPERIMENT / "matched_filter_scan.py"),
@@ -293,6 +310,7 @@ def link_closed_loop(plan_path, source_manifest_path, mosaic_manifest_path,
                 "reason": str(exc),
                 "missing_epochs": list(exc.missing_epochs),
             },
+            "chain_quality": None,
             "selected_chain": None,
             "post_selection_chain_scorecard": None,
         }
@@ -335,6 +353,7 @@ def link_closed_loop(plan_path, source_manifest_path, mosaic_manifest_path,
         "wcs_consistency": wcs_consistency,
         "candidate_counts": candidate_counts,
         "chain_outcome": {"status": "linked", "reason": None, "missing_epochs": []},
+        "chain_quality": evaluate_chain_quality(chain, plan["rho_grid_au"]),
         "selected_chain": {
             "distance_au": chain["distance_au"],
             "score": chain["score"],
@@ -460,6 +479,7 @@ def run_closed_loop(output_root=DEFAULT_OUTPUT_ROOT, discovery_scan_path=DISCOVE
                 "reason": "; ".join(cost_reasons),
                 "missing_epochs": [],
             },
+            "chain_quality": None,
             "selected_chain": None,
             "post_selection_chain_scorecard": None,
             "limitations": [
@@ -470,10 +490,58 @@ def run_closed_loop(output_root=DEFAULT_OUTPUT_ROOT, discovery_scan_path=DISCOVE
         })
         write_stable_validation(payload, output_root / "moving-followup-closed-loop-validation.json")
         return payload
-    source_manifest, source_manifest_path, acquisition_cache_hit = execute_or_reuse_acquisitions(
-        plan_payload, plan_path, output_root, cache_root=cache_execution_root,
-        acquire_workers=acquire_workers, scan_workers=scan_workers, scan_args=scan_args,
-    )
+    try:
+        source_manifest, source_manifest_path, acquisition_cache_hit = execute_or_reuse_acquisitions(
+            plan_payload, plan_path, output_root, cache_root=cache_execution_root,
+            acquire_workers=acquire_workers, scan_workers=scan_workers, scan_args=scan_args,
+        )
+    except PlannedWindowCoverageError as exc:
+        payload = blind_search.json_ready({
+            "schema": "astro-moving-followup-closed-loop-validation-v1",
+            "generated_by": "experiments/tess-tno2-sector19/moving_followup_closed_loop.py",
+            "inputs": {
+                "discovery_scan_sha256": sha256_file(discovery_scan_path),
+                "discovery_fits_sha256": sha256_file(discovery_fits_path),
+                "tracklet_response_sha256": sha256_file(response_path),
+                "tracklet_response_file": response_path.name,
+                "response_plan_sha256": sha256_file(plan_path),
+                "response_plan_file": plan_path.name,
+                "candidate_rank": int(candidate_rank),
+            },
+            "execution": {
+                "scan_args": scan_args,
+                "response_recomputed": bool(response_recomputed),
+                "acquisition_cache_hit": False,
+                "mosaic_cache_hit": False,
+                "truth_free_tangent_reference": tangent_reference,
+                "window_counts": {label: len(epoch["windows"]) for label, epoch in plan_payload["epochs"].items()},
+                "acquisition_cost": acquisition_cost,
+                "cost_limits": {
+                    "max_windows": None if max_windows is None else int(max_windows),
+                    "max_pixels_per_cadence": None if max_pixels_per_cadence is None else int(max_pixels_per_cadence),
+                },
+                "coverage_missing_windows": exc.missing_windows,
+            },
+            "circular_opposition_distance": plan_payload["circular_opposition_distance"],
+            "rho_grid_au": plan_payload["rho_grid_au"],
+            "discovery_candidate": detection,
+            "chain_outcome": {
+                "status": "target_coverage_incomplete",
+                "reason": str(exc),
+                "missing_epochs": [],
+            },
+            "chain_quality": None,
+            "selected_chain": None,
+            "post_selection_chain_scorecard": None,
+            "limitations": [
+                "at least one planned window center lies outside the requested target-sector coverage, so the complete planned scan unit was not acquired",
+                "target_coverage_incomplete is an execution/geometry outcome, not a physical non-detection; partial-window positive-evidence scanning is not yet implemented",
+                "coverage preflight checks window centers; it is not a full footprint or cutout-quality model",
+            ],
+            "runtime_seconds": time.time() - started,
+        })
+        write_stable_validation(payload, output_root / "moving-followup-closed-loop-validation.json")
+        return payload
     mosaic_manifest, mosaic_manifest_path, mosaic_cache_hit = execute_or_reuse_mosaic(
         source_manifest_path, output_root, cache_root=cache_mosaic_root,
         scan_args=scan_args, scan_workers=scan_workers,
@@ -529,13 +597,14 @@ def run_closed_loop(output_root=DEFAULT_OUTPUT_ROOT, discovery_scan_path=DISCOVE
         "rho_grid_au": plan_payload["rho_grid_au"],
         "discovery_candidate": link["discovery_candidate"],
         "chain_outcome": link["chain_outcome"],
+        "chain_quality": link["chain_quality"],
         "selected_chain": link["selected_chain"],
         "post_selection_chain_scorecard": link["post_selection_chain_scorecard"],
         "limitations": [
             "the loop is truth-free through candidate selection and linking; regression-chain agreement is a post-selection scorecard only",
             "linearized velocity response and circular-opposition distance are triage diagnostics, not calibrated posterior covariance",
             "cache reuse is accepted only when acquisition inputs match the response-derived plan semantically; byte-identical plan provenance is not required for immutable cached cutouts",
-            "this regression validates the artifact graph on the TNO-2 detection; batch operation still needs per-candidate scheduling, rejection policy, and false-alarm calibration",
+            "this regression validates the artifact graph on the TNO-2 detection; batch operation still needs cross-candidate acquisition reuse, adaptive budgeting, and false-alarm calibration",
         ],
         "runtime_seconds": time.time() - started,
     })

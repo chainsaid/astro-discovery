@@ -23,7 +23,14 @@ from moving_followup_closed_loop import (  # noqa: E402
     run_closed_loop,
 )
 from gaia_starfield import sha256_file  # noqa: E402
+from moving_followup_execute import PlannedWindowCoverageError  # noqa: E402
 from moving_followup_mosaic import compact_write  # noqa: E402
+from moving_followup_scan_reuse import (  # noqa: E402
+    evaluate_preexisting_scan_link,
+    infer_response_rho_grid,
+    parse_target_scan_spec,
+    scan_derived_target_epochs,
+)
 
 EXPERIMENT = Path(__file__).resolve().parent
 DEFAULT_BATCH_OUTPUT_ROOT = EXPERIMENT / "moving-followup-candidate-batch"
@@ -60,15 +67,24 @@ def portable_path(path):
 def outcome_from_payload(payload, validation_path):
     selected = payload.get("selected_chain")
     execution = payload.get("execution") or {}
+    chain_status = payload["chain_outcome"]["status"]
+    quality = payload.get("chain_quality") or {}
+    status = chain_status
+    if chain_status == "linked" and quality:
+        status = "linked_reviewable_lead" if quality.get("triage_status") == "reviewable_lead" else "linked_unconfirmed_or_rejected"
     return {
         "candidate_rank": int(payload["inputs"]["candidate_rank"]),
-        "status": payload["chain_outcome"]["status"],
+        "status": status,
+        "chain_status": chain_status,
         "reason": payload["chain_outcome"].get("reason"),
         "score": None if selected is None else selected.get("score"),
         "distance_au": None if selected is None else selected.get("distance_au"),
         "nearest_alternative_chain_score_ratio": (
             None if selected is None else selected.get("nearest_alternative_chain_score_ratio")
         ),
+        "chain_triage_status": None if payload.get("chain_quality") is None else payload["chain_quality"].get("triage_status"),
+        "chain_quality_flags": [] if payload.get("chain_quality") is None else payload["chain_quality"].get("flags"),
+        "coverage_missing_windows": execution.get("coverage_missing_windows"),
         "window_count": (execution.get("acquisition_cost") or {}).get("window_count"),
         "requested_pixels_per_cadence": (execution.get("acquisition_cost") or {}).get("requested_pixels_per_cadence"),
         "acquisition_cache_hit": execution.get("acquisition_cache_hit"),
@@ -81,16 +97,95 @@ def internal_error_outcome(candidate_rank, exc):
     return {
         "candidate_rank": int(candidate_rank),
         "status": "internal_error",
+        "chain_status": None,
         "reason": f"{type(exc).__name__}: {exc}",
         "score": None,
         "distance_au": None,
         "nearest_alternative_chain_score_ratio": None,
+        "chain_triage_status": None,
+        "chain_quality_flags": [],
+        "coverage_missing_windows": None,
         "window_count": None,
         "requested_pixels_per_cadence": None,
         "acquisition_cache_hit": None,
         "mosaic_cache_hit": None,
         "validation_path": None,
     }
+
+
+def target_coverage_incomplete_outcome(candidate_rank, exc):
+    row = internal_error_outcome(candidate_rank, exc)
+    row["status"] = "target_coverage_incomplete"
+    row["coverage_missing_windows"] = [
+        {
+            "epoch_label": item["epoch_label"],
+            "window_index": int(item["window_index"]),
+            "sector": int(item["sector"]),
+            "available_sectors": item["available_sectors"],
+        }
+        for item in getattr(exc, "missing_windows", [])
+    ]
+    return row
+
+
+def scan_reuse_outcome_from_payload(payload, validation_path):
+    selected = payload.get("selected_chain")
+    quality = payload.get("chain_quality") or {}
+    chain_status = payload["chain_outcome"]["status"]
+    if chain_status == "no_complete_chain":
+        status = "preexisting_scan_no_complete_chain"
+    elif quality.get("triage_status") == "reviewable_lead":
+        status = "preexisting_scan_reviewable_lead"
+    else:
+        status = "preexisting_scan_unconfirmed_or_rejected"
+    return {
+        "candidate_rank": int(payload["inputs"]["candidate_rank"]),
+        "status": status,
+        "chain_status": chain_status,
+        "reason": payload["chain_outcome"].get("reason"),
+        "score": None if selected is None else selected.get("score"),
+        "distance_au": None if selected is None else selected.get("distance_au"),
+        "nearest_alternative_chain_score_ratio": (
+            None if selected is None else selected.get("nearest_alternative_chain_score_ratio")
+        ),
+        "chain_triage_status": quality.get("triage_status"),
+        "chain_quality_flags": quality.get("flags") or [],
+        "coverage_missing_windows": None,
+        "window_count": 0,
+        "requested_pixels_per_cadence": 0,
+        "acquisition_cache_hit": None,
+        "mosaic_cache_hit": None,
+        "validation_path": portable_path(validation_path),
+    }
+
+
+def canonical_target_epochs(target_epochs):
+    if target_epochs is None:
+        return None
+    return {
+        label: {
+            "sector": int(row["sector"]),
+            "reference_epoch_btjd": float(row["reference_epoch_btjd"]),
+            "pixel_scale_deg": None if row.get("pixel_scale_deg") is None else float(row["pixel_scale_deg"]),
+        }
+        for label, row in sorted(target_epochs.items())
+    }
+
+
+def validate_target_scan_epoch_consistency(target_epochs, scan_derived_epochs):
+    if target_epochs is None or scan_derived_epochs is None:
+        return
+    for label, derived in scan_derived_epochs.items():
+        explicit = target_epochs.get(label)
+        if explicit is None:
+            continue
+        if int(explicit["sector"]) != int(derived["sector"]):
+            raise ValueError(f"target epoch {label!r} sector does not match its scan metrics")
+        if abs(float(explicit["reference_epoch_btjd"]) - float(derived["reference_epoch_btjd"])) > 1e-8:
+            raise ValueError(f"target epoch {label!r} reference time does not match its scan metrics")
+        if explicit.get("pixel_scale_deg") is not None and derived.get("pixel_scale_deg") is not None:
+            if abs(float(explicit["pixel_scale_deg"]) - float(derived["pixel_scale_deg"])) > 1e-12:
+                raise ValueError(f"target epoch {label!r} pixel scale does not match its scan metrics")
 
 
 def summarize_status_counts(outcomes):
@@ -103,7 +198,8 @@ def summarize_status_counts(outcomes):
 def run_candidate_batch(output_root=DEFAULT_BATCH_OUTPUT_ROOT, discovery_scan_path=DISCOVERY_SCAN,
                         discovery_fits_path=DISCOVERY_FITS, gaia_cache_path=DISCOVERY_GAIA_CACHE,
                         residual_cache_path=DISCOVERY_RESIDUAL_CACHE, ephemeris_cache_dir=EPHEMERIS_CACHE,
-                        target_epochs=None, candidate_ranks=None, max_candidates=None,
+                        target_epochs=None, target_scan_specs=None, scan_reuse_only=False,
+                        candidate_ranks=None, max_candidates=None,
                         max_windows=None, max_pixels_per_cadence=None,
                         acquire_workers=2, scan_workers=1, scan_args=None, continue_on_error=True):
     started = time.time()
@@ -112,9 +208,13 @@ def run_candidate_batch(output_root=DEFAULT_BATCH_OUTPUT_ROOT, discovery_scan_pa
     discovery_scan_path = Path(discovery_scan_path)
     scan_metrics = json.loads(discovery_scan_path.read_text())
     ranks = select_candidate_ranks(scan_metrics, requested=candidate_ranks, max_candidates=max_candidates)
+    scan_derived_epochs = scan_derived_target_epochs(target_scan_specs) if target_scan_specs else None
+    validate_target_scan_epoch_consistency(target_epochs, scan_derived_epochs)
+    if target_epochs is None and scan_derived_epochs is not None:
+        target_epochs = scan_derived_epochs
     if target_epochs is None:
         if discovery_scan_path.resolve() != DISCOVERY_SCAN.resolve():
-            raise ValueError("custom discovery scans require explicit target epochs")
+            raise ValueError("custom discovery scans require explicit target epochs or target scan metrics")
         target_epochs = default_target_epochs()
     if max_candidates is not None and int(max_candidates) < 1:
         raise ValueError("max_candidates must be positive")
@@ -126,6 +226,26 @@ def run_candidate_batch(output_root=DEFAULT_BATCH_OUTPUT_ROOT, discovery_scan_pa
         candidate_root = output_root / f"candidate-rank-{rank}"
         validation_path = candidate_root / "moving-followup-closed-loop-validation.json"
         try:
+            if scan_reuse_only:
+                if not target_scan_specs:
+                    raise ValueError("scan_reuse_only requires target scan metrics/FITS inputs")
+                response_path = candidate_root / "tracklet-response.json"
+                _, rho_grid = infer_response_rho_grid(
+                    discovery_scan_path, discovery_fits_path, gaia_cache_path, residual_cache_path,
+                    ephemeris_cache_dir, response_path, candidate_rank=rank,
+                )
+                immutable_response_path = content_addressed_copy(response_path, "tracklet-response")
+                validation_path = candidate_root / "moving-followup-scan-reuse-validation.json"
+                payload = evaluate_preexisting_scan_link(
+                    discovery_scan_path, discovery_fits_path, target_scan_specs, ephemeris_cache_dir,
+                    rho_grid, candidate_rank=rank, out_path=validation_path,
+                    tracklet_response_path=immutable_response_path,
+                )
+                immutable_validation_path = content_addressed_copy(
+                    validation_path, "moving-followup-scan-reuse-validation",
+                )
+                outcomes.append(scan_reuse_outcome_from_payload(payload, immutable_validation_path))
+                continue
             payload = run_closed_loop(
                 output_root=candidate_root,
                 discovery_scan_path=discovery_scan_path,
@@ -148,14 +268,21 @@ def run_candidate_batch(output_root=DEFAULT_BATCH_OUTPUT_ROOT, discovery_scan_pa
         except Exception as exc:  # batch isolation: one candidate must not erase other outcomes
             if not continue_on_error:
                 raise
-            outcomes.append(internal_error_outcome(rank, exc))
+            if isinstance(exc, PlannedWindowCoverageError):
+                outcomes.append(target_coverage_incomplete_outcome(rank, exc))
+            else:
+                outcomes.append(internal_error_outcome(rank, exc))
     payload = blind_search.json_ready({
-        "schema": "astro-moving-followup-candidate-batch-v1",
+        "schema": "astro-moving-followup-candidate-batch-v2",
         "generated_by": "experiments/tess-tno2-sector19/moving_followup_batch.py",
         "inputs": {
             "discovery_scan_sha256": sha256_file(discovery_scan_path),
             "discovery_fits_sha256": sha256_file(discovery_fits_path),
             "candidate_ranks": ranks,
+            "target_epochs": canonical_target_epochs(target_epochs),
+            "target_scan_sha256_by_epoch": None if not target_scan_specs else {
+                label: sha256_file(spec["scan_path"]) for label, spec in sorted(target_scan_specs.items())
+            },
         },
         "policy": {
             "max_candidates": None if max_candidates is None else int(max_candidates),
@@ -163,6 +290,7 @@ def run_candidate_batch(output_root=DEFAULT_BATCH_OUTPUT_ROOT, discovery_scan_pa
             "max_pixels_per_cadence": None if max_pixels_per_cadence is None else int(max_pixels_per_cadence),
             "scan_args": list(scan_args or BATCH_DEFAULT_SCAN_ARGS),
             "continue_on_error": bool(continue_on_error),
+            "scan_reuse_only": bool(scan_reuse_only),
         },
         "status_counts": summarize_status_counts(outcomes),
         "outcomes": outcomes,
@@ -171,6 +299,8 @@ def run_candidate_batch(output_root=DEFAULT_BATCH_OUTPUT_ROOT, discovery_scan_pa
             "acquisition cost is a requested-window/pixel triage proxy, not a calibrated network/runtime budget",
             "internal_error preserves batch evidence but still requires code or operational investigation before scientific interpretation",
             "the current scheduler does not yet merge overlapping acquisitions across different candidates; cost limits are therefore essential for batch scale-up",
+            "preexisting fixed-center scan reuse is a fast positive-evidence triage layer; because those scan units are geometrically incomplete, no-chain reuse outcomes are not evidence of physical absence",
+            "target_coverage_incomplete means at least one planned window center lies outside the requested sector and is not a physical non-detection; partial-window positive-evidence scanning is not yet implemented",
         ],
         "runtime_seconds": time.time() - started,
     })
@@ -200,9 +330,12 @@ def main(argv=None):
     parser.add_argument("--acquire-workers", type=int, default=2)
     parser.add_argument("--scan-workers", type=int, default=1)
     parser.add_argument("--target-epoch", action="append", default=[], help="label=sector:reference_btjd[:pixel_scale_deg]; repeatable")
+    parser.add_argument("--target-scan", action="append", default=[], help="label=scan_metrics_path,fits_path; repeatable")
+    parser.add_argument("--scan-reuse-only", action="store_true", help="link only against existing target scans; do not acquire followup windows")
     parser.add_argument("--stop-on-error", action="store_true")
     args = parser.parse_args(argv)
     target_epochs = dict(parse_target_epoch_spec(value) for value in args.target_epoch) or None
+    target_scan_specs = dict(parse_target_scan_spec(value) for value in args.target_scan) or None
     payload = run_candidate_batch(
         output_root=args.output_root,
         discovery_scan_path=args.discovery_scan,
@@ -211,6 +344,8 @@ def main(argv=None):
         residual_cache_path=args.residual_cache,
         ephemeris_cache_dir=args.ephemeris_cache,
         target_epochs=target_epochs,
+        target_scan_specs=target_scan_specs,
+        scan_reuse_only=args.scan_reuse_only,
         candidate_ranks=args.candidate_ranks,
         max_candidates=args.max_candidates,
         max_windows=args.max_windows,

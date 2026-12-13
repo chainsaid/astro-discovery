@@ -111,7 +111,18 @@ def acquisition_matches(sidecar_path, inputs, sector, fits_path):
     return inputs_match and sidecar.get("fits_sha256") == sha256_file(fits_path)
 
 
-def acquire_window(window, epoch_label, output_root, sector, size_px):
+class PlannedWindowCoverageError(ValueError):
+    """Raised before acquisition when planned window centers leave target-sector coverage."""
+
+    def __init__(self, missing_windows):
+        self.missing_windows = list(missing_windows)
+        labels = ",".join(
+            f"{row['epoch_label']}-window{row['window_index']}" for row in self.missing_windows
+        )
+        super().__init__(f"planned moving-followup window centers outside target-sector coverage: {labels}")
+
+
+def acquire_window(window, epoch_label, output_root, sector, size_px, available_sectors=None):
     workdir = window_directory(output_root, epoch_label, window["window_index"])
     workdir.mkdir(parents=True, exist_ok=True)
     fits_path = workdir / "cutout.fits"
@@ -124,6 +135,7 @@ def acquire_window(window, epoch_label, output_root, sector, size_px):
 
         acquire_tess_cutout(
             inputs["ra_deg"], inputs["dec_deg"], tuple(inputs["size_px"]), sector, fits_path,
+            available_sectors=available_sectors,
         )
         write_acquisition_sidecar(inputs, sector, fits_path, sidecar_path)
     sidecar = json.loads(sidecar_path.read_text())
@@ -286,8 +298,46 @@ def parse_sectors(values):
     return sectors
 
 
+def precheck_plan_window_coverage(plan, sectors, output_root, coverage_query=None):
+    """Validate uncached window-center sector coverage before any new download.
+
+    Center coverage is an availability gate, not a completeness model: partial
+    TESScut edges are still handled by the downstream scan.  Already cached
+    acquisitions do not require another network query.
+    """
+    if coverage_query is None:
+        from astro_discovery.mining.tesscut import tesscut_available_sectors as coverage_query  # noqa: PLC0415
+    output_root = Path(output_root).resolve()
+    availability = {}
+    missing = []
+    for epoch_label, epoch in sorted(plan["epochs"].items()):
+        sector = int(sectors[epoch_label])
+        shape = epoch_cutout_shape(epoch)
+        for window in epoch["windows"]:
+            inputs = acquisition_inputs(window, epoch_label, shape)
+            workdir = window_directory(output_root, epoch_label, window["window_index"])
+            if acquisition_matches(workdir / "acquisition.json", inputs, sector, workdir / "cutout.fits"):
+                continue
+            key = (sector, round(inputs["ra_deg"], 8), round(inputs["dec_deg"], 8))
+            if key not in availability:
+                availability[key] = sorted({int(row) for row in coverage_query(inputs["ra_deg"], inputs["dec_deg"])})
+            if sector not in availability[key]:
+                missing.append({
+                    "epoch_label": epoch_label,
+                    "window_index": int(window["window_index"]),
+                    "sector": sector,
+                    "center_ra_deg": inputs["ra_deg"],
+                    "center_dec_deg": inputs["dec_deg"],
+                    "available_sectors": availability[key],
+                })
+    if missing:
+        raise PlannedWindowCoverageError(missing)
+    return availability
+
+
 def execute_plan(plan_path, output_root, sectors, acquire_workers=2, scan_workers=1, python_executable=None,
-                 scan_args=None, experiment_dir=None, scan_windows=True, manifest_path=None):
+                 scan_args=None, experiment_dir=None, scan_windows=True, manifest_path=None,
+                 precheck_coverage=False):
     plan_path = Path(plan_path).resolve()
     output_root = Path(output_root).resolve()
     experiment_dir = Path(experiment_dir or Path(__file__).resolve().parent).resolve()
@@ -303,15 +353,22 @@ def execute_plan(plan_path, output_root, sectors, acquire_workers=2, scan_worker
         sector = sectors[epoch_label]
         for window in epoch["windows"]:
             acquisition_jobs.append((epoch_label, epoch, window, sector))
+    availability = {}
+    if precheck_coverage:
+        availability = precheck_plan_window_coverage(plan, sectors, output_root)
     acquisitions = []
     scans = []
     with ThreadPoolExecutor(max_workers=int(acquire_workers)) as acquire_pool:
-        acquisition_futures = {
-            acquire_pool.submit(
-                acquire_window, window, epoch_label, output_root, sector, epoch_cutout_shape(epoch),
-            ): (epoch_label, window)
-            for epoch_label, epoch, window, sector in acquisition_jobs
-        }
+        acquisition_futures = {}
+        for epoch_label, epoch, window, sector in acquisition_jobs:
+            acquisition_args = (
+                window, epoch_label, output_root, sector, epoch_cutout_shape(epoch),
+            )
+            if precheck_coverage:
+                acquisition_args = acquisition_args + (availability.get(
+                    (sector, round(float(window["center_ra_deg"]), 8), round(float(window["center_dec_deg"]), 8)),
+                ),)
+            acquisition_futures[acquire_pool.submit(acquire_window, *acquisition_args)] = (epoch_label, window)
         if scan_windows:
             with ThreadPoolExecutor(max_workers=int(scan_workers)) as scan_pool:
                 scan_futures = {}

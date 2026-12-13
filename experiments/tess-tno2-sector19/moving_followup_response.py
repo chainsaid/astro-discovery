@@ -14,7 +14,6 @@ from curve_injection_recovery import exact_context  # noqa: E402
 from gaia_pilot import load_residuals, quality_bins  # noqa: E402
 from gaia_starfield import sha256_file  # noqa: E402
 from matched_filter_scan import prepare_matched_filter_frames  # noqa: E402
-from moving_followup_execute import scan_code_fingerprint  # noqa: E402
 from tracklet_response_validation import (  # noqa: E402
     fixed_physical_distance_profile,
     production_scan_settings,
@@ -22,6 +21,16 @@ from tracklet_response_validation import (  # noqa: E402
     validate_fits_provenance,
     velocity_response,
 )
+
+
+def scan_code_fingerprint(script_path):
+    from astro_discovery.mining.planner import script_code_dependencies  # noqa: PLC0415
+
+    script_path = Path(script_path).resolve()
+    return [
+        {"path": str(path.relative_to(script_path.parent)), "sha256": sha256_file(path)}
+        for path in sorted(script_code_dependencies(script_path), key=str)
+    ]
 
 
 def compact_write(payload, path):
@@ -99,13 +108,14 @@ def load_scan_inputs(scan_metrics_path, fits_path, gaia_cache_path, residual_cac
     return scan_metrics, source, wcs, numerator, inverse_variance, weights, context
 
 
-def response_input_identity(scan_metrics_path, fits_path, gaia_cache_path, candidate_rank,
+def response_input_identity(scan_metrics_path, fits_path, gaia_cache_path, residual_cache_path, candidate_rank,
                             velocity_step, velocity_halfwidth, rho_min, rho_max, rho_step):
     return {
         "response_code_fingerprint": scan_code_fingerprint(Path(__file__).resolve()),
         "scan_metrics_sha256": sha256_file(scan_metrics_path),
         "fits_sha256": sha256_file(fits_path),
         "gaia_cache_sha256": sha256_file(gaia_cache_path),
+        "residual_cache_sha256": sha256_file(residual_cache_path),
         "candidate_rank": int(candidate_rank),
         "velocity_step_px_day": float(velocity_step),
         "velocity_halfwidth_px_day": float(velocity_halfwidth),
@@ -156,7 +166,7 @@ def emit_tracklet_response(scan_metrics_path, fits_path, gaia_cache_path, residu
     # it only after loading so first-run responses and replacement caches are
     # bound to the catalog actually used below.
     identity = response_input_identity(
-        scan_metrics_path, fits_path, gaia_cache_path, candidate_rank,
+        scan_metrics_path, fits_path, gaia_cache_path, residual_cache_path, candidate_rank,
         velocity_step, velocity_halfwidth, rho_min, rho_max, rho_step,
     )
     if not force and response_artifact_matches(out_path, identity):

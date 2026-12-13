@@ -1,5 +1,5 @@
 {
-  "algorithm": "Convert a joint moving-followup scan-reuse validation into the ranked epoch/candidate adapter consumed by ztf_validate: preserve the source validation hash, discovery candidate rank, target candidate ranks, scan-state score/distance, candidate counts, and explicit caveats; then fit a quadratic-plus-parallax ephemeris through those scan candidates and query ZTF metadata/pixels without using truth as a selection input. ztf_validate enforces the adapter scan/FITS hashes before fitting so archive metrics cannot silently use mismatched ephemeris inputs.",
+  "algorithm": "Convert a joint moving-followup scan-reuse validation into the ranked epoch/candidate adapter consumed by ztf_validate: preserve the source validation hash, discovery candidate rank, target candidate ranks, scan-state score/distance, candidate counts, and explicit caveats; then fit a quadratic-plus-parallax ephemeris through the same unfiltered scan-state production candidates used by hierarchical linking, including consistency-failed candidates whose state remains a quality diagnostic; then query ZTF metadata/pixels without using truth as a selection input. ztf_validate enforces the adapter scan/FITS hashes before fitting so archive metrics cannot silently use mismatched ephemeris inputs.",
   "capabilities": [
     "moving-followup-archive-adaptation",
     "ztf-metadata-query",
@@ -10,6 +10,7 @@
     "adapter schema is distinct from fixed-field production-chain evidence",
     "target candidate ranks come only from the selected scan-state chain",
     "archive peak scores are explicitly caveated as requiring independent control validation",
+    "duplicate archive epoch labels are rejected before ephemeris fitting",
     "ztf_validate rejects mismatched scan/FITS inputs for moving-followup adapters and records the adapter/file hashes in validation metrics"
   ],
   "entrypoint": "experiments/tess-tno2-sector19/moving_followup_archive.py",

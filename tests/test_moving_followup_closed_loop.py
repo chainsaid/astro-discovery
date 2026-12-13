@@ -322,3 +322,15 @@ def test_plan_acquisition_cost_and_limits():
     assert acquisition_cost_exceeds(cost, max_windows=3, max_pixels_per_cadence=cost["requested_pixels_per_cadence"]) == []
     assert acquisition_cost_exceeds(cost, max_windows=2) == ["window_count 3 exceeds limit 2"]
     assert "requested_pixels_per_cadence" in acquisition_cost_exceeds(cost, max_pixels_per_cadence=1)[0]
+
+
+def test_response_plan_rejects_discovery_epoch_reuse():
+    targets = {
+        "repeat": {"sector": 19, "reference_epoch_btjd": 2001.0},
+    }
+    with pytest.raises(ValueError, match="double-count"):
+        plan_response_followup(
+            {"x": 0, "y": 0, "vx": 0, "vy": 0, "rank": 1},
+            {"sector": 19, "exact_observer_path": {"linear_slope_px_day": [0, 0], "reference_rho_au": 60}, "pixel_scale_deg": 0.005, "reference_epoch_btjd": 2000.0},
+            None, {"velocity_response": {"linearized_covariance_px_day2": [[1, 0], [0, 1]]}}, None, None, targets,
+        )

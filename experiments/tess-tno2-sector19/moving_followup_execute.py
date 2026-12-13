@@ -287,7 +287,7 @@ def parse_sectors(values):
 
 
 def execute_plan(plan_path, output_root, sectors, acquire_workers=2, scan_workers=1, python_executable=None,
-                 scan_args=None, experiment_dir=None):
+                 scan_args=None, experiment_dir=None, scan_windows=True, manifest_path=None):
     plan_path = Path(plan_path).resolve()
     output_root = Path(output_root).resolve()
     experiment_dir = Path(experiment_dir or Path(__file__).resolve().parent).resolve()
@@ -305,26 +305,32 @@ def execute_plan(plan_path, output_root, sectors, acquire_workers=2, scan_worker
             acquisition_jobs.append((epoch_label, epoch, window, sector))
     acquisitions = []
     scans = []
-    with ThreadPoolExecutor(max_workers=int(acquire_workers)) as acquire_pool, ThreadPoolExecutor(max_workers=int(scan_workers)) as scan_pool:
+    with ThreadPoolExecutor(max_workers=int(acquire_workers)) as acquire_pool:
         acquisition_futures = {
             acquire_pool.submit(
                 acquire_window, window, epoch_label, output_root, sector, epoch_cutout_shape(epoch),
             ): (epoch_label, window)
             for epoch_label, epoch, window, sector in acquisition_jobs
         }
-        scan_futures = {}
-        for acquisition_future in as_completed(acquisition_futures):
-            acquisition = acquisition_future.result()
-            acquisitions.append(acquisition)
-            scan_futures[
-                scan_pool.submit(run_scan, experiment_dir, acquisition, output_root, python_executable, scan_args)
-            ] = acquisition
-        for scan_future in as_completed(scan_futures):
-            scans.append(scan_future.result())
+        if scan_windows:
+            with ThreadPoolExecutor(max_workers=int(scan_workers)) as scan_pool:
+                scan_futures = {}
+                for acquisition_future in as_completed(acquisition_futures):
+                    acquisition = acquisition_future.result()
+                    acquisitions.append(acquisition)
+                    scan_futures[
+                        scan_pool.submit(run_scan, experiment_dir, acquisition, output_root, python_executable, scan_args)
+                    ] = acquisition
+                for scan_future in as_completed(scan_futures):
+                    scans.append(scan_future.result())
+        else:
+            for acquisition_future in as_completed(acquisition_futures):
+                acquisitions.append(acquisition_future.result())
     acquisitions.sort(key=lambda row: (row["epoch_label"], row["window_index"]))
     scans.sort(key=lambda row: (row["epoch_label"], row["window_index"]))
     return write_execution_manifest(
-        plan_sha256, output_root, acquisitions, scans, scan_args, output_root / "moving-followup-execution-manifest.json",
+        plan_sha256, output_root, acquisitions, scans, scan_args,
+        Path(manifest_path) if manifest_path is not None else output_root / "moving-followup-execution-manifest.json",
     )
 
 

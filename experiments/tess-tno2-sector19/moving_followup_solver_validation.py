@@ -180,15 +180,55 @@ def flux_summary(artifact, flux=1.5):
     return artifact["flux_summary"][key]
 
 
+def validate_injection_identity(fast, strict):
+    """Reject solver comparisons that do not bind the same injected population."""
+    mismatches = []
+    for key in ("seed", "trials", "position_sigma_px", "velocity_sigma_px_day"):
+        if fast.get(key) != strict.get(key):
+            mismatches.append(f"population {key}: {fast.get(key)!r} versus {strict.get(key)!r}")
+    for key in ("plan_sha256", "source_manifest_sha256", "discovery_scan_sha256"):
+        fast_value = (fast.get("inputs") or {}).get(key)
+        strict_value = (strict.get("inputs") or {}).get(key)
+        if fast_value != strict_value:
+            mismatches.append(f"input {key}: {fast_value!r} versus {strict_value!r}")
+    if mismatches:
+        raise ValueError("injection artifacts do not describe the same run inputs: " + "; ".join(mismatches))
+
+
+def validate_injection_execution_binding(artifact, manifest_path, label):
+    expected = sha256_file(manifest_path)
+    actual = (artifact.get("inputs") or {}).get("manifest_sha256")
+    if actual != expected:
+        raise ValueError(
+            f"{label} injection artifact is not bound to the supplied {label} mosaic execution manifest: "
+            f"{actual!r} versus {expected!r}"
+        )
+
+
+def validate_trial_identity(fast_trials, strict_trials):
+    mismatches = []
+    for trial_index in sorted(set(fast_trials) & set(strict_trials)):
+        fast_trial = fast_trials[trial_index]
+        strict_trial = strict_trials[trial_index]
+        for key in ("distance_au", "discovery_injection"):
+            if fast_trial.get(key) != strict_trial.get(key):
+                mismatches.append(int(trial_index))
+                break
+    if mismatches:
+        raise ValueError(f"injection artifacts pair different physical trials at indices: {mismatches}")
+
+
 def compare_injection_artifacts(fast_path, strict_path, flux=1.5):
     fast = load_json(fast_path)
     strict = load_json(strict_path)
+    validate_injection_identity(fast, strict)
     fast_summary = flux_summary(fast, flux)
     strict_summary = flux_summary(strict, flux)
     fast_entry = next(row for row in fast["fluxes"] if float(row["flux"]) == float(flux))
     strict_entry = next(row for row in strict["fluxes"] if float(row["flux"]) == float(flux))
     fast_trials = {row["trial_index"]: row for row in fast_entry["trials"]}
     strict_trials = {row["trial_index"]: row for row in strict_entry["trials"]}
+    validate_trial_identity(fast_trials, strict_trials)
     fast_trial_indices = set(fast_trials)
     strict_trial_indices = set(strict_trials)
     common = sorted(fast_trial_indices & strict_trial_indices)
@@ -272,6 +312,10 @@ def validate_solver_comparison(fast_root=FAST_ROOT, strict_root=STRICT_ROOT, sou
             "cache": cache,
             "scan": scan,
         }
+    fast_injection = load_json(fast_injection_path)
+    strict_injection = load_json(strict_injection_path)
+    validate_injection_execution_binding(fast_injection, fast_manifest_path, "fast")
+    validate_injection_execution_binding(strict_injection, strict_manifest_path, "strict")
     injection = compare_injection_artifacts(fast_injection_path, strict_injection_path)
     payload = blind_search.json_ready({
         "schema": "astro-moving-followup-mosaic-solver-validation-v1",
@@ -288,7 +332,11 @@ def validate_solver_comparison(fast_root=FAST_ROOT, strict_root=STRICT_ROOT, sou
             "strict_bin_hours": strict_manifest.get("bin_hours"),
         },
         "epochs": epochs,
-        "injection": injection,
+        "injection": {
+            **injection,
+            "execution_manifest_binding_validated": True,
+            "population_identity_validated": True,
+        },
         "summary": {
             "all_mosaic_pixel_content_equal": all(row["mosaic"]["pixel_content_equal"] for row in epochs.values()),
             "all_scan_candidate_lists_equal": all(row["scan"]["candidate_lists_equal"] for row in epochs.values()),

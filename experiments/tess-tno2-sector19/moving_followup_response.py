@@ -39,9 +39,29 @@ def production_detection(scan_metrics, candidate_rank=1):
     raise ValueError(f"scan metrics lack consistency-filtered candidate rank {candidate_rank}")
 
 
+def validate_observer_path_lineage(scan_metrics, context):
+    expected = scan_metrics.get("exact_observer_path")
+    observer_path = context.get("observer_path")
+    actual = observer_path.summary if observer_path is not None else None
+    if not expected or actual is None:
+        raise ValueError("scan metrics or reconstructed context lack exact observer-path lineage")
+    if float(actual["reference_rho_au"]) != float(expected["reference_rho_au"]):
+        raise ValueError("reconstructed observer-path reference distance does not match scan metrics")
+    for key, atol in (
+        ("linear_slope_px_day", 1e-12),
+        ("nonlinear_residual_rms_px", 1e-12),
+        ("nonlinear_residual_max_px", 1e-12),
+    ):
+        if not np.allclose(actual[key], expected[key], rtol=0.0, atol=atol):
+            raise ValueError(f"reconstructed observer-path {key} does not match scan metrics")
+
+
 def load_scan_inputs(scan_metrics_path, fits_path, gaia_cache_path, residual_cache_path, ephemeris_cache_dir):
     scan_metrics_path = Path(scan_metrics_path)
     fits_path = Path(fits_path)
+    gaia_cache_path = Path(gaia_cache_path)
+    residual_cache_path = Path(residual_cache_path)
+    ephemeris_cache_dir = Path(ephemeris_cache_dir)
     scan_metrics = json.loads(scan_metrics_path.read_text())
     validate_fits_provenance(fits_path, scan_metrics)
     settings = production_scan_settings(scan_metrics)
@@ -73,6 +93,7 @@ def load_scan_inputs(scan_metrics_path, fits_path, gaia_cache_path, residual_cac
         oriented_velocity_grid=settings["oriented_velocity_grid"],
         ephemeris_step_hours=settings["ephemeris_step_hours"],
     )
+    validate_observer_path_lineage(scan_metrics, context)
     return scan_metrics, source, wcs, numerator, inverse_variance, weights, context
 
 

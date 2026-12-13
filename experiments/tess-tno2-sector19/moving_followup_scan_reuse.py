@@ -10,6 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from cross_epoch_injection_recovery import tangent_rate_from_pixel_velocity  # noqa: E402
 from gaia_starfield import sha256_file  # noqa: E402
+from moving_followup_closed_loop import content_addressed_copy  # noqa: E402
 from moving_followup_execution_validation import load_wcs  # noqa: E402
 from moving_followup_link import (  # noqa: E402
     NoCompleteChainError,
@@ -216,10 +217,11 @@ def main(argv=None):
         args.discovery_scan, args.discovery_fits, args.gaia_cache, args.residual_cache,
         args.ephemeris_cache, response_path, candidate_rank=args.candidate_rank,
     )
+    immutable_response_path = content_addressed_copy(response_path, "tracklet-response")
     payload = evaluate_preexisting_scan_link(
         args.discovery_scan, args.discovery_fits, target_specs, args.ephemeris_cache,
         rho_grid, candidate_rank=args.candidate_rank, out_path=args.out,
-        tracklet_response_path=response_path,
+        tracklet_response_path=immutable_response_path,
     )
     print(json.dumps({
         "chain_status": payload["chain_outcome"]["status"],

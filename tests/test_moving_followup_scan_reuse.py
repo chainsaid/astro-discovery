@@ -8,6 +8,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "experiments" / "tess-tno2-sector19"))
 
 from gaia_starfield import sha256_file
+import moving_followup_scan_reuse
 from moving_followup_scan_reuse import (
     evaluate_preexisting_scan_link,
     parse_target_scan_spec,
@@ -55,3 +56,37 @@ def test_scan_reuse_rejects_target_duplicating_discovery_sector(tmp_path):
                 {"s88b": {"scan_path": target_scan, "fits_path": target_fits}},
                 tmp_path / "ephemeris", [100.0], candidate_rank=1,
             )
+
+
+def test_scan_reuse_main_binds_immutable_response_copy(tmp_path):
+    paths = {name: tmp_path / name for name in ["discovery-scan", "discovery-fits", "gaia", "residual", "target-scan", "target-fits", "out"]}
+    for name, path in paths.items():
+        if name != "out":
+            path.write_text(name)
+    seen = {}
+
+    def fake_infer(*args, **kwargs):
+        paths["out"].parent.mkdir(parents=True, exist_ok=True)
+        response = paths["out"].parent / "tracklet-response.json"
+        response.write_text('{"candidate":1}')
+        return {}, [100.0]
+
+    def fake_evaluate(*args, **kwargs):
+        seen["response"] = kwargs["tracklet_response_path"]
+        return {"chain_outcome": {"status": "no_complete_chain"}, "chain_quality": None, "selected_chain": None}
+
+    with mock.patch.object(moving_followup_scan_reuse, "infer_response_rho_grid", side_effect=fake_infer), mock.patch.object(
+        moving_followup_scan_reuse, "evaluate_preexisting_scan_link", side_effect=fake_evaluate,
+    ):
+        moving_followup_scan_reuse.main([
+            "--discovery-scan", str(paths["discovery-scan"]),
+            "--discovery-fits", str(paths["discovery-fits"]),
+            "--gaia-cache", str(paths["gaia"]),
+            "--residual-cache", str(paths["residual"]),
+            "--ephemeris-cache", str(tmp_path / "ephemeris"),
+            "--target-scan", f"s61={paths['target-scan']},{paths['target-fits']}",
+            "--out", str(paths["out"]),
+        ])
+    assert seen["response"].name.startswith("tracklet-response-")
+    assert seen["response"].name != "tracklet-response.json"
+    assert seen["response"].read_text() == '{"candidate":1}'

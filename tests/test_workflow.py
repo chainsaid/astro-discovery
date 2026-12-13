@@ -105,11 +105,15 @@ class Workflow(unittest.TestCase):
         discover(self.root,self.db)
         with sqlite3.connect(self.db) as c:
             self.assertEqual(c.execute("SELECT COUNT(*) FROM matches WHERE active=1").fetchone()[0],0)
+            retired=[json.loads(r[0]) for r in c.execute("SELECT payload FROM match_events")]
+            self.assertTrue(any(x.get("active") is False for x in retired))
         # Restoring the capability re-evaluates and reactivates the same key.
         curate(self.root,self.data)
         discover(self.root,self.db)
         with sqlite3.connect(self.db) as c:
             self.assertEqual(c.execute("SELECT COUNT(*) FROM matches WHERE active=1").fetchone()[0],1)
+            events=[json.loads(r[0]) for r in c.execute("SELECT payload FROM match_events")]
+            self.assertGreaterEqual(sum(1 for x in events if x.get("active") is True),2)
 
     def test_concurrent_curate_writes_independent_records(self):
         other=rec("data","tess-b",instrument="TESS",capabilities=["ffi"],coverage=self.sky)

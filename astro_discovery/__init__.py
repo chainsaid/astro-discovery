@@ -239,7 +239,7 @@ def discover(root, db):
                 evaluated_keys.add(key)
                 payload = dict(key=key, data=ids[0], method=ids[1], hypothesis=ids[2], status=status,
                                reason=reason, validation=refs, prediction=h["prediction"],
-                               alternative=h["alternative"], rejection=h["rejection"])
+                               alternative=h["alternative"], rejection=h["rejection"], active=True)
                 encoded = _json(payload)
                 old = c.execute("SELECT payload, active FROM matches WHERE key=?", (key,)).fetchone()
                 if old is None:
@@ -256,7 +256,12 @@ def discover(root, db):
             active = [row[0] for row in c.execute("SELECT key FROM matches WHERE active=1")]
             for key in active:
                 if key not in evaluated_keys:
-                    c.execute("UPDATE matches SET active=0 WHERE key=?", (key,))
+                    row = c.execute("SELECT payload FROM matches WHERE key=?", (key,)).fetchone()
+                    retired = dict(json.loads(row[0]), active=False)
+                    encoded_retired = _json(retired)
+                    c.execute("UPDATE matches SET payload=?, active=0 WHERE key=?", (encoded_retired, key))
+                    if row[0] != encoded_retired:
+                        c.execute("INSERT INTO match_events(key,payload) VALUES (?,?)", (key, encoded_retired))
         return dict(changed=len(changed), evaluated=len(results),
                     ready=sum(x["status"] == "ready" for x in results),
                     blocked=sum(x["status"] == "blocked" for x in results), matches=results)

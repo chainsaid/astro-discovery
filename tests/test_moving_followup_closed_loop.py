@@ -202,3 +202,32 @@ def test_response_identity_uses_gaia_cache_after_loader_populates_it(tmp_path):
         payload, recomputed = emit_tracklet_response(scan, fits, gaia, residual, ephemeris, out)
     assert not recomputed
     assert payload["inputs"] == identity
+
+
+def test_mosaic_cache_requires_current_scan_execution(tmp_path):
+    import hashlib
+
+    source = tmp_path / "source.json"
+    source.write_text("{}")
+    source_hash = hashlib.sha256(b"{}").hexdigest()
+    cache = tmp_path / "cache"
+    cache.mkdir()
+    metrics = tmp_path / "matched-filter-scan-metrics.json"
+    metrics.write_text("{}")
+    (cache / "moving-followup-mosaic-execution-manifest.json").write_text(json.dumps({
+        "source_execution_manifest_sha256": source_hash,
+        "scan_args": [],
+        "scans": [{"scan_metrics_path": str(metrics), "fits_sha256": "abc"}],
+    }))
+    calls = []
+
+    def fake_execute(source_manifest, output_root, experiment_dir=None, scan_workers=1, scan_args=None):
+        calls.append(output_root)
+        return {"scans": [], "epochs": {}}
+
+    with mock.patch("moving_followup_closed_loop.scan_execution_matches", return_value=False), \
+            mock.patch("moving_followup_closed_loop.execute_mosaic_scans", side_effect=fake_execute):
+        execute_or_reuse_mosaic(source, tmp_path / "out", cache_root=cache, scan_args=[], scan_workers=1)
+    assert calls
+    assert calls[0] != cache
+    assert calls[0].name.startswith("mosaic-execution-")

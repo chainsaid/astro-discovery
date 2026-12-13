@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import blind_search  # noqa: E402
-from moving_followup_execute import execute_plan, normalize_cutout_shape  # noqa: E402
+from moving_followup_execute import execute_plan, normalize_cutout_shape, scan_code_fingerprint, scan_execution_matches  # noqa: E402
 from moving_followup_execution_validation import load_wcs  # noqa: E402
 from moving_followup_link import score_multiepoch_candidates, sha256_file, validate_scan_fits_lineage  # noqa: E402
 from moving_followup_mosaic import compact_write, validate_mosaic_scan_lineage  # noqa: E402
@@ -127,17 +127,45 @@ def execute_or_reuse_acquisitions(plan_payload, plan_path, output_root, cache_ro
     return manifest, manifest_path, False
 
 
+
+
+def mosaic_cache_scans_current(cached_manifest, scan_args):
+    rows = cached_manifest.get("scans") or []
+    if not rows:
+        return False
+    script_path = EXPERIMENT / "matched_filter_scan.py"
+    for row in rows:
+        metrics_path = Path(row.get("scan_metrics_path", ""))
+        try:
+            if not scan_execution_matches(
+                metrics_path.parent / "scan-execution.json", script_path,
+                row.get("fits_sha256"), scan_args, metrics_path,
+            ):
+                return False
+        except (OSError, json.JSONDecodeError, TypeError):
+            return False
+    return True
+
+
 def execute_or_reuse_mosaic(source_manifest_path, output_root, cache_root=CACHE_MOSAIC_ROOT, scan_args=None,
                             scan_workers=1):
     cache_manifest = Path(cache_root) / "moving-followup-mosaic-execution-manifest.json"
     if cache_manifest.exists():
         cached = load_json(cache_manifest)
-        if cached.get("source_execution_manifest_sha256") == sha256_file(source_manifest_path) and cached.get("scan_args") == list(scan_args or []):
+        if (
+            cached.get("source_execution_manifest_sha256") == sha256_file(source_manifest_path)
+            and cached.get("scan_args") == list(scan_args or [])
+            and mosaic_cache_scans_current(cached, scan_args)
+        ):
             return execute_mosaic_scans(
                 source_manifest_path, cache_root, experiment_dir=EXPERIMENT,
                 scan_workers=scan_workers, scan_args=scan_args,
             ), cache_manifest, True
-    scan_variant = hashlib.sha256(json.dumps(list(scan_args or []), separators=(",", ":")).encode()).hexdigest()[:12]
+    scan_variant_payload = {
+        "scan_args": list(scan_args or []),
+        "scan_code_fingerprint": scan_code_fingerprint(EXPERIMENT / "matched_filter_scan.py"),
+    }
+    scan_variant = hashlib.sha256(json.dumps(scan_variant_payload, sort_keys=True, separators=(",", ":")).encode()).hexdigest()[:12]
     source_variant = sha256_file(source_manifest_path)[:12]
     fresh_root = Path(output_root) / f"mosaic-execution-{source_variant}-{scan_variant}"
     manifest = execute_mosaic_scans(

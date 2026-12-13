@@ -405,10 +405,14 @@ def test_output_root_execution_manifest_reused_across_plan_hash(tmp_path, monkey
         }
     }
     row = planned_acquisition_inputs(plan)[0]
+    fits_path = tmp_path / "cached-cutout.fits"
+    fits_path.write_bytes(b"fits")
     manifest = {
         "acquisitions": [{
             "epoch_label": row["epoch_label"],
             "window_index": row["window_index"],
+            "fits_path": str(fits_path),
+            "fits_bytes": fits_path.stat().st_size,
             "inputs": {
                 "sector": row["sector"],
                 "ra_deg": row["ra_deg"],

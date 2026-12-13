@@ -1,0 +1,36 @@
+{
+  "algorithm": "Automate hierarchical moving-followup cascades by executing one target epoch at a time through the scan-response-plan-acquire-mosaic-link closed loop, recovering the exact mosaic scan/FITS/Gaia/residual inputs from hash-bound execution evidence, extracting the selected scan-state candidate rank as the next discovery seed, and repeating later epochs from that followup scan. Completed scan evidence is preserved for final joint scan-reuse validation even when a pairwise hop has no selected chain. Explicit extra cache roots are searched for semantically matching immutable acquisition and mosaic manifests so cascades can reuse prior candidate evidence without redundant TESScut downloads.",
+  "capabilities": [
+    "automated-cascade-reseeding",
+    "exact-mosaic-evidence-recovery",
+    "cross-root-acquisition-cache-reuse",
+    "cross-root-mosaic-cache-reuse",
+    "positive-scan-evidence-preservation",
+    "final-joint-scan-reuse-validation",
+    "compact-cascade-ledgers"
+  ],
+  "controls": [
+    "cascade target order is explicit and target metadata must be complete before execution",
+    "scan-derived target epochs and pixel scales must agree with any explicit overrides",
+    "hop mosaic scan metrics and FITS payloads are recovered only when their bytes match the scan hashes recorded in immutable execution manifests",
+    "single-hop chain quality is operational evidence only; final triage comes from joint scan reuse across epochs",
+    "unexecuted or failed target epochs are positive-evidence gaps rather than physical non-detections",
+    "per-hop validation, joint validation, and tracklet-response artifacts are content-addressed",
+    "acquisition cost caps remain enforced before every new hop download"
+  ],
+  "entrypoint": "experiments/tess-tno2-sector19/moving_followup_cascade.py",
+  "id": "cascade-moving-followup-reseeding",
+  "kind": "methods",
+  "limitations": "Validated with mocked hop sequencing and one cached two-hop field-008 smoke. Reseeding uses the selected scan-state match rather than an orbital posterior update, and the final joint validation still uses the original discovery rho grid rather than an updated covariance. Consistency-failed candidates may be used for reseeding because partial-track geometry can itself cause consistency failure; joint quality flags retain that caveat. Cross-root acquisition reuse verifies payload existence and byte size but does not rehash large FITS payloads on every reuse. Cost caps are per hop rather than a global adaptive cascade budget.",
+  "sources": [
+    "https://github.com/chainsaid/astro-discovery/blob/main/experiments/tess-tno2-sector19/moving_followup_cascade.py",
+    "https://github.com/chainsaid/astro-discovery/blob/main/experiments/tess-tno2-sector19/moving-followup-field008-cascade-validation/moving-followup-cascade.json",
+    "https://github.com/chainsaid/astro-discovery/blob/main/docs/mining-architecture.md"
+  ],
+  "speed_px_day": [
+    1.0,
+    6.0
+  ],
+  "title": "Automated moving-followup cascade reseeding",
+  "version": 1
+}

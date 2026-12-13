@@ -173,12 +173,19 @@ def acquisition_cost_exceeds(cost, max_windows=None, max_pixels_per_cadence=None
     return reasons
 
 
+def acquisition_cache_candidates(cache_root):
+    cache_root = Path(cache_root)
+    candidates = [cache_root / "moving-followup-execution-manifest.json"]
+    candidates.extend(sorted(cache_root.glob("moving-followup-execution-*-manifest.json")))
+    return candidates
+
+
 def execute_or_reuse_acquisitions(plan_payload, plan_path, output_root, cache_root=CACHE_EXECUTION_ROOT,
-                                  acquire_workers=2, scan_workers=1, scan_args=None):
+                                  acquire_workers=2, scan_workers=1, scan_args=None, extra_cache_roots=None):
     output_root = Path(output_root)
-    cache_manifest = Path(cache_root) / "moving-followup-execution-manifest.json"
-    cache_candidates = [cache_manifest]
-    cache_candidates.extend(sorted(output_root.glob("moving-followup-execution-*-manifest.json")))
+    cache_candidates = []
+    for root in [cache_root, output_root, *(extra_cache_roots or [])]:
+        cache_candidates.extend(acquisition_cache_candidates(root))
     for candidate in cache_candidates:
         if execution_manifest_matches_plan(candidate, plan_payload):
             return load_json(candidate), candidate, True
@@ -229,12 +236,19 @@ def mosaic_execution_manifest_matches(manifest_path, source_manifest_path, scan_
     )
 
 
+def mosaic_cache_candidates(cache_root):
+    cache_root = Path(cache_root)
+    candidates = [cache_root / "moving-followup-mosaic-execution-manifest.json"]
+    candidates.extend(sorted(cache_root.glob("mosaic-execution-*/moving-followup-mosaic-execution-manifest.json")))
+    return candidates
+
+
 def execute_or_reuse_mosaic(source_manifest_path, output_root, cache_root=CACHE_MOSAIC_ROOT, scan_args=None,
-                            scan_workers=1):
+                            scan_workers=1, extra_cache_roots=None):
     output_root = Path(output_root)
-    cache_manifest = Path(cache_root) / "moving-followup-mosaic-execution-manifest.json"
-    cache_candidates = [cache_manifest]
-    cache_candidates.extend(sorted(output_root.glob("mosaic-execution-*/moving-followup-mosaic-execution-manifest.json")))
+    cache_candidates = []
+    for root in [cache_root, output_root, *(extra_cache_roots or [])]:
+        cache_candidates.extend(mosaic_cache_candidates(root))
     for candidate in cache_candidates:
         if mosaic_execution_manifest_matches(candidate, source_manifest_path, scan_args):
             return execute_mosaic_scans(
@@ -391,7 +405,7 @@ def run_closed_loop(output_root=DEFAULT_OUTPUT_ROOT, discovery_scan_path=DISCOVE
                     discovery_fits_path=DISCOVERY_FITS, gaia_cache_path=DISCOVERY_GAIA_CACHE,
                     residual_cache_path=DISCOVERY_RESIDUAL_CACHE, ephemeris_cache_dir=EPHEMERIS_CACHE,
                     target_epochs=None, cache_execution_root=CACHE_EXECUTION_ROOT,
-                    cache_mosaic_root=CACHE_MOSAIC_ROOT, chain_metrics_path=None,
+                    cache_mosaic_root=CACHE_MOSAIC_ROOT, extra_cache_roots=None, chain_metrics_path=None,
                     original_scan_paths=None, candidate_rank=1, scan_args=None, acquire_workers=2,
                     scan_workers=1, force_response=False, max_windows=None, max_pixels_per_cadence=None):
     started = time.time()
@@ -504,6 +518,7 @@ def run_closed_loop(output_root=DEFAULT_OUTPUT_ROOT, discovery_scan_path=DISCOVE
         source_manifest, source_manifest_path, acquisition_cache_hit = execute_or_reuse_acquisitions(
             plan_payload, plan_path, output_root, cache_root=cache_execution_root,
             acquire_workers=acquire_workers, scan_workers=scan_workers, scan_args=scan_args,
+            extra_cache_roots=extra_cache_roots,
         )
     except PlannedWindowCoverageError as exc:
         payload = blind_search.json_ready({
@@ -554,7 +569,7 @@ def run_closed_loop(output_root=DEFAULT_OUTPUT_ROOT, discovery_scan_path=DISCOVE
         return payload
     mosaic_manifest, mosaic_manifest_path, mosaic_cache_hit = execute_or_reuse_mosaic(
         source_manifest_path, output_root, cache_root=cache_mosaic_root,
-        scan_args=scan_args, scan_workers=scan_workers,
+        scan_args=scan_args, scan_workers=scan_workers, extra_cache_roots=extra_cache_roots,
     )
     for scan_row in mosaic_manifest["scans"]:
         label = scan_row["epoch_label"]

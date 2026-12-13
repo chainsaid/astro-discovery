@@ -36,6 +36,8 @@ def scan_derived_target_epochs(target_scan_specs):
     rows = {}
     for label, spec in sorted(target_scan_specs.items()):
         scan_metrics = json.loads(Path(spec["scan_path"]).read_text())
+        if scan_metrics.get("pixel_scale_deg") is None:
+            raise ValueError(f"target scan metrics missing pixel_scale_deg: {spec['scan_path']}")
         rows[label] = {
             "sector": int(scan_metrics["sector"]),
             "reference_epoch_btjd": float(scan_metrics["reference_epoch_btjd"]),

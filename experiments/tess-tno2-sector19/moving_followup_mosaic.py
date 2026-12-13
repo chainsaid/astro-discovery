@@ -183,6 +183,17 @@ def assemble_binned_mosaic(tile_paths, out_fits, sidecar_path, bin_hours=3.0):
     return payload
 
 
+def validate_mosaic_plan_lineage(plan_path, source_manifest_path):
+    source_manifest = json.loads(Path(source_manifest_path).read_text())
+    expected = source_manifest.get("plan_sha256")
+    if not expected:
+        raise ValueError(f"source execution manifest does not record its input plan hash: {source_manifest_path}")
+    actual = sha256_file(plan_path)
+    if actual != expected:
+        raise ValueError("supplied moving-followup plan does not match the plan that produced the source acquisitions")
+    return actual
+
+
 def validate_mosaic_scan_lineage(scan_row, mosaic_info, metrics_path, source_manifest_path=None, mosaic_manifest=None):
     metrics_path = Path(metrics_path)
     actual_metrics_hash = sha256_file(metrics_path)

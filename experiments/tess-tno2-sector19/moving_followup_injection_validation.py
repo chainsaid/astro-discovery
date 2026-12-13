@@ -173,6 +173,9 @@ def _load_mosaic_followup_state(job):
 
 
 def load_mosaic_states(plan_path=PLAN, manifest_path=None, source_manifest_path=MANIFEST):
+    from moving_followup_mosaic import validate_mosaic_plan_lineage
+
+    validate_mosaic_plan_lineage(plan_path, source_manifest_path)
     plan_path = Path(plan_path)
     manifest_path = Path(manifest_path) if manifest_path is not None else EXPERIMENT / "moving-followup-mosaic-execution" / "moving-followup-mosaic-execution-manifest.json"
     plan = json.loads(plan_path.read_text())

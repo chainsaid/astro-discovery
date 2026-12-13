@@ -87,3 +87,18 @@ def test_mosaic_epoch_dirname_preserves_default_and_separates_other_binning():
 def test_mosaic_manifest_filename_separates_alternate_binning():
     assert mosaic_manifest_filename(3.0) == "moving-followup-mosaic-execution-manifest.json"
     assert mosaic_manifest_filename(2.5) == "moving-followup-mosaic-execution-bin2p5h-manifest.json"
+
+
+def test_validate_mosaic_plan_lineage_rejects_unrelated_plan(tmp_path):
+    import hashlib
+    import pytest
+    from moving_followup_mosaic import validate_mosaic_plan_lineage
+
+    plan = tmp_path / "plan.json"
+    plan.write_text(json.dumps({"rho_grid_au": [40.0]}))
+    source = tmp_path / "source.json"
+    source.write_text(json.dumps({"plan_sha256": hashlib.sha256(plan.read_bytes()).hexdigest()}))
+    assert validate_mosaic_plan_lineage(plan, source) == hashlib.sha256(plan.read_bytes()).hexdigest()
+    plan.write_text(json.dumps({"rho_grid_au": [50.0]}))
+    with pytest.raises(ValueError, match="does not match the plan"):
+        validate_mosaic_plan_lineage(plan, source)

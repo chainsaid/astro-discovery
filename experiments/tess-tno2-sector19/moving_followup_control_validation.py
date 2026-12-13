@@ -27,7 +27,7 @@ from moving_followup_execution_validation import (  # noqa: E402
     load_wcs,
 )
 from moving_followup_link import production_candidates, score_multiepoch_candidates, sha256_file  # noqa: E402
-from moving_followup_mosaic import compact_write  # noqa: E402
+from moving_followup_mosaic import compact_write, validate_mosaic_plan_lineage  # noqa: E402
 from moving_followup_mosaic_validation import MOSAIC_MANIFEST, SOURCE_MANIFEST, load_mosaic_candidates  # noqa: E402
 
 EXPERIMENT = Path(__file__).resolve().parent
@@ -62,6 +62,7 @@ def load_control_inputs(scan_unit, plan_path=PLAN):
     tangent_reference = chain_metrics["tangent_reference"]
     plan = json.loads(Path(plan_path).read_text())
     if scan_unit == "mosaic":
+        validate_mosaic_plan_lineage(plan_path, SOURCE_MANIFEST)
         manifest, candidates_by_epoch, target_scans, target_wcs, scan_hashes, scan_sources, scan_unit_metadata, wcs_consistency = load_mosaic_candidates(
             MOSAIC_MANIFEST, SOURCE_MANIFEST, tangent_reference,
         )

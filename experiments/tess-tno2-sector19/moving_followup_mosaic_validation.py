@@ -20,7 +20,7 @@ from moving_followup_link import (  # noqa: E402
     validate_scan_fits_lineage,
 )
 from moving_followup_link_validation import scan_ephemeris_window  # noqa: E402
-from moving_followup_mosaic import compact_write, validate_mosaic_scan_lineage  # noqa: E402
+from moving_followup_mosaic import compact_write, validate_mosaic_plan_lineage, validate_mosaic_scan_lineage  # noqa: E402
 
 EXPERIMENT = Path(__file__).resolve().parent
 DISCOVERY_FITS = EXPERIMENT / "sector19" / "tess-s0019-1-4_79.000000_39.000000_85x85_astrocut.fits"
@@ -93,6 +93,7 @@ def load_mosaic_candidates(manifest_path, source_manifest_path, tangent_referenc
 
 
 def validate_mosaic_link(plan_path=PLAN, manifest_path=MOSAIC_MANIFEST, source_manifest_path=SOURCE_MANIFEST, out_path=OUT):
+    validate_mosaic_plan_lineage(plan_path, source_manifest_path)
     plan = json.loads(Path(plan_path).read_text())
     discovery_scan = json.loads(DISCOVERY_SCAN.read_text())
     discovery_fits_hash = validate_scan_fits_lineage(discovery_scan, DISCOVERY_FITS)

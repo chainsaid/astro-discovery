@@ -37,6 +37,13 @@ def mosaic_epoch_dirname(epoch_label, bin_hours):
     return f"{epoch_label}-mosaic-bin{bin_text}h"
 
 
+def mosaic_manifest_filename(bin_hours):
+    bin_text = f"{float(bin_hours):g}".replace("-", "m").replace(".", "p")
+    if bin_text == "3":
+        return "moving-followup-mosaic-execution-manifest.json"
+    return f"moving-followup-mosaic-execution-bin{bin_text}h-manifest.json"
+
+
 def mosaic_sidecar_matches(sidecar_path, acquisitions, mosaic_fits_path, bin_hours):
     if not Path(sidecar_path).exists() or not Path(mosaic_fits_path).exists():
         return False
@@ -166,7 +173,7 @@ def execute_mosaic_scans(execution_manifest_path, output_root, experiment_dir=No
         "scans": scans,
         "runtime_seconds": time.time() - started,
     }
-    manifest_path = output_root / "moving-followup-mosaic-execution-manifest.json"
+    manifest_path = output_root / mosaic_manifest_filename(bin_hours)
     compact_write(payload, manifest_path)
     return payload
 

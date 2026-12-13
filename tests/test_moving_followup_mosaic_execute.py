@@ -4,7 +4,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "experiments" / "tess-tno2-sector19"))
 
-from moving_followup_mosaic_execute import group_acquisitions, mosaic_epoch_dirname, mosaic_sidecar_matches
+from moving_followup_mosaic_execute import group_acquisitions, mosaic_epoch_dirname, mosaic_manifest_filename, mosaic_sidecar_matches
 
 
 def test_group_acquisitions_sorts_windows_by_epoch():
@@ -82,3 +82,8 @@ def test_mosaic_epoch_dirname_preserves_default_and_separates_other_binning():
     assert mosaic_epoch_dirname("s59", 3.0) == "s59-mosaic"
     assert mosaic_epoch_dirname("s59", 2.0) == "s59-mosaic-bin2h"
     assert mosaic_epoch_dirname("s59", 2.5) == "s59-mosaic-bin2p5h"
+
+
+def test_mosaic_manifest_filename_separates_alternate_binning():
+    assert mosaic_manifest_filename(3.0) == "moving-followup-mosaic-execution-manifest.json"
+    assert mosaic_manifest_filename(2.5) == "moving-followup-mosaic-execution-bin2p5h-manifest.json"

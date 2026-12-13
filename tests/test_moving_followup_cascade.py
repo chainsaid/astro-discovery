@@ -242,3 +242,43 @@ def test_main_preserves_explicit_order_for_default_targets(monkeypatch):
     moving_followup_cascade.main(["--target-order", "s73,s59"])
     assert captured["target_epochs"] is None
     assert captured["target_order"] == ["s73", "s59"]
+
+
+def test_incomplete_reseed_cache_is_error_in_strict_mode(tmp_path, monkeypatch):
+    for name in ("scan.json", "fits.fits", "gaia.ecsv", "residual.npz"):
+        (tmp_path / name).write_text("input")
+    ephemeris = tmp_path / "ephemeris"
+    ephemeris.mkdir()
+
+    def fake_closed_loop(**kwargs):
+        kwargs["output_root"].mkdir(parents=True, exist_ok=True)
+        (kwargs["output_root"] / "moving-followup-closed-loop-validation.json").write_text("{}")
+        return closed_loop_payload("s61", rank=1, linked=True)
+
+    monkeypatch.setattr(moving_followup_cascade, "run_closed_loop", fake_closed_loop)
+    monkeypatch.setattr(
+        moving_followup_cascade,
+        "locate_mosaic_scan_inputs",
+        lambda *args, **kwargs: {
+            "scan_path": tmp_path / "scan.json",
+            "fits_path": tmp_path / "fits.fits",
+            "gaia_cache_path": tmp_path / "gaia.ecsv",
+            "residual_cache_path": tmp_path / "residual.npz",
+            "cache_inputs_complete": False,
+        },
+    )
+    with pytest.raises(moving_followup_cascade.CascadeEvidenceError, match="reseed cache evidence unavailable"):
+        run_cascade(
+            output_root=tmp_path / "cascade",
+            discovery_scan_path=tmp_path / "scan.json",
+            discovery_fits_path=tmp_path / "fits.fits",
+            gaia_cache_path=tmp_path / "gaia.ecsv",
+            residual_cache_path=tmp_path / "residual.npz",
+            ephemeris_cache_dir=ephemeris,
+            target_epochs={
+                "s61": {"sector": 61, "reference_epoch_btjd": 10.0, "pixel_scale_deg": 0.005},
+                "s34": {"sector": 34, "reference_epoch_btjd": 20.0, "pixel_scale_deg": 0.005},
+            },
+            target_order=["s61", "s34"],
+            continue_on_error=False,
+        )

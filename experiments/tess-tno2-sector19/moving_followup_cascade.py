@@ -313,7 +313,10 @@ def run_cascade(output_root=DEFAULT_CASCADE_OUTPUT_ROOT, discovery_scan_path=DIS
                 stop_reason = f"stopped after {epoch_label}: no selected followup scan candidate"
                 break
             if needs_reseed and not scan_inputs.get("cache_inputs_complete", False):
-                stop_reason = f"stopped after {epoch_label}: reseed cache evidence unavailable"
+                message = f"stopped after {epoch_label}: reseed cache evidence unavailable"
+                if not continue_on_error:
+                    raise CascadeEvidenceError(message)
+                stop_reason = message
                 break
             if needs_reseed:
                 current_rank = int(reseed["candidate_rank"])

@@ -161,6 +161,60 @@ def deduplicate_window_candidates(candidates, position_tolerance_deg=0.03, rate_
     return rows
 
 
+def evaluate_chain_quality(chain, rho_grid, strong_score_max=25.0, min_alternative_ratio=2.0):
+    """Heuristic triage diagnostics for a linked chain.
+
+    The default score/ratio gates are positive-control triage thresholds informed
+    by the TNO-2 mosaic regression and non-rank-1 false-chain controls; they are
+    not a calibrated global false-alarm probability.
+    """
+    epoch_matches = chain.get("epoch_matches") or {}
+    tolerances = chain.get("tolerances") or {}
+    position_tolerance = float(tolerances.get("position_deg", 0.25))
+    rate_tolerance = float(tolerances.get("rate_deg_day", 0.0003))
+    position_sigma = []
+    rate_sigma = []
+    consistency_failed = []
+    for label, match in sorted(epoch_matches.items()):
+        residual = match.get("residual") or {}
+        position_sigma.append(float(residual.get("position_norm_deg", 0.0)) / position_tolerance)
+        rate_sigma.append(float(residual.get("rate_norm_deg_day", 0.0)) / rate_tolerance)
+        if not bool((match.get("candidate") or {}).get("paper_consistency_passed")):
+            consistency_failed.append(label)
+    flags = []
+    followup_epoch_count = len(epoch_matches)
+    if followup_epoch_count < 2:
+        flags.append("fewer_than_two_independent_followup_epochs")
+    if consistency_failed:
+        flags.append("followup_consistency_failed:" + ",".join(consistency_failed))
+    rhos = sorted(float(row) for row in rho_grid)
+    best_rho = float(chain.get("distance_au", 0.0))
+    if rhos and (abs(best_rho - rhos[0]) <= 1e-9 or abs(best_rho - rhos[-1]) <= 1e-9):
+        flags.append("distance_at_rho_grid_boundary")
+    ratio = chain.get("nearest_alternative_chain_score_ratio")
+    if ratio is None or float(ratio) < float(min_alternative_ratio):
+        flags.append("weak_nearest_alternative_margin")
+    score = chain.get("score")
+    if score is None or float(score) > float(strong_score_max):
+        flags.append("score_above_positive_control_triage_threshold")
+    return {
+        "triage_status": "unconfirmed_or_rejected" if flags else "reviewable_lead",
+        "flags": flags,
+        "followup_epoch_count": int(followup_epoch_count),
+        "consistency_failed_epochs": consistency_failed,
+        "max_position_sigma": None if not position_sigma else float(max(position_sigma)),
+        "max_rate_sigma": None if not rate_sigma else float(max(rate_sigma)),
+        "thresholds": {
+            "strong_score_max": float(strong_score_max),
+            "min_alternative_ratio": float(min_alternative_ratio),
+        },
+        "interpretation": (
+            "heuristic triage using the TNO-2 positive control and non-rank-1 false-chain separation; "
+            "not a calibrated global false-alarm probability"
+        ),
+    }
+
+
 class NoCompleteChainError(ValueError):
     """Raised when at least one required epoch contributes no linkable candidate."""
 

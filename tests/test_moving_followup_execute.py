@@ -185,3 +185,36 @@ def test_binned_mosaic_rejects_different_overlap():
     ]
     with pytest.raises(ValueError, match="overlapping mosaic tile pixels differ"):
         mosaic.stitch_binned_tiles(tiles)
+
+
+def test_precheck_plan_window_coverage_rejects_before_acquisition(tmp_path):
+    import json
+    import moving_followup_execute as execution
+
+    plan = {
+        "epochs": {"s61": {"cutout_size_px": 85, "windows": [
+            {"window_index": 0, "center_ra_deg": 116.0, "center_dec_deg": 3.0},
+            {"window_index": 1, "center_ra_deg": 119.0, "center_dec_deg": 6.7},
+        ]}}
+    }
+    queries = []
+
+    def fake_query(ra, dec):
+        queries.append((ra, dec))
+        return [7, 88] if ra < 118 else [61]
+
+    availability = None
+    try:
+        execution.precheck_plan_window_coverage(plan, {"s61": 61}, tmp_path / "out", coverage_query=fake_query)
+    except execution.PlannedWindowCoverageError as exc:
+        availability = exc.missing_windows
+    assert availability == [{
+        "epoch_label": "s61",
+        "window_index": 0,
+        "sector": 61,
+        "center_ra_deg": 116.0,
+        "center_dec_deg": 3.0,
+        "available_sectors": [7, 88],
+    }]
+    assert queries == [(116.0, 3.0), (119.0, 6.7)]
+    assert not (tmp_path / "out").exists()

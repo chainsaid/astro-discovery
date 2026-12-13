@@ -7,6 +7,7 @@ track; truth positions are attached only after the measurement for diagnostics.
 import argparse
 import csv
 import io
+import hashlib
 import json
 import re
 import time
@@ -67,11 +68,18 @@ def select_chain_for_archive(link_metrics, physical_chain_rank=1):
     raise ValueError(f"chain metrics do not contain exactly one physical chain rank {rank}")
 
 
+def ephemeris_candidate_set(link_metrics):
+    """Choose the ranked scan-candidate population appropriate for a chain artifact."""
+    if link_metrics.get("schema") == "astro-moving-followup-ztf-chain-adapter-v1":
+        return "moving_followup_scan_state"
+    return link_metrics.get("candidate_set", "forward_time")
+
+
 def load_quadratic_ephemeris(link_metrics_path, fits_metrics_epochs, physical_chain_rank=1):
     """Fit quadratic heliocentric motion plus parallax to the frozen top chain."""
     link_metrics = json.loads(Path(link_metrics_path).read_text(encoding="utf-8"))
     top = select_chain_for_archive(link_metrics, physical_chain_rank=physical_chain_rank)
-    candidate_set = link_metrics.get("candidate_set", "forward_time")
+    candidate_set = ephemeris_candidate_set(link_metrics)
     epochs = [
         le.load_epoch(label, Path(fits_path), Path(metrics_path), 10, candidate_set=candidate_set)
         for label, fits_path, metrics_path in fits_metrics_epochs
@@ -559,6 +567,63 @@ def automatic_jd_window(fits_metrics_epochs, window_epoch_label, pad_days=2.0):
     }
 
 
+def sha256_file(path):
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def validate_moving_followup_adapter_lineage(link_metrics_path, fits_metrics_epochs):
+    """Bind moving-followup adapter inputs to the exact scan/FITS files used here."""
+    link_metrics_path = Path(link_metrics_path)
+    payload = json.loads(link_metrics_path.read_text())
+    if payload.get("schema") != "astro-moving-followup-ztf-chain-adapter-v1":
+        return {"schema": payload.get("schema"), "adapter_lineage_validated": False}
+    inputs = payload.get("inputs") or {}
+    target_scans = inputs.get("target_scan_sha256_by_epoch") or {}
+    target_fits = inputs.get("target_fits_sha256_by_epoch") or {}
+    expected_labels = set(target_scans)
+    discovery_label = payload.get("discovery_epoch_label")
+    if discovery_label is not None:
+        expected_labels.add(str(discovery_label))
+    actual_label_list = [str(label) for label, _, _ in fits_metrics_epochs]
+    if len(actual_label_list) != len(set(actual_label_list)):
+        raise ValueError("duplicate epoch labels would double-count observations in the archive ephemeris fit")
+    actual_labels = set(actual_label_list)
+    if discovery_label is not None and actual_labels != expected_labels:
+        raise ValueError(
+            "epoch labels do not match moving-followup chain adapter: "
+            f"expected={sorted(expected_labels)} actual={sorted(actual_labels)}"
+        )
+    rows = {}
+    for label, fits_path, metrics_path in fits_metrics_epochs:
+        scan_hash = sha256_file(metrics_path)
+        fits_hash = sha256_file(fits_path)
+        if label in target_scans:
+            expected_scan = target_scans[label]
+            expected_fits = target_fits.get(label)
+            role = "target"
+        else:
+            if discovery_label is not None and str(label) != str(discovery_label):
+                raise ValueError(f"{label} is not the adapter discovery epoch")
+            expected_scan = inputs.get("discovery_scan_sha256")
+            expected_fits = inputs.get("discovery_fits_sha256")
+            role = "discovery"
+        if scan_hash != expected_scan:
+            raise ValueError(f"{label} scan metrics hash does not match moving-followup chain adapter")
+        if fits_hash != expected_fits:
+            raise ValueError(f"{label} FITS hash does not match moving-followup chain adapter")
+        rows[label] = {"role": role, "scan_metrics_sha256": scan_hash, "fits_sha256": fits_hash}
+    return {
+        "schema": payload["schema"],
+        "adapter_lineage_validated": True,
+        "link_metrics_sha256": sha256_file(link_metrics_path),
+        "epochs": rows,
+    }
+
+
 def resolve_manual_jd_window(jd_min, jd_max):
     """Fill legacy single-bound windows with their historical default counterpart."""
     default_min, default_max = 2458790.0, 2458825.0
@@ -595,6 +660,7 @@ def main():
     args = parser.parse_args()
 
     fits_metrics_epochs = [(label, fits_path, metrics_path) for label, fits_path, metrics_path in args.epoch]
+    adapter_lineage = validate_moving_followup_adapter_lineage(args.link_metrics, fits_metrics_epochs)
     ephemeris = load_quadratic_ephemeris(
         args.link_metrics,
         fits_metrics_epochs,
@@ -663,6 +729,7 @@ def main():
 
     result = {
         "mode": "independent ZTF validation of frozen blind TESS chain; no published-track positions used for measurement",
+        "chain_adapter_lineage": adapter_lineage,
         "time_scales": {"obsjd": "UTC", "ephemeris_jd": "TDB"},
         "filtercode": args.filtercode,
         "physical_chain_rank": int(args.physical_chain_rank),

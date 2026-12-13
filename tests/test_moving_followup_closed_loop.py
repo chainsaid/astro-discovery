@@ -9,6 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "experiments" / "te
 
 from moving_followup_closed_loop import (
     content_addressed_copy,
+    execute_or_reuse_acquisitions,
     execute_or_reuse_mosaic,
     acquisition_cost_exceeds,
     execution_manifest_matches_plan,
@@ -17,7 +18,7 @@ from moving_followup_closed_loop import (
     parse_target_epoch_spec,
     planned_acquisition_inputs,
 )
-from moving_followup_link import NoCompleteChainError, score_multiepoch_candidates
+from moving_followup_link import NoCompleteChainError, evaluate_chain_quality, score_multiepoch_candidates
 from moving_followup_replan import plan_response_followup, plan_tangent_reference
 from moving_followup_response import emit_tracklet_response, response_input_identity, write_stable_response
 
@@ -43,26 +44,48 @@ def test_planned_acquisition_inputs_and_execution_cache_matching(tmp_path):
     rows = planned_acquisition_inputs(plan)
     assert [row["window_index"] for row in rows] == [1, 0]
     assert rows[0]["size_px"] == [85, 85]
-    manifest = {
-        "acquisitions": [
-            {
-                "epoch_label": row["epoch_label"],
-                "window_index": row["window_index"],
-                "inputs": {
-                    "sector": row["sector"],
-                    "ra_deg": row["ra_deg"],
-                    "dec_deg": row["dec_deg"],
-                    "size_px": row["size_px"][0],
-                },
-            }
-            for row in sorted(rows, key=lambda item: item["window_index"])
-        ]
-    }
+    manifest = {"acquisitions": []}
+    for row in sorted(rows, key=lambda item: item["window_index"]):
+        fits_path = tmp_path / f"cutout-{row['window_index']}.fits"
+        fits_path.write_bytes(b"fits")
+        manifest["acquisitions"].append({
+            "epoch_label": row["epoch_label"],
+            "window_index": row["window_index"],
+            "fits_path": str(fits_path),
+            "fits_bytes": fits_path.stat().st_size,
+            "inputs": {
+                "sector": row["sector"],
+                "ra_deg": row["ra_deg"],
+                "dec_deg": row["dec_deg"],
+                "size_px": row["size_px"][0],
+            },
+        })
     path = tmp_path / "execution.json"
     path.write_text(json.dumps(manifest))
     assert execution_manifest_matches_plan(path, plan)
     manifest["acquisitions"][0]["inputs"]["ra_deg"] += 1e-8
     path.write_text(json.dumps(manifest))
+    assert not execution_manifest_matches_plan(path, plan)
+
+
+def test_execution_manifest_reuses_only_when_fits_payload_exists(tmp_path):
+    plan = {"epochs": {"s59": {"sector": 59, "cutout_size_px": 85, "windows": [planned_window(0)]}}}
+    row = planned_acquisition_inputs(plan)[0]
+    fits_path = tmp_path / "cutout.fits"
+    fits_path.write_bytes(b"fits")
+    manifest = {
+        "acquisitions": [{
+            "epoch_label": row["epoch_label"],
+            "window_index": row["window_index"],
+            "fits_path": str(fits_path),
+            "fits_bytes": fits_path.stat().st_size,
+            "inputs": {"sector": row["sector"], "ra_deg": row["ra_deg"], "dec_deg": row["dec_deg"], "size_px": 85},
+        }]
+    }
+    path = tmp_path / "execution.json"
+    path.write_text(json.dumps(manifest))
+    assert execution_manifest_matches_plan(path, plan)
+    fits_path.unlink()
     assert not execution_manifest_matches_plan(path, plan)
 
 
@@ -113,6 +136,8 @@ def test_committed_closed_loop_regression_artifact():
         },
     }
     assert payload["chain_outcome"] == {"status": "linked", "reason": None, "missing_epochs": []}
+    assert payload["chain_quality"]["triage_status"] == "reviewable_lead"
+    assert payload["chain_quality"]["flags"] == []
     assert payload["selected_chain"]["score"] == 5.745416625337004
     assert payload["selected_chain"]["distance_au"] == 56.37451387878778
     assert payload["selected_chain"]["nearest_alternative_chain_score_ratio"] == 9.431556678611758
@@ -206,7 +231,7 @@ def test_response_identity_uses_gaia_cache_after_loader_populates_it(tmp_path):
         return ({"post_selection_consistency_filtered_candidates": []}, None, None, None, None, None, None)
 
     gaia.write_text("catalog")
-    identity = response_input_identity(scan, fits, gaia, 1, 0.005, 0.12, 20.0, 160.0, 5.0)
+    identity = response_input_identity(scan, fits, gaia, residual, 1, 0.005, 0.12, 20.0, 160.0, 5.0)
     out.write_text(json.dumps({
         "schema": "astro-moving-followup-tracklet-response-v1",
         "inputs": identity,
@@ -334,3 +359,114 @@ def test_response_plan_rejects_discovery_epoch_reuse():
             {"sector": 19, "exact_observer_path": {"linear_slope_px_day": [0, 0], "reference_rho_au": 60}, "pixel_scale_deg": 0.005, "reference_epoch_btjd": 2000.0},
             None, {"velocity_response": {"linearized_covariance_px_day2": [[1, 0], [0, 1]]}}, None, None, targets,
         )
+
+
+def test_chain_quality_positive_control_and_weak_single_epoch_flags():
+    strong = {
+        "distance_au": 56.0,
+        "score": 5.7,
+        "nearest_alternative_chain_score_ratio": 9.4,
+        "tolerances": {"position_deg": 0.25, "rate_deg_day": 0.0003},
+        "epoch_matches": {
+            "s59": {"candidate": {"paper_consistency_passed": True}, "residual": {"position_norm_deg": 0.17, "rate_norm_deg_day": 0.00039}},
+            "s73": {"candidate": {"paper_consistency_passed": True}, "residual": {"position_norm_deg": 0.24, "rate_norm_deg_day": 0.00049}},
+        },
+    }
+    quality = evaluate_chain_quality(strong, [54.0, 56.0, 58.0])
+    assert quality["triage_status"] == "reviewable_lead"
+    assert quality["flags"] == []
+
+    weak = {
+        "distance_au": 58.0,
+        "score": 73.0,
+        "nearest_alternative_chain_score_ratio": 1.1,
+        "tolerances": {"position_deg": 0.25, "rate_deg_day": 0.0003},
+        "epoch_matches": {
+            "s61": {"candidate": {"paper_consistency_passed": False}, "residual": {"position_norm_deg": 0.9, "rate_norm_deg_day": 0.002}},
+        },
+    }
+    quality = evaluate_chain_quality(weak, [54.0, 56.0, 58.0])
+    assert quality["triage_status"] == "unconfirmed_or_rejected"
+    assert "fewer_than_two_independent_followup_epochs" in quality["flags"]
+    assert any(flag.startswith("followup_consistency_failed:") for flag in quality["flags"])
+    assert "distance_at_rho_grid_boundary" in quality["flags"]
+    assert "weak_nearest_alternative_margin" in quality["flags"]
+    assert "score_above_positive_control_triage_threshold" in quality["flags"]
+
+
+def test_output_root_execution_manifest_reused_across_plan_hash(tmp_path, monkeypatch):
+    plan = {
+        "epochs": {
+            "s61": {
+                "sector": 61,
+                "cutout_size_px": 85,
+                "windows": [planned_window(0, 118.6, 6.7)],
+            }
+        }
+    }
+    row = planned_acquisition_inputs(plan)[0]
+    fits_path = tmp_path / "cached-cutout.fits"
+    fits_path.write_bytes(b"fits")
+    manifest = {
+        "acquisitions": [{
+            "epoch_label": row["epoch_label"],
+            "window_index": row["window_index"],
+            "fits_path": str(fits_path),
+            "fits_bytes": fits_path.stat().st_size,
+            "inputs": {
+                "sector": row["sector"],
+                "ra_deg": row["ra_deg"],
+                "dec_deg": row["dec_deg"],
+                "size_px": row["size_px"],
+            },
+        }]
+    }
+    manifest_path = tmp_path / "moving-followup-execution-oldhash-manifest.json"
+    manifest_path.write_text(json.dumps(manifest))
+
+    def forbidden_execute(*args, **kwargs):
+        raise AssertionError("matching output-root acquisition manifest was not reused")
+
+    monkeypatch.setattr("moving_followup_closed_loop.execute_plan", forbidden_execute)
+    loaded, path, cache_hit = execute_or_reuse_acquisitions(
+        plan, tmp_path / "new-plan.json", tmp_path, cache_root=tmp_path / "missing-cache",
+    )
+    assert cache_hit
+    assert path == manifest_path
+    assert loaded == manifest
+
+
+def test_output_root_mosaic_manifest_reused_across_plan_hash(tmp_path, monkeypatch):
+    import hashlib
+
+    source = tmp_path / "source.json"
+    source.write_bytes(b"{}")
+    source_hash = hashlib.sha256(b"{}").hexdigest()
+    mosaic_root = tmp_path / "out" / "mosaic-execution-old"
+    mosaic_root.mkdir(parents=True)
+    manifest_path = mosaic_root / "moving-followup-mosaic-execution-manifest.json"
+    manifest = {
+        "source_execution_manifest_sha256": source_hash,
+        "scan_args": ["--epsf-solver", "fast-normal-equations-v1"],
+        "scans": [{"scan_metrics_path": str(mosaic_root / "scan" / "metrics.json")}],
+    }
+    manifest_path.write_text(json.dumps(manifest))
+    monkeypatch.setattr("moving_followup_closed_loop.mosaic_cache_scans_current", lambda cached, args: True)
+
+    def forbidden_execute(*args, **kwargs):
+        raise AssertionError("fresh mosaic execution should not run")
+
+    # execute_mosaic_scans is still invoked for cache validation/loading in the
+    # reuse path, so only a fresh non-cache root would violate the contract.
+    def reuse_execute(source_manifest, output_root, **kwargs):
+        assert output_root == mosaic_root
+        return manifest
+
+    monkeypatch.setattr("moving_followup_closed_loop.execute_mosaic_scans", reuse_execute)
+    loaded, path, cache_hit = execute_or_reuse_mosaic(
+        source, tmp_path / "out", cache_root=tmp_path / "missing-cache",
+        scan_args=["--epsf-solver", "fast-normal-equations-v1"],
+    )
+    assert cache_hit
+    assert path == manifest_path
+    assert loaded == manifest

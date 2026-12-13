@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<vot:VOTABLE version="1.3" xsi:schemaLocation="http://www.ivoa.net/xml/VOTable/v1.3 http://www.ivoa.net/xml/VOTable/VOTable-1.3.xsd" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:vot="http://www.ivoa.net/xml/VOTable/v1.3" xmlns:stc="http://www.ivoa.net/xml/STC">
+<vot:INFO ID="status" name="QUERY_STATUS" value="OK"/>
+<vot:INFO ID="ticket" name="Ticket" value="188444229002908408"/>
+<vot:INFO ID="reqTarget" name="-c" value="119.06518018200002+6.543580811,rs=30"/>
+<vot:INFO ID="reqEpoch" name="Epoch" value="2459975.54997875"/>
+<vot:INFO ID="supplier" name="Supplier" value="Provided by LTE/OBSPM/CNRS"/>
+<vot:RESOURCE name="Skybot.ConeSearch"><vot:DESCRIPTION>SkyBoT - List of the targets located in the FOV</vot:DESCRIPTION>
+<vot:INFO name="QUERY_STATUS" value="ERROR">No solar system object was found in the requested FOV: RA(deg,hms) DEC(deg,dms): 119.06518018200002 (07:56:15.64) 6.543580811 (+06:32:36.89) EPOCH: 2023-01-31 01:11:58.16</vot:INFO>
+<vot:TABLE ID="SkybotConeSearch_results" name="SkybotConeSearch" nrows="0"><vot:DATA><vot:TABLEDATA></vot:TABLEDATA>
+</vot:DATA>
+</vot:TABLE>
+</vot:RESOURCE>
+</vot:VOTABLE>

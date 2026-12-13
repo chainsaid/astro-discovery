@@ -48,3 +48,6 @@ experiments/tess-tno2-sector19/moving-followup-mosaic-execution-strict/
 experiments/tess-tno2-sector19/moving-followup-candidate-batch/
 experiments/tess-tno2-sector19/moving-followup-closed-loop/window-acquisitions-*/
 experiments/tess-tno2-sector19/moving-followup-closed-loop/mosaic-execution-*/
+experiments/tess-tno2-sector19/moving-followup-*/**/window-acquisitions-*/
+experiments/tess-tno2-sector19/moving-followup-*/**/mosaic-execution-*/
+experiments/tess-tno2-sector19/moving-followup-*/**/ztf-metadata-cache*

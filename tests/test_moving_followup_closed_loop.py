@@ -1,0 +1,247 @@
+import json
+import sys
+from unittest import mock
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "experiments" / "tess-tno2-sector19"))
+
+from moving_followup_closed_loop import (
+    content_addressed_copy,
+    execute_or_reuse_mosaic,
+    execution_manifest_matches_plan,
+    parse_target_epoch_spec,
+    planned_acquisition_inputs,
+)
+from moving_followup_replan import plan_response_followup, plan_tangent_reference
+from moving_followup_response import emit_tracklet_response, response_input_identity, write_stable_response
+
+
+def planned_window(window_index=0, ra=82.0, dec=39.0):
+    return {
+        "window_index": window_index,
+        "center_ra_deg": ra,
+        "center_dec_deg": dec,
+    }
+
+
+def test_planned_acquisition_inputs_and_execution_cache_matching(tmp_path):
+    plan = {
+        "epochs": {
+            "s59": {
+                "sector": 59,
+                "cutout_size_px": 85,
+                "windows": [planned_window(1, 82.1, 39.1), planned_window(0)],
+            }
+        }
+    }
+    rows = planned_acquisition_inputs(plan)
+    assert [row["window_index"] for row in rows] == [1, 0]
+    assert rows[0]["size_px"] == [85, 85]
+    manifest = {
+        "acquisitions": [
+            {
+                "epoch_label": row["epoch_label"],
+                "window_index": row["window_index"],
+                "inputs": {
+                    "sector": row["sector"],
+                    "ra_deg": row["ra_deg"],
+                    "dec_deg": row["dec_deg"],
+                    "size_px": row["size_px"][0],
+                },
+            }
+            for row in sorted(rows, key=lambda item: item["window_index"])
+        ]
+    }
+    path = tmp_path / "execution.json"
+    path.write_text(json.dumps(manifest))
+    assert execution_manifest_matches_plan(path, plan)
+    manifest["acquisitions"][0]["inputs"]["ra_deg"] += 1e-8
+    path.write_text(json.dumps(manifest))
+    assert not execution_manifest_matches_plan(path, plan)
+
+
+def test_plan_tangent_reference_uses_truth_free_window_midpoint():
+    plan = {
+        "epochs": {
+            "s59": {"windows": [planned_window(0, 82.0, 38.8), planned_window(1, 82.2, 39.0)]},
+            "s73": {"windows": [planned_window(0, 83.0, 39.2)]},
+        }
+    }
+    assert plan_tangent_reference(plan) == {"ra_deg": 82.5, "dec_deg": 39.0}
+
+
+def test_parse_target_epoch_spec():
+    label, row = parse_target_epoch_spec("s59=59:2400.25:0.005")
+    assert label == "s59"
+    assert row == {"sector": 59, "reference_epoch_btjd": 2400.25, "pixel_scale_deg": 0.005}
+
+
+def test_write_stable_response_preserves_semantically_equal_identity(tmp_path):
+    path = tmp_path / "response.json"
+    first = {"schema": "astro-moving-followup-tracklet-response-v1", "inputs": {"x": 1}, "runtime_seconds": 1.0}
+    written, changed = write_stable_response(first, path)
+    assert changed
+    first_bytes = path.read_bytes()
+    cached, changed = write_stable_response({**first, "runtime_seconds": 2.0}, path)
+    assert not changed
+    assert cached == written
+    assert path.read_bytes() == first_bytes
+    _, changed = write_stable_response({**first, "inputs": {"x": 2}}, path)
+    assert changed
+
+
+def test_committed_closed_loop_regression_artifact():
+    root = Path(__file__).resolve().parents[1] / "experiments" / "tess-tno2-sector19" / "moving-followup-closed-loop"
+    payload = json.loads((root / "moving-followup-closed-loop-validation.json").read_text())
+    assert payload["schema"] == "astro-moving-followup-closed-loop-validation-v1"
+    assert payload["execution"]["window_counts"] == {"s59": 3, "s73": 8}
+    assert payload["execution"]["acquisition_cache_hit"]
+    assert payload["execution"]["mosaic_cache_hit"]
+    assert payload["execution"]["candidate_counts"] == {"s59": 10, "s73": 10}
+    assert payload["selected_chain"]["score"] == 5.745416625337004
+    assert payload["selected_chain"]["distance_au"] == 56.37451387878778
+    assert payload["selected_chain"]["nearest_alternative_chain_score_ratio"] == 9.431556678611758
+    assert payload["post_selection_chain_scorecard"]["s59"]["position_error_px"] == 0.04141210401153697
+    assert payload["post_selection_chain_scorecard"]["s73"]["position_error_px"] == 0.05701826679370805
+    assert payload["post_selection_chain_scorecard"]["s59"]["velocity_error_px_day"] == 0.0
+    assert payload["post_selection_chain_scorecard"]["s73"]["velocity_error_px_day"] == 0.040000000000000036
+    assert all(len(value) == 64 for key, value in payload["inputs"].items() if key.endswith("sha256"))
+
+    response = json.loads((root / payload["inputs"]["tracklet_response_file"]).read_text())
+    assert response["schema"] == "astro-moving-followup-tracklet-response-v1"
+    assert response["inputs"]["response_code_fingerprint"]
+    assert response["velocity_response"]["linearized_sigma_px_day"] == [
+        0.015173688600109347,
+        0.01573871708530024,
+    ]
+
+    plan = json.loads((root / payload["inputs"]["response_plan_file"]).read_text())
+    assert plan["schema"] == "astro-moving-followup-response-plan-v1"
+    assert plan["observer_path_lineage"]["reference_rho_au"] == 60.0
+    assert plan["rho_grid_au"] == [
+        54.80892019767482,
+        55.33078475804581,
+        55.852649318416795,
+        56.37451387878778,
+        56.89637843915877,
+    ]
+
+
+def test_mosaic_cache_requires_matching_scan_args(tmp_path):
+    import hashlib
+
+    source = tmp_path / "source.json"
+    source.write_text("{}")
+    source_hash = hashlib.sha256(b"{}").hexdigest()
+    cache = tmp_path / "cache"
+    cache.mkdir()
+    (cache / "moving-followup-mosaic-execution-manifest.json").write_text(json.dumps({
+        "source_execution_manifest_sha256": source_hash,
+        "scan_args": ["--epsf-solver", "fast-normal-equations-v1"],
+    }))
+    calls = []
+
+    def fake_execute(source_manifest, output_root, experiment_dir=None, scan_workers=1, scan_args=None):
+        calls.append((output_root, scan_args))
+        return {"scans": [], "epochs": {}}
+
+    with mock.patch("moving_followup_closed_loop.execute_mosaic_scans", side_effect=fake_execute):
+        execute_or_reuse_mosaic(
+            source, tmp_path / "out", cache_root=cache,
+            scan_args=["--epsf-solver", "rank-revealing-gelsy"], scan_workers=1,
+        )
+    assert calls
+    assert calls[0][0].name.startswith("mosaic-execution-")
+    assert calls[0][1] == ["--epsf-solver", "rank-revealing-gelsy"]
+
+
+def test_response_plan_rejects_duplicate_physical_target_epochs():
+    class NoPropagation:
+        pass
+
+    targets = {
+        "first": {"sector": 59, "reference_epoch_btjd": 2400.0},
+        "second": {"sector": 59, "reference_epoch_btjd": 2400.0},
+    }
+    try:
+        plan_response_followup(
+            {"x": 0, "y": 0, "vx": 0, "vy": 0, "rank": 1},
+            {"exact_observer_path": {"linear_slope_px_day": [0, 0], "reference_rho_au": 60}, "pixel_scale_deg": 0.005, "reference_epoch_btjd": 2000.0},
+            None, {"velocity_response": {"linearized_covariance_px_day2": [[1, 0], [0, 1]]}}, None, None, targets,
+        )
+    except ValueError as exc:
+        assert "double-count" in str(exc)
+    else:
+        raise AssertionError("duplicate physical target epochs were accepted")
+
+
+def test_response_identity_uses_gaia_cache_after_loader_populates_it(tmp_path):
+    scan = tmp_path / "scan.json"
+    fits = tmp_path / "cutout.fits"
+    gaia = tmp_path / "gaia.ecsv"
+    residual = tmp_path / "residual.npz"
+    ephemeris = tmp_path / "ephemeris"
+    out = tmp_path / "response.json"
+    scan.write_text("{}")
+    fits.write_text("fits")
+    residual.write_text("residual")
+
+    def fake_load(*args):
+        gaia.write_text("catalog")
+        return ({"post_selection_consistency_filtered_candidates": []}, None, None, None, None, None, None)
+
+    gaia.write_text("catalog")
+    identity = response_input_identity(scan, fits, gaia, 1, 0.005, 0.12, 20.0, 160.0, 5.0)
+    out.write_text(json.dumps({
+        "schema": "astro-moving-followup-tracklet-response-v1",
+        "inputs": identity,
+        "velocity_response": {"linearized_sigma_px_day": [1, 1]},
+    }))
+    gaia.unlink()
+    assert not gaia.exists()
+    with mock.patch("moving_followup_response.load_scan_inputs", side_effect=fake_load):
+        payload, recomputed = emit_tracklet_response(scan, fits, gaia, residual, ephemeris, out)
+    assert not recomputed
+    assert payload["inputs"] == identity
+
+
+def test_mosaic_cache_requires_current_scan_execution(tmp_path):
+    import hashlib
+
+    source = tmp_path / "source.json"
+    source.write_text("{}")
+    source_hash = hashlib.sha256(b"{}").hexdigest()
+    cache = tmp_path / "cache"
+    cache.mkdir()
+    metrics = tmp_path / "matched-filter-scan-metrics.json"
+    metrics.write_text("{}")
+    (cache / "moving-followup-mosaic-execution-manifest.json").write_text(json.dumps({
+        "source_execution_manifest_sha256": source_hash,
+        "scan_args": [],
+        "scans": [{"scan_metrics_path": str(metrics), "fits_sha256": "abc"}],
+    }))
+    calls = []
+
+    def fake_execute(source_manifest, output_root, experiment_dir=None, scan_workers=1, scan_args=None):
+        calls.append(output_root)
+        return {"scans": [], "epochs": {}}
+
+    with mock.patch("moving_followup_closed_loop.scan_execution_matches", return_value=False), \
+            mock.patch("moving_followup_closed_loop.execute_mosaic_scans", side_effect=fake_execute):
+        execute_or_reuse_mosaic(source, tmp_path / "out", cache_root=cache, scan_args=[], scan_workers=1)
+    assert calls
+    assert calls[0] != cache
+    assert calls[0].name.startswith("mosaic-execution-")
+
+
+def test_content_addressed_copy_preserves_immutable_input(tmp_path):
+    source = tmp_path / "artifact.json"
+    source.write_text('{"a":1}')
+    first = content_addressed_copy(source, "artifact")
+    assert first.name.startswith("artifact-")
+    assert first.read_bytes() == source.read_bytes()
+    source.write_text('{"a":2}')
+    second = content_addressed_copy(source, "artifact")
+    assert second != first
+    assert first.read_text() == '{"a":1}'
+    assert content_addressed_copy(first, "artifact").name.startswith("artifact-")

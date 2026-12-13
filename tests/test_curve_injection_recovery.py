@@ -1,5 +1,6 @@
 import sys
 import unittest
+from unittest import mock
 from pathlib import Path
 
 EXPERIMENT = Path(__file__).resolve().parents[1] / "experiments" / "tess-tno2-sector19"
@@ -8,6 +9,7 @@ sys.path.insert(0, str(EXPERIMENT))
 try:
     import numpy as np
 
+    import curve_injection_recovery as ci
     from curve_injection_recovery import best_injection_match, inject_curve_source, injection_pairs, pixel_integrated_gaussian, random_injection_trials, reconstruction_settings, track_coverage_fraction
 except ImportError as exc:
     np = None
@@ -130,6 +132,32 @@ class CurveInjectionRecovery(unittest.TestCase):
         self.assertIsNotNone(match)
         match, _ = best_injection_match(candidates, truth, velocity_tolerance=0.05)
         self.assertIsNone(match)
+
+
+    def test_scan_residuals_can_optionally_return_velocity_scan_rows(self):
+        residuals = np.zeros((1, 2, 2))
+        tm = np.array([0.0])
+        context = {
+            "domain": np.ones(1, dtype=bool),
+            "tau": tm,
+            "vxs": np.array([1.0]),
+            "vys": np.array([0.0]),
+            "dx_offsets": np.zeros((1, 1)),
+            "dy_offsets": np.zeros((1, 1)),
+        }
+        numerator = np.ones((1, 2, 2))
+        inverse_variance = np.ones((1, 2, 2))
+        weights = np.ones(1)
+        scan = np.array([[2.0, 1.0, 1.0, 1.0, 1.0, 1.0]])
+        with mock.patch.object(ci, "prepare_matched_filter_frames", return_value=(numerator, inverse_variance, weights, None, {"meta": True})), \
+             mock.patch.object(ci, "run_exact_scan", return_value=scan), \
+             mock.patch.object(ci, "summarize_matched_scan", return_value={"clustered_candidates": []}):
+            without_scan = ci.scan_residuals(residuals, tm, context)
+            with_scan = ci.scan_residuals(residuals, tm, context, return_scan=True)
+        self.assertEqual(len(without_scan), 5)
+        self.assertEqual(len(with_scan), 5)
+        self.assertIs(with_scan[-1], scan)
+        self.assertIsNot(without_scan[-1], scan)
 
 
 if __name__ == "__main__":

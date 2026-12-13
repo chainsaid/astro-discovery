@@ -1,5 +1,8 @@
 import json
+import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "experiments" / "tess-tno2-sector19"))
 
 
 def test_mosaic_validation_artifact_recovers_tno2_regression_positions():
@@ -50,6 +53,15 @@ def test_mosaic_injection_artifact_shows_geometry_fixed_and_sensitivity_limited(
     assert decomposition["both_epoch_correct_detected_recovered"] == 2
     assert decomposition["both_epoch_correct_path_snr_ge10_trials"] == 8
     assert decomposition["both_epoch_correct_path_snr_ge10_recovered"] == 2
+    assert decomposition["failed_low_correct_path_snr"] == 12
+    assert decomposition["failed_velocity_position_confusion"] == 5
+    assert decomposition["failed_edge_seed_excluded"] == 1
+    assert decomposition["failed_local_peak_suppression"] == 1
+    assert decomposition["failed_candidate_depth"] == 1
+    assert decomposition["failed_unclassified_selection_loss"] == 0
+    faint = artifact["flux_summary"]["0.8"]
+    assert faint["discovery_detected"] == 3
+    assert faint["end_to_end_recovered"] == 0
     assert any("fast normal-equations ePSF triage solver" in row for row in artifact["limitations"])
 
 

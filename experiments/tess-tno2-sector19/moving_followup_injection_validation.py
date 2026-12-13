@@ -324,6 +324,95 @@ def annotate_correct_path_searchability(correct_path, state, x, y):
     }
 
 
+def correct_path_scan_selection(correct_path, scan, context, expected, noise_scale_factor, max_candidates=10):
+    """Classify why a searchable correct path can still miss production candidates."""
+    scan = np.asarray(scan, dtype=float)
+    velocity_index = int(np.argmin((context["vxs"] - expected["vx"])**2 + (context["vys"] - expected["vy"])**2))
+    row = scan[velocity_index]
+    row_snr = float(row[0]) if np.isfinite(row[0]) else None
+    row_x = float(row[1]) if np.isfinite(row[1]) else None
+    row_y = float(row[2]) if np.isfinite(row[2]) else None
+    row_position_error = None
+    row_matches_correct_position = False
+    if row_x is not None and row_y is not None:
+        row_position_error = float(np.hypot(row_x - expected["x"], row_y - expected["y"]))
+        row_matches_correct_position = row_position_error <= 2.0
+    domain = np.asarray(context.get("domain", np.ones(len(scan), dtype=bool)), dtype=bool)
+    scan_rows = []
+    for index, scan_row in enumerate(scan):
+        if not domain[index] or not np.isfinite(scan_row[0]) or not np.isfinite(scan_row[1]) or not np.isfinite(scan_row[2]):
+            continue
+        scan_rows.append({
+            "z": float(scan_row[0] / noise_scale_factor),
+            "raw_matched_filter_snr": float(scan_row[0]),
+            "x": int(scan_row[1]),
+            "y": int(scan_row[2]),
+            "vx": float(context["vxs"][index]),
+            "vy": float(context["vys"][index]),
+            "velocity_index": int(index),
+        })
+    ordered = sorted(scan_rows, key=blind_search.scan_sort_key, reverse=True)
+    scan_rank = None
+    cluster_rank = None
+    suppressor = None
+    suppressor_separation = None
+    selected = []
+    for ordered_rank, scan_row in enumerate(ordered, start=1):
+        duplicate = None
+        duplicate_separation = None
+        for kept in selected:
+            separation = float(np.hypot(scan_row["x"] - kept["x"], scan_row["y"] - kept["y"]))
+            if separation <= 5.0 and (duplicate is None or separation < duplicate_separation):
+                duplicate = kept
+                duplicate_separation = separation
+        if scan_row["velocity_index"] == velocity_index:
+            scan_rank = int(ordered_rank)
+            if duplicate is not None:
+                suppressor = duplicate
+                suppressor_separation = duplicate_separation
+            else:
+                cluster_rank = len(selected) + 1
+            break
+        if duplicate is None:
+            selected.append(scan_row)
+    correct_snr = correct_path.get("raw_matched_filter_snr")
+    coverage = correct_path.get("coverage_fraction") or 0.0
+    searched = bool(correct_path.get("reference_seed_searched"))
+    if not searched:
+        selection_loss = "edge_seed_excluded"
+    elif coverage < 0.9:
+        selection_loss = "insufficient_coverage"
+    elif correct_snr is None or correct_snr < 10.0:
+        selection_loss = "low_correct_path_snr"
+    elif not row_matches_correct_position:
+        selection_loss = "velocity_position_confusion"
+    elif suppressor is not None:
+        selection_loss = "local_peak_suppression"
+    elif cluster_rank is not None and cluster_rank > int(max_candidates):
+        selection_loss = "candidate_depth"
+    else:
+        selection_loss = "unclassified_selection_loss"
+    return {
+        "selection_loss": selection_loss,
+        "correct_path_z": float(correct_snr / noise_scale_factor) if correct_snr is not None else None,
+        "scan_velocity_row": {
+            "raw_matched_filter_snr": row_snr,
+            "z": float(row_snr / noise_scale_factor) if row_snr is not None else None,
+            "x": int(row_x) if row_x is not None else None,
+            "y": int(row_y) if row_y is not None else None,
+            "vx": float(context["vxs"][velocity_index]),
+            "vy": float(context["vys"][velocity_index]),
+            "velocity_rank": scan_rank,
+            "cluster_rank": cluster_rank,
+        },
+        "scan_row_position_error_px": row_position_error,
+        "scan_row_matches_correct_position": bool(row_matches_correct_position),
+        "candidate_depth_limit": int(max_candidates),
+        "suppressing_candidate": compact_candidate(suppressor),
+        "suppressing_candidate_separation_px": suppressor_separation,
+    }
+
+
 def scan_injected_state(state, track, total_flux, use_gpu=True):
     centers_x, centers_y = physical_track_centers(state, track)
     injected_raw = state["raw_flux"] + pixel_integrated_gaussian(
@@ -336,9 +425,9 @@ def scan_injected_state(state, track, total_flux, use_gpu=True):
     }
     ScanArgs.margin = int(state["settings"]["margin"])
     ScanArgs.cpu = not use_gpu
-    summary, numerator, inverse_variance, weights, _ = scan_residuals(
+    summary, numerator, inverse_variance, weights, scan = scan_residuals(
         injected_raw - state["static_models"], state["tm"], state["context"], state["noise_scale_factor"],
-        filter_sigma=state["settings"]["filter_sigma"],
+        filter_sigma=state["settings"]["filter_sigma"], return_scan=True,
     )
     # Random-path consistency calibration does not reorder or filter candidates
     # in the hierarchical linker. Use raw production scan ordering and mark the
@@ -359,6 +448,7 @@ def scan_injected_state(state, track, total_flux, use_gpu=True):
         "numerator": numerator,
         "inverse_variance": inverse_variance,
         "weights": weights,
+        "scan": scan,
     }
 
 
@@ -570,6 +660,16 @@ def correct_path_scan_decomposition(trial_rows):
         "failed_correct_path_coverage_ge0_9": 0,
         "failed_correct_path_reference_seed_searched": 0,
         "failed_correct_path_snr_ge10_coverage_ge0_9_searched": 0,
+        "failed_edge_seed_excluded": 0,
+        "failed_insufficient_coverage": 0,
+        "failed_low_correct_path_snr": 0,
+        "failed_velocity_position_confusion": 0,
+        "failed_local_peak_suppression": 0,
+        "failed_candidate_depth": 0,
+        "failed_unclassified_selection_loss": 0,
+        "candidate_depth_limited_trials": 0,
+        "local_peak_suppression_limited_trials": 0,
+        "velocity_position_confusion_limited_trials": 0,
         "both_epoch_correct_detected_trials": 0,
         "both_epoch_correct_detected_recovered": 0,
         "both_epoch_correct_path_snr_ge10_trials": 0,
@@ -579,6 +679,7 @@ def correct_path_scan_decomposition(trial_rows):
         epoch_detected = {"s59": False, "s73": False}
         epoch_snr_ge10 = {"s59": False, "s73": False}
         epoch_seen = {"s59": False, "s73": False}
+        trial_selection_losses = set()
         for label in ("s59", "s73"):
             diagnostics = [
                 row for name, row in trial.get("window_scan_diagnostics", {}).items()
@@ -596,6 +697,17 @@ def correct_path_scan_decomposition(trial_rows):
                 epoch_snr_ge10[label] = epoch_snr_ge10[label] or (snr is not None and snr >= 10.0)
                 if not detected:
                     counts["failed_epoch_correct_paths"] += 1
+                    selection_loss = (correct_path.get("scan_selection") or {}).get("selection_loss") or "unclassified_selection_loss"
+                    loss_key = {
+                        "edge_seed_excluded": "failed_edge_seed_excluded",
+                        "insufficient_coverage": "failed_insufficient_coverage",
+                        "low_correct_path_snr": "failed_low_correct_path_snr",
+                        "velocity_position_confusion": "failed_velocity_position_confusion",
+                        "local_peak_suppression": "failed_local_peak_suppression",
+                        "candidate_depth": "failed_candidate_depth",
+                    }.get(selection_loss, "failed_unclassified_selection_loss")
+                    counts[loss_key] += 1
+                    trial_selection_losses.add(selection_loss)
                     if snr is not None and snr >= 10.0:
                         counts["failed_correct_path_snr_ge10"] += 1
                     if snr is not None and snr >= 12.0:
@@ -606,6 +718,12 @@ def correct_path_scan_decomposition(trial_rows):
                         counts["failed_correct_path_reference_seed_searched"] += 1
                     if snr is not None and snr >= 10.0 and coverage >= 0.9 and searched:
                         counts["failed_correct_path_snr_ge10_coverage_ge0_9_searched"] += 1
+        if "candidate_depth" in trial_selection_losses:
+            counts["candidate_depth_limited_trials"] += 1
+        if "local_peak_suppression" in trial_selection_losses:
+            counts["local_peak_suppression_limited_trials"] += 1
+        if "velocity_position_confusion" in trial_selection_losses:
+            counts["velocity_position_confusion_limited_trials"] += 1
         if all(epoch_seen.values()) and all(epoch_detected.values()):
             counts["both_epoch_correct_detected_trials"] += 1
             counts["both_epoch_correct_detected_recovered"] += int(bool(trial.get("end_to_end_recovered")))
@@ -772,6 +890,11 @@ def main():
                 ),
                 discovery_state, scan_truth["x"], scan_truth["y"],
             )
+            discovery_correct_path["scan_selection"] = correct_path_scan_selection(
+                discovery_correct_path, injected_scan["scan"], discovery_state["context"], scan_truth,
+                discovery_state["noise_scale_factor"],
+                max_candidates=discovery_state["settings"]["calibrate_candidates"],
+            )
             recovered = False
             link_score = None
             discovery_detected = discovery_match is not None
@@ -820,6 +943,11 @@ def main():
                                 expected_window["vx"], expected_window["vy"],
                             ),
                             state, expected_window["x"], expected_window["y"],
+                        )
+                        correct_path["scan_selection"] = correct_path_scan_selection(
+                            correct_path, scanned["scan"], state["context"], expected_window,
+                            state["noise_scale_factor"],
+                            max_candidates=state["settings"]["calibrate_candidates"],
                         )
                         window_scan_diagnostics[state["label"]] = {
                             "coverage": coverages[state["label"]],
@@ -979,6 +1107,16 @@ def main():
             "correct_path_scan_decomposition": correct_path_scan_decomposition(trial_rows),
             "trials": trial_rows,
         })
+    followup_epsf_solvers = sorted({
+        str(state["scan_metrics"].get("epsf_solver") or state["settings"]["epsf_solver"])
+        for state in followup_states
+    })
+    if followup_epsf_solvers == ["fast-normal-equations-v1"]:
+        mosaic_solver_limitation = "mosaic followup scanning uses the explicit fast normal-equations ePSF triage solver rather than strict rank-revealing final reanalysis"
+    elif followup_epsf_solvers == ["rank-revealing-gelsy"]:
+        mosaic_solver_limitation = "mosaic followup scanning uses strict rank-revealing ePSF solving for this validation run"
+    else:
+        mosaic_solver_limitation = f"mosaic followup scanning uses mixed ePSF solvers {followup_epsf_solvers}; solver identity must be interpreted per scan artifact"
     result = blind_search.json_ready({
         "schema": "astro-moving-followup-injection-validation-v1",
         "generated_by": "experiments/tess-tno2-sector19/moving_followup_injection_validation.py",
@@ -1010,7 +1148,7 @@ def main():
             "injected objects follow zero-radial two-body heliocentric orbits initialized from scan angular states; this measures the linear triage linker's dynamical-curvature mismatch but is not a full n-body orbit population",
             "object light-time retardation is not included in the injection propagator; this matches the current triage scale but is not a full precision ephemeris model",
             *([
-                "mosaic followup scanning uses the explicit fast normal-equations ePSF triage solver rather than strict rank-revealing final reanalysis",
+                mosaic_solver_limitation,
                 "mosaic WCS is a shifted single-tangent approximation with measured subpixel per-tile consistency residuals rather than an exact per-tile astrometric solution",
                 "the present regression mosaic stitches previously planned 85-pixel windows rather than a newly padded full rectangular acquisition, so scan-margin edge losses can still occur",
             ] if args.followup_mode == "mosaic" else []),

@@ -29,6 +29,13 @@ def load_wcs(path):
         return WCS(hdul[2].header).celestial
 
 
+def scan_ephemeris_window(scan_metrics):
+    reference_jd = float(scan_metrics["reference_epoch_btjd"]) + 2457000.0
+    offsets = scan_metrics["time_offset_range_days"]
+    half_span = max(abs(float(value)) for value in offsets) + 1.0
+    return reference_jd - half_span, reference_jd + half_span
+
+
 def compact_dump(payload, path):
     path.write_text(json.dumps(blind_search.json_ready(payload), sort_keys=True, separators=(",", ":")) + "\n", encoding="utf-8")
 
@@ -46,10 +53,8 @@ def main():
     discovery = next(row for row in discovery_candidates if int(row["rank"]) == 1)
     target_candidates = production_candidates(target_scan)
     ephemeris = TessEphemeris.load_windows([
-        (
-            min(float(discovery_scan["reference_epoch_btjd"]), float(target_scan["reference_epoch_btjd"])) + 2457000.0 - 15.0,
-            max(float(discovery_scan["reference_epoch_btjd"]), float(target_scan["reference_epoch_btjd"])) + 2457000.0 + 15.0,
-        )
+        scan_ephemeris_window(discovery_scan),
+        scan_ephemeris_window(target_scan),
     ], cache_dir=EXPERIMENT / "tess-ephemeris-cache", step_hours=3.0, cache_only=True)
     chain_metrics = json.loads(CHAIN.read_text())
     tangent_reference = chain_metrics["tangent_reference"]

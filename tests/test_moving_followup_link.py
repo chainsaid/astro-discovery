@@ -53,3 +53,10 @@ def test_tno2_followup_link_validation_artifact():
     assert artifact["selection_margin"]["second_to_best_score_ratio"] > 100.0
     assert artifact["post_selection_chain_scorecard"]["position_error_px"] < 2.0
     assert artifact["post_selection_chain_scorecard"]["velocity_within_one_grid_step"]
+
+
+def test_scan_ephemeris_window_matches_scan_cache_bounds():
+    from moving_followup_link_validation import scan_ephemeris_window
+
+    window = scan_ephemeris_window({"reference_epoch_btjd": 100.0, "time_offset_range_days": [-2.0, 3.0]})
+    assert window == (2457096.0, 2457104.0)

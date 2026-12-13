@@ -13,11 +13,9 @@ from pathlib import Path
 
 import numpy as np
 from scipy.special import erf
-from tglc.effective_psf import get_psf
-
 import blind_search
 from gaia_pilot import load_residuals, quality_bins
-from gaia_starfield import EPSF_SOLVER_RANK_REVEALING
+from gaia_starfield import EPSF_SOLVER_RANK_REVEALING, get_psf_matrix, source_image_shape
 from matched_filter_scan import (
     estimate_random_path_noise_scale,
     matched_random_path_calibration,
@@ -41,8 +39,8 @@ def pixel_integrated_gaussian(shape, centers_x, centers_y, total_flux, sigma_pix
 
 
 def reconstruct_static_models(source, coefficients):
-    a, _, _, _, _ = get_psf(source, psf_size=11, factor=2)
-    pixel_rows = source.size**2
+    a, _, _, _, _ = get_psf_matrix(source, psf_size=11, factor=2)
+    pixel_rows = int(np.prod(source_image_shape(source)))
     pixel_a = a[:pixel_rows]
     return (pixel_a @ coefficients.T).T.reshape((-1, *source.flux.shape[1:]))
 

@@ -104,6 +104,79 @@ def plan_tangent_windows(points, radius_deg, window_width_deg, reference_ra_deg,
     }
 
 
+def plan_tangent_rectangle(points, radius_deg, pixel_scale_deg, reference_ra_deg, reference_dec_deg,
+                           scan_margin_px=8, edge_padding_px=1, rotation_guard_deg=10.0):
+    """Plan one search-aware rectangular pixel window covering a tangent envelope.
+
+    The sky envelope is defined in east/north tangent coordinates.  TESS pixel
+    axes can be rotated relative to those coordinates, so the axis-aligned
+    pixel dimensions include a configurable rotation guard before adding the
+    scanner's integer-seed margin.
+    """
+    if not points:
+        raise ValueError("cannot plan windows without prediction points")
+    pixel_scale = float(pixel_scale_deg)
+    if pixel_scale <= 0.0:
+        raise ValueError("pixel scale must be positive")
+    offsets = np.array([
+        tangent_offsets(point["ra_deg"], point["dec_deg"], reference_ra_deg, reference_dec_deg)
+        for point in points
+    ], dtype=float)
+    radius = float(radius_deg)
+    min_x = float(np.min(offsets[:, 0]) - radius)
+    max_x = float(np.max(offsets[:, 0]) + radius)
+    min_y = float(np.min(offsets[:, 1]) - radius)
+    max_y = float(np.max(offsets[:, 1]) + radius)
+    center_x = 0.5 * (min_x + max_x)
+    center_y = 0.5 * (min_y + max_y)
+    span_x_px = (max_x - min_x) / pixel_scale
+    span_y_px = (max_y - min_y) / pixel_scale
+    guard = float(np.radians(float(rotation_guard_deg)))
+    cos_guard = abs(float(np.cos(guard)))
+    sin_guard = abs(float(np.sin(guard)))
+    border_px = 2 * (int(scan_margin_px) + int(edge_padding_px))
+    width_px = int(np.ceil(span_x_px * cos_guard + span_y_px * sin_guard)) + border_px
+    height_px = int(np.ceil(span_x_px * sin_guard + span_y_px * cos_guard)) + border_px
+    width_deg = float(width_px) * pixel_scale
+    height_deg = float(height_px) * pixel_scale
+    ra, dec = inverse_tangent_offsets(center_x, center_y, reference_ra_deg, reference_dec_deg)
+    window = {
+        "window_index": 0,
+        "tile_x_index": 0,
+        "tile_y_index": 0,
+        "reference_ra_deg": float(reference_ra_deg),
+        "reference_dec_deg": float(reference_dec_deg),
+        "center_ra_deg": ra,
+        "center_dec_deg": dec,
+        "center_xi_deg": float(center_x),
+        "center_eta_deg": float(center_y),
+        "width_deg": width_deg,
+        "height_deg": height_deg,
+        "width_px": int(width_px),
+        "height_px": int(height_px),
+        "tangent_bounds_deg": {
+            "xi": [float(center_x - 0.5 * width_deg), float(center_x + 0.5 * width_deg)],
+            "eta": [float(center_y - 0.5 * height_deg), float(center_y + 0.5 * height_deg)],
+        },
+    }
+    return {
+        "layout": "search-aware-rectangle",
+        "reference_ra_deg": float(reference_ra_deg),
+        "reference_dec_deg": float(reference_dec_deg),
+        "radius_deg": radius,
+        "point_count": len(points),
+        "input_bounds_deg": {
+            "xi": [float(np.min(offsets[:, 0])), float(np.max(offsets[:, 0]))],
+            "eta": [float(np.min(offsets[:, 1])), float(np.max(offsets[:, 1]))],
+        },
+        "inflated_bounds_deg": {"xi": [min_x, max_x], "eta": [min_y, max_y]},
+        "scan_margin_px": int(scan_margin_px),
+        "edge_padding_px": int(edge_padding_px),
+        "rotation_guard_deg": float(rotation_guard_deg),
+        "windows": [window],
+    }
+
+
 def window_contains(window, ra_deg, dec_deg):
     if "reference_ra_deg" in window and "tangent_bounds_deg" in window:
         xi, eta = tangent_offsets(ra_deg, dec_deg, window["reference_ra_deg"], window["reference_dec_deg"])

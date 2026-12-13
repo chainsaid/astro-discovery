@@ -69,6 +69,8 @@ def failed_correct_path_rows(entry):
 def single_failure_other_epoch_detected_trials(entry):
     by_loss = defaultdict(list)
     for trial in entry["trials"]:
+        if not trial.get("discovery_detected") or not trial.get("geometrically_possible"):
+            continue
         failures = []
         for epoch_label in ("s59", "s73"):
             for name, diagnostic in trial.get("window_scan_diagnostics", {}).items():

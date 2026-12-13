@@ -293,13 +293,15 @@ def write_stable_validation(payload, path):
 def link_closed_loop(plan_path, source_manifest_path, mosaic_manifest_path,
                      discovery_scan_path=DISCOVERY_SCAN, discovery_fits_path=DISCOVERY_FITS,
                      ephemeris_cache_dir=EPHEMERIS_CACHE, chain_metrics_path=None, candidate_rank=1,
-                     original_scan_paths=None):
+                     original_scan_paths=None, candidate_population="consistency_filtered"):
     plan = load_json(plan_path)
     tangent_reference = plan_tangent_reference(plan)
     discovery_scan = load_json(discovery_scan_path)
     discovery_fits_hash = validate_scan_fits_lineage(discovery_scan, discovery_fits_path)
     discovery_wcs = load_wcs(discovery_fits_path)
-    discovery = production_detection(discovery_scan, candidate_rank=candidate_rank)
+    discovery = production_detection(
+        discovery_scan, candidate_rank=candidate_rank, candidate_population=candidate_population,
+    )
     loaded = load_mosaic_candidates(mosaic_manifest_path, source_manifest_path, tangent_reference)
     candidates_by_epoch = loaded[1]
     target_scans = loaded[2]
@@ -593,6 +595,7 @@ def run_closed_loop(output_root=DEFAULT_OUTPUT_ROOT, discovery_scan_path=DISCOVE
         chain_metrics_path=chain_metrics_path,
         candidate_rank=candidate_rank,
         original_scan_paths=original_scan_paths,
+        candidate_population=candidate_population,
     )
     payload = blind_search.json_ready({
         "schema": "astro-moving-followup-closed-loop-validation-v1",

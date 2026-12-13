@@ -313,10 +313,11 @@ def test_link_closed_loop_returns_explicit_no_complete_chain(tmp_path):
         {}, {"s73": []}, {"s73": {"reference_epoch_btjd": 2400.0}}, {"s73": object()},
         {"s73": ["scan-hash"]}, [], {"s73": [10, 10]}, {"s73": {}},
     )
-    with mock.patch("moving_followup_closed_loop.load_mosaic_candidates", return_value=loaded),             mock.patch("moving_followup_closed_loop.load_wcs", return_value=object()),             mock.patch("moving_followup_closed_loop.production_detection", return_value={"rank": 1}),             mock.patch("moving_followup_closed_loop.TessEphemeris.load_windows", return_value=object()):
+    with mock.patch("moving_followup_closed_loop.load_mosaic_candidates", return_value=loaded),             mock.patch("moving_followup_closed_loop.load_wcs", return_value=object()),             mock.patch("moving_followup_closed_loop.production_detection", return_value={"rank": 1}) as detection_mock,             mock.patch("moving_followup_closed_loop.TessEphemeris.load_windows", return_value=object()):
         result = link_closed_loop(plan, tmp_path / "source.json", tmp_path / "mosaic.json",
                                   discovery_scan_path=scan, discovery_fits_path=fits,
-                                  ephemeris_cache_dir=tmp_path)
+                                  ephemeris_cache_dir=tmp_path, candidate_population="scan_state")
+    assert detection_mock.call_args.kwargs["candidate_population"] == "scan_state"
     assert result["selected_chain"] is None
     assert result["post_selection_chain_scorecard"] is None
     assert result["chain_outcome"] == {

@@ -190,6 +190,25 @@ def execute_or_reuse_mosaic(source_manifest_path, output_root, cache_root=CACHE_
     return manifest, fresh_root / "moving-followup-mosaic-execution-manifest.json", False
 
 
+
+
+def write_stable_validation(payload, path):
+    """Avoid changing artifact identity for runtime-only cache reruns."""
+    path = Path(path)
+    if path.exists():
+        try:
+            existing = load_json(path)
+        except json.JSONDecodeError:
+            existing = None
+        if existing is not None:
+            current = {key: value for key, value in existing.items() if key != "runtime_seconds"}
+            new = {key: value for key, value in payload.items() if key != "runtime_seconds"}
+            if current == new:
+                return existing
+    compact_write(payload, path)
+    return payload
+
+
 def link_closed_loop(plan_path, source_manifest_path, mosaic_manifest_path,
                      discovery_scan_path=DISCOVERY_SCAN, discovery_fits_path=DISCOVERY_FITS,
                      ephemeris_cache_dir=EPHEMERIS_CACHE, chain_metrics_path=None, candidate_rank=1,
@@ -406,7 +425,7 @@ def run_closed_loop(output_root=DEFAULT_OUTPUT_ROOT, discovery_scan_path=DISCOVE
         "runtime_seconds": time.time() - started,
     })
     out_path = output_root / "moving-followup-closed-loop-validation.json"
-    compact_write(payload, out_path)
+    write_stable_validation(payload, out_path)
     return payload
 
 

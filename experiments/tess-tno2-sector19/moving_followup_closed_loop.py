@@ -17,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import blind_search  # noqa: E402
 from moving_followup_execute import execute_plan, normalize_cutout_shape, scan_code_fingerprint, scan_execution_matches  # noqa: E402
 from moving_followup_execution_validation import load_wcs  # noqa: E402
-from moving_followup_link import score_multiepoch_candidates, sha256_file, validate_scan_fits_lineage  # noqa: E402
+from moving_followup_link import NoCompleteChainError, score_multiepoch_candidates, sha256_file, validate_scan_fits_lineage  # noqa: E402
 from moving_followup_mosaic import compact_write, validate_mosaic_scan_lineage  # noqa: E402
 from moving_followup_mosaic_execute import execute_mosaic_scans  # noqa: E402
 from moving_followup_mosaic_validation import load_mosaic_candidates, public_candidate  # noqa: E402
@@ -135,6 +135,34 @@ def content_addressed_copy(path, prefix):
     return target
 
 
+def plan_acquisition_cost(plan_payload):
+    """Cost proxy for planned TESScut acquisition before TESScut acquisition starts."""
+    rows = planned_acquisition_inputs(plan_payload)
+    by_epoch = {}
+    for row in rows:
+        height, width = row["size_px"]
+        pixels = int(height) * int(width)
+        epoch = by_epoch.setdefault(row["epoch_label"], {"window_count": 0, "requested_pixels_per_cadence": 0})
+        epoch["window_count"] += 1
+        epoch["requested_pixels_per_cadence"] += pixels
+    return {
+        "window_count": len(rows),
+        "requested_pixels_per_cadence": int(sum(row["size_px"][0] * row["size_px"][1] for row in rows)),
+        "by_epoch": by_epoch,
+    }
+
+
+def acquisition_cost_exceeds(cost, max_windows=None, max_pixels_per_cadence=None):
+    reasons = []
+    if max_windows is not None and cost["window_count"] > int(max_windows):
+        reasons.append(f"window_count {cost['window_count']} exceeds limit {int(max_windows)}")
+    if max_pixels_per_cadence is not None and cost["requested_pixels_per_cadence"] > int(max_pixels_per_cadence):
+        reasons.append(
+            f"requested_pixels_per_cadence {cost['requested_pixels_per_cadence']} exceeds limit {int(max_pixels_per_cadence)}"
+        )
+    return reasons
+
+
 def execute_or_reuse_acquisitions(plan_payload, plan_path, output_root, cache_root=CACHE_EXECUTION_ROOT,
                                   acquire_workers=2, scan_workers=1, scan_args=None):
     cache_manifest = Path(cache_root) / "moving-followup-execution-manifest.json"
@@ -244,11 +272,30 @@ def link_closed_loop(plan_path, source_manifest_path, mosaic_manifest_path,
         step_hours=3.0,
         cache_only=False,
     )
-    chain = score_multiepoch_candidates(
-        discovery, discovery_scan, discovery_wcs,
-        candidates_by_epoch, target_scans, target_wcs,
-        ephemeris, tangent_reference, plan["rho_grid_au"],
-    )
+    candidate_counts = {label: len(rows) for label, rows in candidates_by_epoch.items()}
+    try:
+        chain = score_multiepoch_candidates(
+            discovery, discovery_scan, discovery_wcs,
+            candidates_by_epoch, target_scans, target_wcs,
+            ephemeris, tangent_reference, plan["rho_grid_au"],
+        )
+    except NoCompleteChainError as exc:
+        return {
+            "tangent_reference": tangent_reference,
+            "discovery_fits_sha256": discovery_fits_hash,
+            "discovery_candidate": discovery,
+            "scan_metrics_sha256_by_epoch": scan_hashes,
+            "mosaic_shapes": mosaic_shapes,
+            "wcs_consistency": wcs_consistency,
+            "candidate_counts": candidate_counts,
+            "chain_outcome": {
+                "status": "no_complete_chain",
+                "reason": str(exc),
+                "missing_epochs": list(exc.missing_epochs),
+            },
+            "selected_chain": None,
+            "post_selection_chain_scorecard": None,
+        }
     scorecard = None
     if chain_metrics_path is not None:
         original_scan_paths = original_scan_paths or ORIGINAL_SCANS
@@ -286,7 +333,8 @@ def link_closed_loop(plan_path, source_manifest_path, mosaic_manifest_path,
         "scan_metrics_sha256_by_epoch": scan_hashes,
         "mosaic_shapes": mosaic_shapes,
         "wcs_consistency": wcs_consistency,
-        "candidate_counts": {label: len(rows) for label, rows in candidates_by_epoch.items()},
+        "candidate_counts": candidate_counts,
+        "chain_outcome": {"status": "linked", "reason": None, "missing_epochs": []},
         "selected_chain": {
             "distance_au": chain["distance_au"],
             "score": chain["score"],
@@ -316,8 +364,11 @@ def run_closed_loop(output_root=DEFAULT_OUTPUT_ROOT, discovery_scan_path=DISCOVE
                     target_epochs=None, cache_execution_root=CACHE_EXECUTION_ROOT,
                     cache_mosaic_root=CACHE_MOSAIC_ROOT, chain_metrics_path=None,
                     original_scan_paths=None, candidate_rank=1, scan_args=None, acquire_workers=2,
-                    scan_workers=1, force_response=False):
+                    scan_workers=1, force_response=False, max_windows=None, max_pixels_per_cadence=None):
     started = time.time()
+    for name, value in (("max_windows", max_windows), ("max_pixels_per_cadence", max_pixels_per_cadence)):
+        if value is not None and int(value) < 1:
+            raise ValueError(f"{name} must be positive")
     output_root = Path(output_root)
     output_root.mkdir(parents=True, exist_ok=True)
     scan_args = list(scan_args or DEFAULT_SCAN_ARGS)
@@ -371,6 +422,54 @@ def run_closed_loop(output_root=DEFAULT_OUTPUT_ROOT, discovery_scan_path=DISCOVE
         epoch_results, planning_parameters, canonical_plan_path,
     )
     plan_path = content_addressed_copy(canonical_plan_path, "moving-followup-response-plan")
+    acquisition_cost = plan_acquisition_cost(plan_payload)
+    cost_reasons = acquisition_cost_exceeds(
+        acquisition_cost, max_windows=max_windows, max_pixels_per_cadence=max_pixels_per_cadence,
+    )
+    if cost_reasons:
+        payload = blind_search.json_ready({
+            "schema": "astro-moving-followup-closed-loop-validation-v1",
+            "generated_by": "experiments/tess-tno2-sector19/moving_followup_closed_loop.py",
+            "inputs": {
+                "discovery_scan_sha256": sha256_file(discovery_scan_path),
+                "discovery_fits_sha256": sha256_file(discovery_fits_path),
+                "tracklet_response_sha256": sha256_file(response_path),
+                "tracklet_response_file": response_path.name,
+                "response_plan_sha256": sha256_file(plan_path),
+                "response_plan_file": plan_path.name,
+                "candidate_rank": int(candidate_rank),
+            },
+            "execution": {
+                "scan_args": scan_args,
+                "response_recomputed": bool(response_recomputed),
+                "acquisition_cache_hit": False,
+                "mosaic_cache_hit": False,
+                "truth_free_tangent_reference": tangent_reference,
+                "window_counts": {label: len(epoch["windows"]) for label, epoch in plan_payload["epochs"].items()},
+                "acquisition_cost": acquisition_cost,
+                "cost_limits": {
+                    "max_windows": None if max_windows is None else int(max_windows),
+                    "max_pixels_per_cadence": None if max_pixels_per_cadence is None else int(max_pixels_per_cadence),
+                },
+            },
+            "circular_opposition_distance": plan_payload["circular_opposition_distance"],
+            "rho_grid_au": plan_payload["rho_grid_au"],
+            "discovery_candidate": detection,
+            "chain_outcome": {
+                "status": "cost_skipped",
+                "reason": "; ".join(cost_reasons),
+                "missing_epochs": [],
+            },
+            "selected_chain": None,
+            "post_selection_chain_scorecard": None,
+            "limitations": [
+                "the candidate was rejected by explicit acquisition-cost policy before TESScut acquisition, mosaic scanning, or linking",
+                "cost is a requested-pixel/window triage proxy, not a calibrated runtime or false-alarm budget",
+            ],
+            "runtime_seconds": time.time() - started,
+        })
+        write_stable_validation(payload, output_root / "moving-followup-closed-loop-validation.json")
+        return payload
     source_manifest, source_manifest_path, acquisition_cache_hit = execute_or_reuse_acquisitions(
         plan_payload, plan_path, output_root, cache_root=cache_execution_root,
         acquire_workers=acquire_workers, scan_workers=scan_workers, scan_args=scan_args,
@@ -415,6 +514,11 @@ def run_closed_loop(output_root=DEFAULT_OUTPUT_ROOT, discovery_scan_path=DISCOVE
             "mosaic_cache_hit": bool(mosaic_cache_hit),
             "truth_free_tangent_reference": link["tangent_reference"],
             "window_counts": {label: len(epoch["windows"]) for label, epoch in plan_payload["epochs"].items()},
+            "acquisition_cost": acquisition_cost,
+            "cost_limits": {
+                "max_windows": None if max_windows is None else int(max_windows),
+                "max_pixels_per_cadence": None if max_pixels_per_cadence is None else int(max_pixels_per_cadence),
+            },
             "mosaic_shapes": link["mosaic_shapes"],
             "wcs_consistency": link["wcs_consistency"],
             "candidate_counts": link["candidate_counts"],
@@ -424,6 +528,7 @@ def run_closed_loop(output_root=DEFAULT_OUTPUT_ROOT, discovery_scan_path=DISCOVE
         "circular_opposition_distance": plan_payload["circular_opposition_distance"],
         "rho_grid_au": plan_payload["rho_grid_au"],
         "discovery_candidate": link["discovery_candidate"],
+        "chain_outcome": link["chain_outcome"],
         "selected_chain": link["selected_chain"],
         "post_selection_chain_scorecard": link["post_selection_chain_scorecard"],
         "limitations": [
@@ -465,6 +570,8 @@ def main(argv=None):
     parser.add_argument("--acquire-workers", type=int, default=2)
     parser.add_argument("--scan-workers", type=int, default=1)
     parser.add_argument("--force-response", action="store_true")
+    parser.add_argument("--max-windows", type=int, default=None)
+    parser.add_argument("--max-pixels-per-cadence", type=int, default=None)
     parser.add_argument("--no-regression-scorecard", action="store_true")
     args = parser.parse_args(argv)
     target_epochs = dict(parse_target_epoch_spec(value) for value in args.target_epoch) or None
@@ -487,10 +594,14 @@ def main(argv=None):
         acquire_workers=args.acquire_workers,
         scan_workers=args.scan_workers,
         force_response=args.force_response,
+        max_windows=args.max_windows,
+        max_pixels_per_cadence=args.max_pixels_per_cadence,
     )
+    selected = payload["selected_chain"]
     print(json.dumps({
-        "score": payload["selected_chain"]["score"],
-        "distance_au": payload["selected_chain"]["distance_au"],
+        "chain_status": payload["chain_outcome"]["status"],
+        "score": None if selected is None else selected["score"],
+        "distance_au": None if selected is None else selected["distance_au"],
         "positions_px": {
             label: row["position_error_px"]
             for label, row in (payload["post_selection_chain_scorecard"] or {}).items()

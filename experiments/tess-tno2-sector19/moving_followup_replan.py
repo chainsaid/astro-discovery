@@ -83,11 +83,13 @@ def plan_response_followup(detection, scan_metrics, discovery_wcs, response, eph
                            window_layout="tile", cutout_size_px=85, scan_margin_px=8,
                            edge_padding_px=1, rotation_guard_deg=10.0):
     physical_epochs = {}
+    if scan_metrics.get("sector") is not None:
+        physical_epochs[int(scan_metrics["sector"])] = "discovery"
     for label, target in sorted(target_epochs.items()):
-        key = (int(target["sector"]), float(target["reference_epoch_btjd"]))
+        key = int(target["sector"])
         if key in physical_epochs:
             raise ValueError(
-                f"target epochs {physical_epochs[key]!r} and {label!r} duplicate sector/reference time and would double-count one observation"
+                f"target epochs {physical_epochs[key]!r} and {label!r} duplicate sector {key} and would double-count overlapping observations"
             )
         physical_epochs[key] = label
     covariance = np.asarray(response["velocity_response"]["linearized_covariance_px_day2"], dtype=float)

@@ -76,6 +76,16 @@ def test_acquisition_lineage_rejects_moved_window(tmp_path):
     acquisition["fits_sha256"] = hashlib.sha256(b"test fits").hexdigest()
     moved = json.loads(json.dumps(plan))
     moved["epochs"]["s59"]["windows"][0]["center_ra_deg"] += 0.001
+    undersized = json.loads(json.dumps(acquisition))
+    undersized["inputs"]["size_px"] = 84
+    scan84 = json.loads(json.dumps(scan))
+    scan84["cutout_shape"] = [84, 84]
+    try:
+        validate_acquisition_lineage(undersized, plan, scan84, fits_path, "s59", 0)
+    except ValueError as exc:
+        assert "planned window" in str(exc)
+    else:
+        raise AssertionError("undersized acquisition evidence was accepted")
     try:
         validate_acquisition_lineage(acquisition, moved, scan, fits_path, "s59", 0)
     except ValueError as exc:

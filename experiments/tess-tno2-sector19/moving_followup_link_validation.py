@@ -32,12 +32,14 @@ def load_wcs(path):
 
 def validate_acquisition_lineage(acquisition, plan, scan_metrics, fits_path, epoch_label, window_index):
     inputs = acquisition.get("inputs") or {}
-    window = plan["epochs"][epoch_label]["windows"][int(window_index)]
+    epoch_plan = plan["epochs"][epoch_label]
+    window = epoch_plan["windows"][int(window_index)]
     checks = [
         inputs.get("epoch_label") == epoch_label,
         int(inputs.get("window_index", -1)) == int(window_index),
         int(inputs.get("sector", -1)) == int(scan_metrics["sector"]),
         int(inputs.get("size_px", -1)) == int(scan_metrics["cutout_shape"][0]),
+        int(inputs.get("size_px", -1)) == int(epoch_plan.get("cutout_size_px", -1)),
         math.isclose(float(inputs.get("ra_deg", "nan")), float(window["center_ra_deg"]), rel_tol=0.0, abs_tol=1e-12),
         math.isclose(float(inputs.get("dec_deg", "nan")), float(window["center_dec_deg"]), rel_tol=0.0, abs_tol=1e-12),
         acquisition.get("fits_sha256") == sha256_file(fits_path),

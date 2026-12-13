@@ -148,7 +148,8 @@ def main():
             coverage_sigma=args.coverage_sigma,
         )
         radius = velocity_radius + float(args.systematic_margin_deg)
-        window_width = 85.0 * float(scan_metrics[label]["pixel_scale_deg"])
+        cutout_size_px = 85
+        window_width = float(cutout_size_px) * float(scan_metrics[label]["pixel_scale_deg"])
         planned = plan.plan_tangent_windows(
             points,
             radius,
@@ -161,6 +162,7 @@ def main():
             "target_epoch_btjd": float(target_epoch),
             "elapsed_days": dt,
             "window_width_deg": window_width,
+            "cutout_size_px": cutout_size_px,
             "velocity_envelope_radius_deg": velocity_radius,
             "systematic_margin_deg": float(args.systematic_margin_deg),
             "prediction_points": points,
@@ -212,6 +214,7 @@ def main():
             "distance_samples": int(args.distance_samples),
             "systematic_margin_deg": float(args.systematic_margin_deg),
             "include_two_body": bool(args.include_two_body),
+            "cutout_size_px": 85,
         },
         "epochs": epoch_results,
         "limitations": [

@@ -195,8 +195,9 @@ def main():
             "distance_au": chain["distance_au"],
             "score": chain["score"],
             "second_best_rho_score": chain.get("second_best_rho_score"),
-            "alternative_candidate_score": chain.get("alternative_candidate_score"),
-            "alternative_candidate_score_ratio": chain.get("alternative_candidate_score_ratio"),
+            "nearest_alternative_chain": chain.get("nearest_alternative_chain"),
+            "nearest_alternative_chain_score": chain.get("nearest_alternative_chain_score"),
+            "nearest_alternative_chain_score_ratio": chain.get("nearest_alternative_chain_score_ratio"),
             "rho_score_curve": chain.get("rho_score_curve"),
             "tolerances": chain["tolerances"],
             "epoch_matches": {

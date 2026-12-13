@@ -46,7 +46,8 @@ def test_execution_validation_artifact_recovers_tno2_chain():
     assert matches["s59"]["candidate"]["paper_consistency_passed"] is True
     assert matches["s73"]["candidate"]["rank"] == 2
     assert matches["s73"]["candidate"]["paper_consistency_passed"] is False
-    assert artifact["selected_chain"]["alternative_candidate_score_ratio"] > 4.0
+    assert 1.5 < artifact["selected_chain"]["nearest_alternative_chain_score_ratio"] < 1.6
+    assert artifact["selected_chain"]["nearest_alternative_chain"]["replaced_epoch"] == "s73"
     scorecard = artifact["post_selection_chain_scorecard"]
     assert scorecard["s59"]["position_error_px"] < 0.05
     assert scorecard["s73"]["position_error_px"] < 0.05

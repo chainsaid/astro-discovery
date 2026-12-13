@@ -217,15 +217,16 @@ def score_multiepoch_candidates(discovery_candidate, discovery_scan, discovery_w
     if best is None:
         raise ValueError("no complete multi-epoch candidate set was available")
 
-    # Candidate separation is measured at the winning distance by replacing each
-    # selected epoch candidate with the best other candidate in that same epoch.
+    # Candidate separation is measured at the winning distance by the nearest
+    # chain that keeps every selected epoch except one and replaces that one with
+    # the best other candidate. Replacing additional epochs can only add
+    # nonnegative score, so the single-epoch minimum is the closest competitor.
     # This is conservative triage evidence, not a posterior odds ratio.
     best_rho = float(best["distance_au"])
     discovery_state = invert_scan_state(
         discovery_candidate, discovery_scan, discovery_wcs, ephemeris, tangent_reference, best_rho,
     )
-    alternative_total = 0.0
-    complete_alternatives = True
+    replacement_chains = []
     for label, match in best["epoch_matches"].items():
         selected = match["candidate"]
         alternative = None
@@ -244,15 +245,23 @@ def score_multiepoch_candidates(discovery_candidate, discovery_scan, discovery_w
             )
             if alternative is None or score < alternative:
                 alternative = float(score)
-        if alternative is None:
-            complete_alternatives = False
-        else:
-            alternative_total += alternative
+        if alternative is not None:
+            replacement_chains.append({
+                "replaced_epoch": label,
+                "replacement_epoch_score": float(alternative),
+                "retained_epoch_score": float(best["score"] - match["score"]),
+                "score": float(best["score"] - match["score"] + alternative),
+            })
     sorted_curve = sorted(rho_score_curve, key=lambda row: row["score"])
     best["rho_score_curve"] = rho_score_curve
     best["second_best_rho_score"] = float(sorted_curve[1]["score"]) if len(sorted_curve) > 1 else None
-    best["alternative_candidate_score"] = float(alternative_total) if complete_alternatives else None
-    best["alternative_candidate_score_ratio"] = (
-        float(alternative_total / best["score"]) if complete_alternatives and best["score"] > 0.0 else None
+    nearest_alternative = min(replacement_chains, key=lambda row: row["score"], default=None)
+    best["nearest_alternative_chain"] = nearest_alternative
+    best["nearest_alternative_chain_score"] = (
+        float(nearest_alternative["score"]) if nearest_alternative is not None else None
+    )
+    best["nearest_alternative_chain_score_ratio"] = (
+        float(nearest_alternative["score"] / best["score"])
+        if nearest_alternative is not None and best["score"] > 0.0 else None
     )
     return best

@@ -161,6 +161,18 @@ def deduplicate_window_candidates(candidates, position_tolerance_deg=0.03, rate_
     return rows
 
 
+class NoCompleteChainError(ValueError):
+    """Raised when at least one required epoch contributes no linkable candidate."""
+
+    def __init__(self, missing_epochs=None):
+        self.missing_epochs = tuple(missing_epochs or ())
+        detail = (
+            "missing candidates in epoch(s) " + ",".join(self.missing_epochs)
+            if self.missing_epochs else "no complete multi-epoch candidate set was available"
+        )
+        super().__init__(detail)
+
+
 def score_multiepoch_candidates(discovery_candidate, discovery_scan, discovery_wcs,
                                 candidates_by_epoch, target_scans, target_wcs,
                                 ephemeris, tangent_reference, rho_grid,
@@ -171,6 +183,9 @@ def score_multiepoch_candidates(discovery_candidate, discovery_scan, discovery_w
     the winning rho must minimize the sum across every required epoch. This avoids
     the hidden inconsistency of letting different epochs choose different distances.
     """
+    missing_epochs = sorted(label for label, candidates in candidates_by_epoch.items() if not candidates)
+    if missing_epochs:
+        raise NoCompleteChainError(missing_epochs)
     best = None
     rho_score_curve = []
     for rho in rho_grid:
@@ -215,7 +230,7 @@ def score_multiepoch_candidates(discovery_candidate, discovery_scan, discovery_w
         if best is None or total < best["score"]:
             best = row
     if best is None:
-        raise ValueError("no complete multi-epoch candidate set was available")
+        raise NoCompleteChainError()
 
     # Candidate separation is measured at the winning distance by the nearest
     # chain that keeps every selected epoch except one and replaces that one with

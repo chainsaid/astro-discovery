@@ -45,3 +45,6 @@ experiments/tess-tno2-sector19/moving-followup-execution-test/
 experiments/tess-tno2-sector19/moving-followup-execution/
 experiments/tess-tno2-sector19/moving-followup-mosaic-execution/
 experiments/tess-tno2-sector19/moving-followup-mosaic-execution-strict/
+experiments/tess-tno2-sector19/moving-followup-candidate-batch/
+experiments/tess-tno2-sector19/moving-followup-closed-loop/window-acquisitions-*/
+experiments/tess-tno2-sector19/moving-followup-closed-loop/mosaic-execution-*/

@@ -3,7 +3,6 @@
 import argparse
 import json
 import sys
-import time
 from pathlib import Path
 
 import numpy as np
@@ -150,7 +149,6 @@ def emit_tracklet_response(scan_metrics_path, fits_path, gaia_cache_path, residu
     scan_metrics_path = Path(scan_metrics_path)
     fits_path = Path(fits_path)
     out_path = Path(out_path)
-    started = time.time()
     scan_metrics, _, _, numerator, inverse_variance, weights, context = load_scan_inputs(
         scan_metrics_path, fits_path, gaia_cache_path, residual_cache_path, ephemeris_cache_dir,
     )
@@ -190,7 +188,6 @@ def emit_tracklet_response(scan_metrics_path, fits_path, gaia_cache_path, residu
             "the scan-marginalized rho profile re-maximizes scan linear velocity at fixed reference position and is a nonlinear-path diagnostic, not a formal distance likelihood",
             "reference-position uncertainty is not jointly profiled",
         ],
-        "runtime_seconds": time.time() - started,
     })
     out_path.parent.mkdir(parents=True, exist_ok=True)
     return write_stable_response(payload, out_path)

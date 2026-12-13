@@ -3,15 +3,21 @@ import sys
 from unittest import mock
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "experiments" / "tess-tno2-sector19"))
 
 from moving_followup_closed_loop import (
     content_addressed_copy,
     execute_or_reuse_mosaic,
+    acquisition_cost_exceeds,
     execution_manifest_matches_plan,
+    link_closed_loop,
+    plan_acquisition_cost,
     parse_target_epoch_spec,
     planned_acquisition_inputs,
 )
+from moving_followup_link import NoCompleteChainError, score_multiepoch_candidates
 from moving_followup_replan import plan_response_followup, plan_tangent_reference
 from moving_followup_response import emit_tracklet_response, response_input_identity, write_stable_response
 
@@ -98,6 +104,15 @@ def test_committed_closed_loop_regression_artifact():
     assert payload["execution"]["acquisition_cache_hit"]
     assert payload["execution"]["mosaic_cache_hit"]
     assert payload["execution"]["candidate_counts"] == {"s59": 10, "s73": 10}
+    assert payload["execution"]["acquisition_cost"] == {
+        "window_count": 11,
+        "requested_pixels_per_cadence": 79475,
+        "by_epoch": {
+            "s59": {"window_count": 3, "requested_pixels_per_cadence": 21675},
+            "s73": {"window_count": 8, "requested_pixels_per_cadence": 57800},
+        },
+    }
+    assert payload["chain_outcome"] == {"status": "linked", "reason": None, "missing_epochs": []}
     assert payload["selected_chain"]["score"] == 5.745416625337004
     assert payload["selected_chain"]["distance_au"] == 56.37451387878778
     assert payload["selected_chain"]["nearest_alternative_chain_score_ratio"] == 9.431556678611758
@@ -245,3 +260,65 @@ def test_content_addressed_copy_preserves_immutable_input(tmp_path):
     assert second != first
     assert first.read_text() == '{"a":1}'
     assert content_addressed_copy(first, "artifact").name.startswith("artifact-")
+
+
+def test_score_multiepoch_candidates_identifies_missing_epoch():
+    with pytest.raises(NoCompleteChainError, match="s73") as excinfo:
+        score_multiepoch_candidates(
+            None, None, None, {"s59": [{"rank": 1}], "s73": []}, {}, {}, None, {}, [50.0],
+        )
+    assert excinfo.value.missing_epochs == ("s73",)
+
+
+def test_link_closed_loop_returns_explicit_no_complete_chain(tmp_path):
+    fits = tmp_path / "discovery.fits"
+    fits.write_text("fits-bytes")
+    import hashlib
+    scan = tmp_path / "scan.json"
+    scan.write_text(json.dumps({
+        "reference_epoch_btjd": 2000.0,
+        "fits_sha256": hashlib.sha256(b"fits-bytes").hexdigest(),
+    }))
+    plan = tmp_path / "plan.json"
+    plan.write_text(json.dumps({
+        "rho_grid_au": [50.0],
+        "epochs": {"s73": {"windows": [{"center_ra_deg": 82.0, "center_dec_deg": 39.0}]}},
+    }))
+    loaded = (
+        {}, {"s73": []}, {"s73": {"reference_epoch_btjd": 2400.0}}, {"s73": object()},
+        {"s73": ["scan-hash"]}, [], {"s73": [10, 10]}, {"s73": {}},
+    )
+    with mock.patch("moving_followup_closed_loop.load_mosaic_candidates", return_value=loaded),             mock.patch("moving_followup_closed_loop.load_wcs", return_value=object()),             mock.patch("moving_followup_closed_loop.production_detection", return_value={"rank": 1}),             mock.patch("moving_followup_closed_loop.TessEphemeris.load_windows", return_value=object()):
+        result = link_closed_loop(plan, tmp_path / "source.json", tmp_path / "mosaic.json",
+                                  discovery_scan_path=scan, discovery_fits_path=fits,
+                                  ephemeris_cache_dir=tmp_path)
+    assert result["selected_chain"] is None
+    assert result["post_selection_chain_scorecard"] is None
+    assert result["chain_outcome"] == {
+        "status": "no_complete_chain",
+        "reason": "missing candidates in epoch(s) s73",
+        "missing_epochs": ["s73"],
+    }
+    assert result["candidate_counts"] == {"s73": 0}
+
+
+def test_plan_acquisition_cost_and_limits():
+    plan = {
+        "epochs": {
+            "s59": {"sector": 59, "cutout_size_px": 85, "windows": [planned_window(0), planned_window(1)]},
+            "s73": {"sector": 73, "cutout_height_px": 80, "cutout_width_px": 90,
+                    "windows": [planned_window(0)]},
+        }
+    }
+    cost = plan_acquisition_cost(plan)
+    assert cost == {
+        "window_count": 3,
+        "requested_pixels_per_cadence": 2 * 85 * 85 + 80 * 90,
+        "by_epoch": {
+            "s59": {"window_count": 2, "requested_pixels_per_cadence": 2 * 85 * 85},
+            "s73": {"window_count": 1, "requested_pixels_per_cadence": 80 * 90},
+        },
+    }
+    assert acquisition_cost_exceeds(cost, max_windows=3, max_pixels_per_cadence=cost["requested_pixels_per_cadence"]) == []
+    assert acquisition_cost_exceeds(cost, max_windows=2) == ["window_count 3 exceeds limit 2"]
+    assert "requested_pixels_per_cadence" in acquisition_cost_exceeds(cost, max_pixels_per_cadence=1)[0]

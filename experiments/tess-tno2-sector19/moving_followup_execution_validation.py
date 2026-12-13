@@ -50,6 +50,23 @@ def public_candidate(candidate):
     ) if key in candidate}
 
 
+def load_ephemeris_from_scan_caches(scan_sources, step_hours=3.0):
+    """Load scan-window ephemerides from the cache each scan actually used."""
+    segments = []
+    seen = set()
+    for scan_metrics, cache_dir in scan_sources:
+        window = scan_ephemeris_window(scan_metrics)
+        key = (str(Path(cache_dir).resolve()), window, float(step_hours))
+        if key in seen:
+            continue
+        seen.add(key)
+        loaded = TessEphemeris.load_windows(
+            [window], cache_dir=cache_dir, step_hours=step_hours, cache_only=True,
+        )
+        segments.extend(loaded.segments)
+    return TessEphemeris(segments)
+
+
 def load_execution_candidates(manifest_path, plan, tangent_reference):
     manifest = json.loads(Path(manifest_path).read_text())
     acquisitions = {
@@ -60,6 +77,7 @@ def load_execution_candidates(manifest_path, plan, tangent_reference):
     scan_metrics_by_epoch = {}
     wcs_by_epoch = {}
     scan_hashes = {}
+    scan_rows_by_epoch = {}
     for scan_row in manifest["scans"]:
         label = scan_row["epoch_label"]
         window_index = int(scan_row["window_index"])
@@ -76,6 +94,7 @@ def load_execution_candidates(manifest_path, plan, tangent_reference):
         )
         wcs = load_wcs(acquisition["fits_path"])
         scan_metrics_by_epoch.setdefault(label, scan_metrics)
+        scan_rows_by_epoch.setdefault(label, scan_row)
         wcs_by_epoch.setdefault(label, wcs)
         scan_hashes.setdefault(label, []).append(scan_row["scan_metrics_sha256"])
         rows = []
@@ -102,7 +121,7 @@ def load_execution_candidates(manifest_path, plan, tangent_reference):
         for label, rows in by_epoch.items()
     }
     raw_counts = {label: len(rows) for label, rows in by_epoch.items()}
-    return manifest, deduplicated, scan_metrics_by_epoch, wcs_by_epoch, scan_hashes, raw_counts
+    return manifest, deduplicated, scan_metrics_by_epoch, wcs_by_epoch, scan_hashes, raw_counts, scan_rows_by_epoch
 
 
 def main():
@@ -111,21 +130,16 @@ def main():
     discovery_wcs = load_wcs(DISCOVERY_FITS)
     chain_metrics = json.loads(CHAIN.read_text())
     tangent_reference = chain_metrics["tangent_reference"]
-    manifest, candidates_by_epoch, target_scans, target_wcs, scan_hashes, raw_counts = load_execution_candidates(MANIFEST, plan, tangent_reference)
+    manifest, candidates_by_epoch, target_scans, target_wcs, scan_hashes, raw_counts, target_scan_rows = load_execution_candidates(MANIFEST, plan, tangent_reference)
     if manifest.get("plan_sha256") != sha256_file(PLAN):
         raise ValueError("moving-followup execution manifest does not match the current plan artifact")
     discovery_candidates = production_candidates(discovery_scan)
     discovery = next(row for row in discovery_candidates if int(row["rank"]) == 1)
-    windows = sorted({
-        scan_ephemeris_window(scan)
-        for scan in [discovery_scan, *target_scans.values()]
-    })
-    ephemeris = TessEphemeris.load_windows(
-        windows,
-        cache_dir=EXPERIMENT / "tess-ephemeris-cache",
-        step_hours=3.0,
-        cache_only=True,
-    )
+    scan_sources = [(discovery_scan, EXPERIMENT / "tess-ephemeris-cache")]
+    for label, scan in target_scans.items():
+        metrics_path = Path(target_scan_rows[label]["scan_metrics_path"]).resolve()
+        scan_sources.append((scan, metrics_path.parent.parent / "tess-ephemeris-cache"))
+    ephemeris = load_ephemeris_from_scan_caches(scan_sources, step_hours=3.0)
     chain = score_multiepoch_candidates(
         discovery, discovery_scan, discovery_wcs,
         candidates_by_epoch, target_scans, target_wcs,

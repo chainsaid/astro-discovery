@@ -2,7 +2,10 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "experiments" / "tess-tno2-sector19"))
-from moving_followup_execution_validation import public_candidate  # noqa: E402
+from moving_followup_execution_validation import (  # noqa: E402
+    load_ephemeris_from_scan_caches,
+    public_candidate,
+)
 
 
 def test_public_candidate_strips_internal_objects():
@@ -49,3 +52,28 @@ def test_execution_validation_artifact_recovers_tno2_chain():
     assert scorecard["s73"]["position_error_px"] < 0.05
     assert scorecard["s59"]["velocity_error_px_day"] == 0.0
     assert scorecard["s73"]["velocity_error_px_day"] == 0.0
+
+
+def test_ephemeris_loader_uses_each_scan_cache_without_duplicate_windows(tmp_path, monkeypatch):
+    import moving_followup_execution_validation as validation
+
+    calls = []
+
+    def fake_load_windows(windows, cache_dir, step_hours, cache_only):
+        calls.append((list(windows), str(cache_dir), step_hours, cache_only))
+        class Loaded:
+            segments = [("segment", str(cache_dir))]
+        return Loaded()
+
+    monkeypatch.setattr(validation.TessEphemeris, "load_windows", fake_load_windows)
+    scan = {"reference_epoch_btjd": 2000.0, "time_offset_range_days": [-1.0, 1.0]}
+    first_cache = tmp_path / "s59-window0" / "tess-ephemeris-cache"
+    second_cache = tmp_path / "s73-window0" / "tess-ephemeris-cache"
+    ephemeris = load_ephemeris_from_scan_caches([
+        (scan, first_cache),
+        (scan, first_cache),
+        (scan, second_cache),
+    ])
+    assert len(calls) == 2
+    assert calls[0][2:] == (3.0, True)
+    assert len(ephemeris.segments) == 2

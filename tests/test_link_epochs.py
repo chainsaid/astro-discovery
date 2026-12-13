@@ -8,7 +8,7 @@ sys.path.insert(0, str(EXPERIMENT))
 try:
     import numpy as np
 
-    from link_epochs import fit_chain, forward_candidate_rows
+    from link_epochs import fit_chain, forward_candidate_rows, moving_followup_candidate_rows
 except ImportError as exc:  # experiment dependencies are optional for the stdlib framework tests
     np = None
     IMPORT_ERROR = exc
@@ -89,6 +89,17 @@ class LinkEpochs(unittest.TestCase):
         })
         self.assertEqual(rows, [])
         self.assertEqual(source, "consistency-filtered")
+
+    def test_moving_followup_candidates_keep_consistency_failed_ranks(self):
+        rows, source = moving_followup_candidate_rows({
+            "post_selection_candidate_matched_calibrations": [
+                {"rank": 1, "paper_consistency": {"passed": False}},
+                {"rank": 2, "paper_consistency": {"passed": True}},
+            ],
+            "post_selection_consistency_filtered_candidates": [{"rank": 2}],
+        })
+        self.assertEqual([row["rank"] for row in rows], [1, 2])
+        self.assertEqual(source, "moving-followup-production-candidates")
 
 
 

@@ -88,3 +88,12 @@ def test_ztf_validate_adapter_lineage_records_exact_hashes(tmp_path):
     row = ztf_validate.validate_moving_followup_adapter_lineage(adapter, [("s88", fits, scan)])
     assert row["adapter_lineage_validated"] is True
     assert row["epochs"]["s88"] == {"role": "discovery", "scan_metrics_sha256": scan_hash, "fits_sha256": fits_hash}
+
+
+def test_ztf_adapter_uses_unfiltered_scan_state_candidates():
+    import ztf_validate
+
+    assert ztf_validate.ephemeris_candidate_set({
+        "schema": "astro-moving-followup-ztf-chain-adapter-v1",
+    }) == "moving_followup_scan_state"
+    assert ztf_validate.ephemeris_candidate_set({"candidate_set": "forward_time"}) == "forward_time"

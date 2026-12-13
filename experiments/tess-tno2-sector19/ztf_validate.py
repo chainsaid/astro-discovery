@@ -68,11 +68,18 @@ def select_chain_for_archive(link_metrics, physical_chain_rank=1):
     raise ValueError(f"chain metrics do not contain exactly one physical chain rank {rank}")
 
 
+def ephemeris_candidate_set(link_metrics):
+    """Choose the ranked scan-candidate population appropriate for a chain artifact."""
+    if link_metrics.get("schema") == "astro-moving-followup-ztf-chain-adapter-v1":
+        return "moving_followup_scan_state"
+    return link_metrics.get("candidate_set", "forward_time")
+
+
 def load_quadratic_ephemeris(link_metrics_path, fits_metrics_epochs, physical_chain_rank=1):
     """Fit quadratic heliocentric motion plus parallax to the frozen top chain."""
     link_metrics = json.loads(Path(link_metrics_path).read_text(encoding="utf-8"))
     top = select_chain_for_archive(link_metrics, physical_chain_rank=physical_chain_rank)
-    candidate_set = link_metrics.get("candidate_set", "forward_time")
+    candidate_set = ephemeris_candidate_set(link_metrics)
     epochs = [
         le.load_epoch(label, Path(fits_path), Path(metrics_path), 10, candidate_set=candidate_set)
         for label, fits_path, metrics_path in fits_metrics_epochs

@@ -40,6 +40,20 @@ def local_wcs_jacobian(wcs, x, y, step=0.5):
     }
 
 
+def moving_followup_candidate_rows(metrics):
+    """Select all scan-state production candidates, including consistency failures.
+
+    Moving-followup scan linking deliberately carries consistency state instead
+    of deleting partial-track candidates.  Archive ephemeris adaptation needs the
+    same ranked candidate set; consistency filtering is a quality diagnostic,
+    not part of the geometric ephemeris input.
+    """
+    rows = metrics.get("post_selection_candidate_matched_calibrations")
+    if rows is None:
+        rows = metrics["forward_time"]["clustered_candidates"]
+    return list(rows), "moving-followup-production-candidates"
+
+
 def forward_candidate_rows(metrics):
     """Select the production forward candidates used for cross-epoch linking."""
     rows = metrics.get("post_selection_consistency_filtered_candidates")
@@ -80,6 +94,8 @@ def load_epoch(label, fits_path, metrics_path, max_candidates, candidate_set="fo
         # Curve-aware searches write consistency-vetted forward candidates.  Use
         # those when available; older linear-scan metrics only have raw clusters.
         candidate_rows, candidate_source = forward_candidate_rows(metrics)
+    elif candidate_set == "moving_followup_scan_state":
+        candidate_rows, candidate_source = moving_followup_candidate_rows(metrics)
     else:
         candidate_rows = metrics["time_controls"][candidate_set]["clustered_candidates"]
         candidate_source = f"time-control:{candidate_set}"

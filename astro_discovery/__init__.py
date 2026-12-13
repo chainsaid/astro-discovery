@@ -7,8 +7,10 @@ import hashlib
 import itertools
 import json
 import math
+import os
 import re
 import sqlite3
+import tempfile
 from contextlib import closing
 from datetime import date
 from pathlib import Path, PurePosixPath
@@ -145,9 +147,10 @@ def curate(root, record):
     if path.exists() and _json(read_record(path)) == _json(r):
         return False
     encoded = json.dumps(r, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
-    temporary = path.with_suffix(".json.tmp")
-    temporary.write_text(encoded, encoding="utf-8")
-    temporary.replace(path)
+    fd, tmpname = tempfile.mkstemp(dir=path.parent, prefix=path.name + ".", suffix=".tmp")
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(encoded)
+    Path(tmpname).replace(path)
     return True
 
 
@@ -201,7 +204,7 @@ def _open(path):
     table = c.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='records'").fetchone()
     if table and "version" in {row[1] for row in c.execute("PRAGMA table_info(records)")}:
         c.close()
-        raise CatalogError(f"legacy versioned state index: archive or remove {p} and rebuild with discover")
+        raise CatalogError(f"legacy versioned state index: {p}; rebuilding with discover restores matches but not outcomes or audit history, so archive the file first if they matter, then remove it and rerun discover")
     c.executescript(SCHEMA)
     return c
 
@@ -221,13 +224,10 @@ def discover(root, db):
         c.executemany("INSERT OR REPLACE INTO records VALUES (?,?,?)", [(*key, hashes[key]) for key in changed])
         results = []
         if changed:
-            current_refs = [{_ref(r) for r in by_kind[k]} for k in KINDS]
-            for key, dref, mref, href in c.execute("SELECT key,data_ref,method_ref,hypothesis_ref FROM matches WHERE active=1").fetchall():
-                if any(ref not in current_refs[n] for n, ref in enumerate((dref, mref, href))):
-                    c.execute("UPDATE matches SET active=0 WHERE key=?", (key,))
             # Catalogs are small, so any content change re-evaluates every combination:
             # a validation-data edit can make a combo ineligible, which eligibility-only
             # skip logic would miss. Unchanged payloads produce no new match events.
+            evaluated_keys = set()
             ds = by_kind["data"]
             for d, m, h in itertools.product(ds, by_kind["methods"], by_kind["hypotheses"]):
                 # Data caps unrelated to the discovery side never create a primary search.
@@ -236,18 +236,27 @@ def discover(root, db):
                 status, reason, refs = _readiness(d, m, h, ds)
                 ids = list(map(_ref, (d, m, h)))
                 key = hashlib.sha256(_json(ids).encode()).hexdigest()
+                evaluated_keys.add(key)
                 payload = dict(key=key, data=ids[0], method=ids[1], hypothesis=ids[2], status=status,
                                reason=reason, validation=refs, prediction=h["prediction"],
                                alternative=h["alternative"], rejection=h["rejection"])
                 encoded = _json(payload)
-                old = c.execute("SELECT payload FROM matches WHERE key=?", (key,)).fetchone()
+                old = c.execute("SELECT payload, active FROM matches WHERE key=?", (key,)).fetchone()
                 if old is None:
                     c.execute("INSERT INTO matches VALUES (?,?,?,?,1,?)", (key, *ids, encoded))
-                elif old[0] != encoded:
-                    c.execute("UPDATE matches SET payload=? WHERE key=?", (encoded, key))
+                elif old[0] != encoded or not old[1]:
+                    # Republish payload changes and reactivate a brief restored after
+                    # a prefilter exclusion even when its payload is unchanged.
+                    c.execute("UPDATE matches SET payload=?, active=1 WHERE key=?", (encoded, key))
                 if old is None or old[0] != encoded:
                     c.execute("INSERT INTO match_events(key,payload) VALUES (?,?)", (key, encoded))
                 results.append(payload)
+            # A combination that no longer passes the discovery-capability prefilter is
+            # never re-evaluated; its stale active brief must not survive the edit.
+            active = [row[0] for row in c.execute("SELECT key FROM matches WHERE active=1")]
+            for key in active:
+                if key not in evaluated_keys:
+                    c.execute("UPDATE matches SET active=0 WHERE key=?", (key,))
         return dict(changed=len(changed), evaluated=len(results),
                     ready=sum(x["status"] == "ready" for x in results),
                     blocked=sum(x["status"] == "blocked" for x in results), matches=results)

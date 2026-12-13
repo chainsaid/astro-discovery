@@ -97,3 +97,23 @@ class Workflow(unittest.TestCase):
             c.execute("CREATE TABLE records (kind TEXT, id TEXT, version INTEGER, digest TEXT, PRIMARY KEY(kind,id,version))")
         with self.assertRaises(CatalogError):
             discover(self.root,self.db)
+
+    def test_capability_removal_deactivates_stale_brief(self):
+        curate(self.root,rec("data","subaru-a",instrument="Subaru",capabilities=["astrometry"],coverage=self.sky))
+        self.assertEqual(discover(self.root,self.db)["ready"],1)
+        curate(self.root,dict(self.data,capabilities=["astrometry"]))
+        discover(self.root,self.db)
+        with sqlite3.connect(self.db) as c:
+            self.assertEqual(c.execute("SELECT COUNT(*) FROM matches WHERE active=1").fetchone()[0],0)
+        # Restoring the capability re-evaluates and reactivates the same key.
+        curate(self.root,self.data)
+        discover(self.root,self.db)
+        with sqlite3.connect(self.db) as c:
+            self.assertEqual(c.execute("SELECT COUNT(*) FROM matches WHERE active=1").fetchone()[0],1)
+
+    def test_concurrent_curate_writes_independent_records(self):
+        other=rec("data","tess-b",instrument="TESS",capabilities=["ffi"],coverage=self.sky)
+        self.assertTrue(curate(self.root,other))
+        self.assertEqual(json.loads((self.root/"data"/"tess-a.json").read_text())["id"],"tess-a")
+        self.assertEqual(json.loads((self.root/"data"/"tess-b.json").read_text())["id"],"tess-b")
+        self.assertFalse(list(self.root.glob("*/*.tmp")))

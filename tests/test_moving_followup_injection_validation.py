@@ -210,3 +210,12 @@ def test_injection_peak_flux_detects_edge_deposition():
     far = harness.injection_peak_flux((8, 8), [-20.0], [4.0], 1.5)
     assert inside > 1e-6
     assert far < 1e-12
+
+
+def test_custom_injection_manifest_rejects_a_different_plan(tmp_path):
+    plan = tmp_path / "new-plan.json"
+    plan.write_text("{}")
+    manifest = tmp_path / "old-manifest.json"
+    manifest.write_text('{"plan_sha256":"stale"}')
+    with pytest.raises(ValueError, match="does not match the current plan"):
+        harness.load_states(plan, manifest)

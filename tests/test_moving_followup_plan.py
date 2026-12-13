@@ -68,3 +68,26 @@ def test_tno2_moving_followup_plan_artifact():
     assert artifact["epochs"]["s73"]["production_chain_position_scorecard"]["maximum_edge_distance_deg"] > 0.0
     assert len(artifact["epochs"]["s59"]["windows"]) < 10
     assert len(artifact["epochs"]["s73"]["windows"]) <= 10
+
+
+def test_contiguous_followup_does_not_cut_crossing_track():
+    points = [{"ra_deg": 359.7, "dec_deg": 0.0},
+              {"ra_deg": 0.3, "dec_deg": 0.2}]
+    tiles = plan.plan_tangent_windows(points, 0.02, 0.5, 0.0, 0.0)["windows"]
+    assert not any(all(plan.window_contains(w, p["ra_deg"], p["dec_deg"]) for p in points) for w in tiles)
+    result = plan.plan_contiguous_track_window(points, 0.02, 0.006, 0.0, 0.0, max_size_px=180)
+    assert len(result["windows"]) == 1
+    w = result["windows"][0]
+    for p in points:
+        assert plan.window_contains(w, p["ra_deg"], p["dec_deg"])
+    # Even a detector turned 90° cannot crop the padded rectangle's diagonal.
+    x0, x1 = result["inflated_bounds_deg"]["xi"]
+    y0, y1 = result["inflated_bounds_deg"]["eta"]
+    assert (result["cutout_size_px"] - 16) * 0.006 >= np.hypot(x1-x0, y1-y0)
+
+
+def test_contiguous_followup_fails_instead_of_silently_truncating():
+    points = [{"ra_deg": 10.0, "dec_deg": 0.0},
+              {"ra_deg": 11.0, "dec_deg": 0.0}]
+    with pytest.raises(ValueError, match="exceeds"):
+        plan.plan_contiguous_track_window(points, 0.05, 0.006, 10.5, 0.0, max_size_px=85)

@@ -125,9 +125,11 @@ def _load_followup_state(job):
     )
 
 
-def load_states():
-    plan = json.loads(PLAN.read_text())
-    manifest = json.loads(MANIFEST.read_text())
+def load_states(plan_path=PLAN, manifest_path=MANIFEST):
+    plan = json.loads(plan_path.read_text())
+    manifest = json.loads(manifest_path.read_text())
+    if manifest.get("plan_sha256") != sha256_file(plan_path):
+        raise ValueError("moving-followup execution manifest does not match the current plan artifact")
     acquisitions = {
         (row["epoch_label"], int(row["window_index"])): row
         for row in manifest["acquisitions"]
@@ -530,10 +532,14 @@ def main():
     parser.add_argument("--position-sigma-px", type=float, default=5.0)
     parser.add_argument("--velocity-sigma-px-day", type=float, default=0.02)
     parser.add_argument("--cpu", action="store_true")
-    parser.add_argument("--out", type=Path, default=OUT)
+    parser.add_argument("--plan", type=Path, default=PLAN)
+    parser.add_argument("--manifest", type=Path, default=MANIFEST)
+    parser.add_argument("--out", type=Path, default=None)
     args = parser.parse_args()
+    if (args.plan != PLAN or args.manifest != MANIFEST) and args.out is None:
+        parser.error("use a separate --out for a custom plan or manifest")
     started = time.time()
-    plan, _, states = load_states()
+    plan, _, states = load_states(args.plan, args.manifest)
     discovery_state = states[0]
     chain_metrics = json.loads(CHAIN.read_text())
     tangent_reference = chain_metrics["tangent_reference"]
@@ -856,8 +862,8 @@ def main():
         "schema": "astro-moving-followup-injection-validation-v1",
         "generated_by": "experiments/tess-tno2-sector19/moving_followup_injection_validation.py",
         "inputs": {
-            "plan_sha256": sha256_file(PLAN),
-            "manifest_sha256": sha256_file(MANIFEST),
+            "plan_sha256": sha256_file(args.plan),
+            "manifest_sha256": sha256_file(args.manifest),
             "discovery_scan_sha256": sha256_file(DISCOVERY_SCAN),
         },
         "trials": int(args.trials),
@@ -883,8 +889,8 @@ def main():
         ],
         "runtime_seconds": time.time() - started,
     })
-    args.out.write_text(json.dumps(result, separators=(",", ":"), allow_nan=False) + "\n")
-    print(json.dumps({"out": str(args.out), "flux_summary": result["flux_summary"]}, separators=(",", ":"), allow_nan=False))
+    (args.out or OUT).write_text(json.dumps(result, separators=(",", ":"), allow_nan=False) + "\n")
+    print(json.dumps({"out": str(args.out or OUT), "flux_summary": result["flux_summary"]}, separators=(",", ":"), allow_nan=False))
 
 
 if __name__ == "__main__":

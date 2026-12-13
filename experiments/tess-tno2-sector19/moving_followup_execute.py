@@ -13,6 +13,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
@@ -112,12 +113,14 @@ def acquisition_matches(sidecar_path, inputs, sector, fits_path):
 
 
 def acquire_window(window, epoch_label, output_root, sector, size_px):
+    started = time.perf_counter()
     workdir = window_directory(output_root, epoch_label, window["window_index"])
     workdir.mkdir(parents=True, exist_ok=True)
     fits_path = workdir / "cutout.fits"
     sidecar_path = workdir / "acquisition.json"
     inputs = acquisition_inputs(window, epoch_label, size_px)
-    if not acquisition_matches(sidecar_path, inputs, sector, fits_path):
+    reused = acquisition_matches(sidecar_path, inputs, sector, fits_path)
+    if not reused:
         if fits_path.exists():
             raise RuntimeError(f"existing followup cutout does not match current planned inputs: {fits_path}")
         from astro_discovery.mining.tesscut import acquire_tess_cutout  # noqa: PLC0415
@@ -135,6 +138,8 @@ def acquire_window(window, epoch_label, output_root, sector, size_px):
         "fits_sha256": sidecar["fits_sha256"],
         "fits_bytes": sidecar["fits_bytes"],
         "inputs": sidecar["inputs"],
+        "elapsed_seconds": time.perf_counter() - started,
+        "reused": reused,
     }
 
 
@@ -195,6 +200,7 @@ def scan_execution_matches(sidecar_path, script_path, fits_sha256, scan_args, me
 
 
 def run_scan(experiment_dir, acquisition, output_root, python_executable=None, extra_args=None):
+    started = time.perf_counter()
     experiment_dir = Path(experiment_dir).resolve()
     output_root = Path(output_root).resolve()
     python_executable = python_executable or sys.executable
@@ -209,7 +215,8 @@ def run_scan(experiment_dir, acquisition, output_root, python_executable=None, e
         scan_sidecar_path, script_path, acquisition["fits_sha256"], extra_args, metrics_path,
     ):
         raise RuntimeError(f"existing followup scan does not match current scan inputs/settings: {metrics_path}")
-    if not metrics_path.exists():
+    reused = metrics_path.exists()
+    if not reused:
         code_fingerprint_before = scan_code_fingerprint(script_path)
         command = scan_command(
             script_path, python_executable, fits_path, workdir, output_dir,
@@ -248,6 +255,10 @@ def run_scan(experiment_dir, acquisition, output_root, python_executable=None, e
         "scan_metrics_sha256": sha256_file(metrics_path),
         "fits_sha256": acquisition["fits_sha256"],
         "epsf_solver": metrics.get("epsf_solver"),
+        "elapsed_seconds": time.perf_counter() - started,
+        "reused": reused,
+        "forward_scan_seconds": metrics.get("forward_time", {}).get("scan_seconds"),
+        "normalization_seconds": (metrics.get("two_stage_normalized_scan") or {}).get("normalization_seconds"),
         "consistency_filtered_count": int(metrics.get("post_selection_consistency_filtered_count", 0)),
     }
 

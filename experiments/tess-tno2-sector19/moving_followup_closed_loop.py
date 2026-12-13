@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import blind_search  # noqa: E402
-from moving_followup_execute import execute_plan  # noqa: E402
+from moving_followup_execute import execute_plan, normalize_cutout_shape  # noqa: E402
 from moving_followup_execution_validation import load_wcs  # noqa: E402
 from moving_followup_link import production_candidates, score_multiepoch_candidates, sha256_file, validate_scan_fits_lineage  # noqa: E402
 from moving_followup_mosaic import compact_write, validate_mosaic_scan_lineage  # noqa: E402
@@ -83,7 +83,7 @@ def acquisition_row_matches(row, expected):
             and int(inputs.get("sector")) == expected["sector"]
             and math.isclose(float(inputs.get("ra_deg")), expected["ra_deg"], rel_tol=0.0, abs_tol=1e-10)
             and math.isclose(float(inputs.get("dec_deg")), expected["dec_deg"], rel_tol=0.0, abs_tol=1e-10)
-            and [int(v) for v in inputs.get("size_px", [])] == expected["size_px"]
+            and normalize_cutout_shape(inputs.get("size_px")) == expected["size_px"]
         )
     except (TypeError, ValueError):
         return False

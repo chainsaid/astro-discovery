@@ -57,18 +57,18 @@ def compact_epoch_match(match):
     }
 
 
-def load_control_inputs(scan_unit, plan_path=PLAN):
+def load_control_inputs(scan_unit, plan_path=PLAN, mosaic_manifest_path=MOSAIC_MANIFEST, source_manifest_path=SOURCE_MANIFEST):
     chain_metrics = json.loads(CHAIN.read_text())
     tangent_reference = chain_metrics["tangent_reference"]
     plan = json.loads(Path(plan_path).read_text())
     if scan_unit == "mosaic":
-        validate_mosaic_plan_lineage(plan_path, SOURCE_MANIFEST)
+        validate_mosaic_plan_lineage(plan_path, source_manifest_path)
         manifest, candidates_by_epoch, target_scans, target_wcs, scan_hashes, scan_sources, scan_unit_metadata, wcs_consistency = load_mosaic_candidates(
-            MOSAIC_MANIFEST, SOURCE_MANIFEST, tangent_reference,
+            mosaic_manifest_path, source_manifest_path, tangent_reference,
         )
         inputs = {
-            "manifest_sha256": sha256_file(MOSAIC_MANIFEST),
-            "source_manifest_sha256": sha256_file(SOURCE_MANIFEST),
+            "manifest_sha256": sha256_file(mosaic_manifest_path),
+            "source_manifest_sha256": sha256_file(source_manifest_path),
         }
         scan_unit_metadata = {"mosaic_shapes": scan_unit_metadata, "wcs_consistency": wcs_consistency}
     elif scan_unit == "tile":
@@ -82,11 +82,11 @@ def load_control_inputs(scan_unit, plan_path=PLAN):
     return plan, manifest, candidates_by_epoch, target_scans, target_wcs, scan_hashes, scan_sources, inputs, scan_unit_metadata
 
 
-def validate_controls(scan_unit="mosaic", top_n=10, plan_path=PLAN, out_path=None):
+def validate_controls(scan_unit="mosaic", top_n=10, plan_path=PLAN, out_path=None, mosaic_manifest_path=MOSAIC_MANIFEST, source_manifest_path=SOURCE_MANIFEST):
     if out_path is None:
         out_path = default_control_output(scan_unit)
     plan, manifest, candidates_by_epoch, target_scans, target_wcs, scan_hashes, scan_sources, input_hashes, scan_unit_metadata = load_control_inputs(
-        scan_unit, plan_path=plan_path,
+        scan_unit, plan_path=plan_path, mosaic_manifest_path=mosaic_manifest_path, source_manifest_path=source_manifest_path,
     )
     discovery_scan = json.loads(DISCOVERY_SCAN.read_text())
     discovery_wcs = load_wcs(DISCOVERY_FITS)
@@ -166,10 +166,15 @@ def main(argv=None):
     parser.add_argument("--scan-unit", choices=("tile", "mosaic"), default="mosaic")
     parser.add_argument("--top-n", type=int, default=10)
     parser.add_argument("--plan", type=Path, default=PLAN)
+    parser.add_argument("--mosaic-manifest", type=Path, default=MOSAIC_MANIFEST)
+    parser.add_argument("--source-manifest", type=Path, default=SOURCE_MANIFEST)
     parser.add_argument("--out", type=Path, default=None)
     args = parser.parse_args(argv)
     out_path = args.out or default_control_output(args.scan_unit)
-    payload = validate_controls(args.scan_unit, args.top_n, args.plan, out_path)
+    payload = validate_controls(
+        args.scan_unit, args.top_n, args.plan, out_path,
+        mosaic_manifest_path=args.mosaic_manifest, source_manifest_path=args.source_manifest,
+    )
     print(json.dumps(payload["summary"], sort_keys=True))
 
 

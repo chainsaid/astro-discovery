@@ -56,3 +56,23 @@ def test_tile_control_inputs_pass_plan_and_unpack_execution_loader(monkeypatch):
 def test_default_control_output_is_scan_unit_specific():
     assert control_validation.default_control_output("tile").name == "moving-followup-tile-control-validation.json"
     assert control_validation.default_control_output("mosaic").name == "moving-followup-mosaic-control-validation.json"
+
+
+def test_mosaic_control_inputs_use_supplied_manifest_paths(monkeypatch, tmp_path):
+    mosaic_manifest = tmp_path / "alternate.json"
+    source_manifest = tmp_path / "source.json"
+    mosaic_manifest.write_text(json.dumps({"artifact_type": "mosaic"}))
+    source_manifest.write_text(json.dumps({"plan_sha256": "unused"}))
+    calls = []
+
+    def fake_loader(manifest_path, source_path, tangent_reference):
+        calls.append((manifest_path, source_path))
+        return {"artifact_type": "mosaic"}, {"s59": []}, {"s59": {}}, {"s59": None}, {"s59": []}, [], {}, {}
+
+    monkeypatch.setattr(control_validation, "validate_mosaic_plan_lineage", lambda plan, source: "plan-hash")
+    monkeypatch.setattr(control_validation, "load_mosaic_candidates", fake_loader)
+    result = control_validation.load_control_inputs(
+        "mosaic", mosaic_manifest_path=mosaic_manifest, source_manifest_path=source_manifest,
+    )
+    assert calls == [(mosaic_manifest, source_manifest)]
+    assert result[7]["manifest_sha256"] != result[7]["source_manifest_sha256"]

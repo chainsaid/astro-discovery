@@ -433,7 +433,7 @@ def main(argv=None):
         if args.target_order is not None:
             target_order = args.target_order
     else:
-        target_epochs, target_order = None, None
+        target_epochs, target_order = None, args.target_order
     payload = run_cascade(
         output_root=args.output_root,
         discovery_scan_path=args.discovery_scan,

@@ -228,3 +228,17 @@ def test_locate_mosaic_scan_inputs_preserves_scan_evidence_without_residual_cach
     rows = locate_mosaic_scan_inputs(tmp_path, validation, "s61")
     assert rows["scan_path"] == scan_path
     assert rows["cache_inputs_complete"] is False
+
+
+
+def test_main_preserves_explicit_order_for_default_targets(monkeypatch):
+    captured = {}
+
+    def fake_run_cascade(**kwargs):
+        captured.update(kwargs)
+        return {"final_status": "x", "status_counts": {}, "executed_target_epochs": []}
+
+    monkeypatch.setattr(moving_followup_cascade, "run_cascade", fake_run_cascade)
+    moving_followup_cascade.main(["--target-order", "s73,s59"])
+    assert captured["target_epochs"] is None
+    assert captured["target_order"] == ["s73", "s59"]

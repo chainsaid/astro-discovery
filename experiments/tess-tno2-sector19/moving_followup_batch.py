@@ -27,6 +27,7 @@ from moving_followup_mosaic import compact_write  # noqa: E402
 
 EXPERIMENT = Path(__file__).resolve().parent
 DEFAULT_BATCH_OUTPUT_ROOT = EXPERIMENT / "moving-followup-candidate-batch"
+BATCH_DEFAULT_SCAN_ARGS = [*DEFAULT_SCAN_ARGS, "--oriented-velocity-grid"]
 
 
 def production_candidate_ranks(scan_metrics):
@@ -134,7 +135,7 @@ def run_candidate_batch(output_root=DEFAULT_BATCH_OUTPUT_ROOT, discovery_scan_pa
                 ephemeris_cache_dir=ephemeris_cache_dir,
                 target_epochs=target_epochs,
                 candidate_rank=rank,
-                scan_args=scan_args or DEFAULT_SCAN_ARGS,
+                scan_args=scan_args or BATCH_DEFAULT_SCAN_ARGS,
                 acquire_workers=acquire_workers,
                 scan_workers=scan_workers,
                 max_windows=max_windows,
@@ -160,7 +161,7 @@ def run_candidate_batch(output_root=DEFAULT_BATCH_OUTPUT_ROOT, discovery_scan_pa
             "max_candidates": None if max_candidates is None else int(max_candidates),
             "max_windows": None if max_windows is None else int(max_windows),
             "max_pixels_per_cadence": None if max_pixels_per_cadence is None else int(max_pixels_per_cadence),
-            "scan_args": list(scan_args or DEFAULT_SCAN_ARGS),
+            "scan_args": list(scan_args or BATCH_DEFAULT_SCAN_ARGS),
             "continue_on_error": bool(continue_on_error),
         },
         "status_counts": summarize_status_counts(outcomes),

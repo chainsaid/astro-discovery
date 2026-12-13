@@ -8,6 +8,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "experiments" / "tess-tno2-sector19"))
 
 from moving_followup_batch import (
+    BATCH_DEFAULT_SCAN_ARGS,
     internal_error_outcome,
     outcome_from_payload,
     parse_ranks,
@@ -91,6 +92,8 @@ def test_batch_preserves_candidate_outcomes_and_isolates_errors(tmp_path):
             max_candidates=3,
         )
     assert calls == [1, 2, 3]
+    assert "--oriented-velocity-grid" in BATCH_DEFAULT_SCAN_ARGS
+    assert payload["policy"]["scan_args"] == BATCH_DEFAULT_SCAN_ARGS
     assert payload["status_counts"] == {"linked": 1, "internal_error": 1, "cost_skipped": 1}
     assert [row["candidate_rank"] for row in payload["outcomes"]] == [1, 2, 3]
     assert payload["outcomes"][1]["status"] == "internal_error"

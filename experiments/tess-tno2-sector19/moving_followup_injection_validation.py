@@ -125,9 +125,9 @@ def _load_followup_state(job):
     )
 
 
-def load_states():
-    plan = json.loads(PLAN.read_text())
-    manifest = json.loads(MANIFEST.read_text())
+def load_states(plan_path=PLAN, manifest_path=MANIFEST):
+    plan = json.loads(Path(plan_path).read_text())
+    manifest = json.loads(Path(manifest_path).read_text())
     acquisitions = {
         (row["epoch_label"], int(row["window_index"])): row
         for row in manifest["acquisitions"]
@@ -143,6 +143,50 @@ def load_states():
             None, "gaia-dr3-cache.ecsv",
         )
         followup = list(executor.map(_load_followup_state, jobs))
+        discovery = discovery_future.result()
+    return plan, manifest, [discovery, *followup]
+
+
+def validate_mosaic_scan_lineage(scan_row, mosaic_info, metrics_path, source_manifest_path=None, mosaic_manifest=None):
+    from moving_followup_mosaic import validate_mosaic_scan_lineage as validate
+
+    return validate(
+        scan_row, mosaic_info, metrics_path,
+        source_manifest_path=source_manifest_path, mosaic_manifest=mosaic_manifest,
+    )
+
+
+def _load_mosaic_followup_state(job):
+    scan_row, mosaic_info, source_manifest_path, mosaic_manifest = job
+    label = scan_row["epoch_label"]
+    metrics_path = Path(scan_row["scan_metrics_path"])
+    workdir = metrics_path.resolve().parent.parent
+    validate_mosaic_scan_lineage(
+        scan_row, mosaic_info, metrics_path,
+        source_manifest_path=source_manifest_path, mosaic_manifest=mosaic_manifest,
+    )
+    mosaic_fits = workdir / "mosaic-binned.fits"
+    return load_scan_state(
+        mosaic_fits, metrics_path, workdir,
+        f"{label}-mosaic", label, window_index=0,
+    )
+
+
+def load_mosaic_states(plan_path=PLAN, manifest_path=None, source_manifest_path=MANIFEST):
+    plan_path = Path(plan_path)
+    manifest_path = Path(manifest_path) if manifest_path is not None else EXPERIMENT / "moving-followup-mosaic-execution" / "moving-followup-mosaic-execution-manifest.json"
+    plan = json.loads(plan_path.read_text())
+    manifest = json.loads(manifest_path.read_text())
+    jobs = [
+        (scan_row, manifest["epochs"][scan_row["epoch_label"]], source_manifest_path, manifest)
+        for scan_row in sorted(manifest["scans"], key=lambda row: row["epoch_label"])
+    ]
+    with ProcessPoolExecutor(max_workers=min(3, len(jobs) + 1)) as executor:
+        discovery_future = executor.submit(
+            load_scan_state, DISCOVERY_FITS, DISCOVERY_SCAN, EXPERIMENT, "s19", "s19",
+            None, "gaia-dr3-cache.ecsv",
+        )
+        followup = list(executor.map(_load_mosaic_followup_state, jobs))
         discovery = discovery_future.result()
     return plan, manifest, [discovery, *followup]
 
@@ -514,6 +558,61 @@ def assess_chain_against_track(chain, discovery_candidate, discovery_scan_truth,
     }
 
 
+def correct_path_scan_decomposition(trial_rows):
+    counts = {
+        "diagnosed_epoch_correct_paths": 0,
+        "failed_epoch_correct_paths": 0,
+        "failed_correct_path_snr_ge10": 0,
+        "failed_correct_path_snr_ge12": 0,
+        "failed_correct_path_coverage_ge0_9": 0,
+        "failed_correct_path_reference_seed_searched": 0,
+        "failed_correct_path_snr_ge10_coverage_ge0_9_searched": 0,
+        "both_epoch_correct_detected_trials": 0,
+        "both_epoch_correct_detected_recovered": 0,
+        "both_epoch_correct_path_snr_ge10_trials": 0,
+        "both_epoch_correct_path_snr_ge10_recovered": 0,
+    }
+    for trial in trial_rows:
+        epoch_detected = {"s59": False, "s73": False}
+        epoch_snr_ge10 = {"s59": False, "s73": False}
+        epoch_seen = {"s59": False, "s73": False}
+        for label in ("s59", "s73"):
+            diagnostics = [
+                row for name, row in trial.get("window_scan_diagnostics", {}).items()
+                if name == label or name.startswith(f"{label}-")
+            ]
+            for diagnostic in diagnostics:
+                epoch_seen[label] = True
+                counts["diagnosed_epoch_correct_paths"] += 1
+                correct_path = diagnostic.get("correct_path") or {}
+                detected = bool(diagnostic.get("detected_in_production_candidates"))
+                epoch_detected[label] = epoch_detected[label] or detected
+                snr = correct_path.get("raw_matched_filter_snr")
+                coverage = correct_path.get("coverage_fraction") or 0.0
+                searched = bool(correct_path.get("reference_seed_searched"))
+                epoch_snr_ge10[label] = epoch_snr_ge10[label] or (snr is not None and snr >= 10.0)
+                if not detected:
+                    counts["failed_epoch_correct_paths"] += 1
+                    if snr is not None and snr >= 10.0:
+                        counts["failed_correct_path_snr_ge10"] += 1
+                    if snr is not None and snr >= 12.0:
+                        counts["failed_correct_path_snr_ge12"] += 1
+                    if coverage >= 0.9:
+                        counts["failed_correct_path_coverage_ge0_9"] += 1
+                    if searched:
+                        counts["failed_correct_path_reference_seed_searched"] += 1
+                    if snr is not None and snr >= 10.0 and coverage >= 0.9 and searched:
+                        counts["failed_correct_path_snr_ge10_coverage_ge0_9_searched"] += 1
+        if all(epoch_seen.values()) and all(epoch_detected.values()):
+            counts["both_epoch_correct_detected_trials"] += 1
+            counts["both_epoch_correct_detected_recovered"] += int(bool(trial.get("end_to_end_recovered")))
+        if all(epoch_seen.values()) and all(epoch_snr_ge10.values()):
+            counts["both_epoch_correct_path_snr_ge10_trials"] += 1
+            counts["both_epoch_correct_path_snr_ge10_recovered"] += int(bool(trial.get("end_to_end_recovered")))
+    return counts
+
+
+
 def public_trial_metadata(track):
     return {
         "trial_index": track["trial_index"],
@@ -530,10 +629,21 @@ def main():
     parser.add_argument("--position-sigma-px", type=float, default=5.0)
     parser.add_argument("--velocity-sigma-px-day", type=float, default=0.02)
     parser.add_argument("--cpu", action="store_true")
+    parser.add_argument("--followup-mode", choices=("tile", "mosaic"), default="tile")
+    parser.add_argument("--plan", type=Path, default=PLAN)
+    parser.add_argument("--followup-manifest", type=Path, default=None)
+    parser.add_argument("--source-manifest", type=Path, default=MANIFEST)
     parser.add_argument("--out", type=Path, default=OUT)
     args = parser.parse_args()
     started = time.time()
-    plan, _, states = load_states()
+    if args.followup_mode == "mosaic":
+        followup_manifest_path = args.followup_manifest or EXPERIMENT / "moving-followup-mosaic-execution" / "moving-followup-mosaic-execution-manifest.json"
+        plan, followup_manifest, states = load_mosaic_states(
+            plan_path=args.plan, manifest_path=followup_manifest_path, source_manifest_path=args.source_manifest,
+        )
+    else:
+        followup_manifest_path = args.followup_manifest or MANIFEST
+        plan, followup_manifest, states = load_states(plan_path=args.plan, manifest_path=followup_manifest_path)
     discovery_state = states[0]
     chain_metrics = json.loads(CHAIN.read_text())
     tangent_reference = chain_metrics["tangent_reference"]
@@ -850,22 +960,25 @@ def main():
                 stage: int(sum(row["failure_stage"] == stage for row in trial_rows))
                 for stage in sorted({row["failure_stage"] for row in trial_rows})
             },
+            "correct_path_scan_decomposition": correct_path_scan_decomposition(trial_rows),
             "trials": trial_rows,
         })
     result = blind_search.json_ready({
         "schema": "astro-moving-followup-injection-validation-v1",
         "generated_by": "experiments/tess-tno2-sector19/moving_followup_injection_validation.py",
         "inputs": {
-            "plan_sha256": sha256_file(PLAN),
-            "manifest_sha256": sha256_file(MANIFEST),
+            "plan_sha256": sha256_file(args.plan),
+            "manifest_sha256": sha256_file(followup_manifest_path),
+            "source_manifest_sha256": sha256_file(args.source_manifest) if args.followup_mode == "mosaic" else None,
             "discovery_scan_sha256": sha256_file(DISCOVERY_SCAN),
+            "followup_scan_unit": args.followup_mode,
         },
         "trials": int(args.trials),
         "seed": int(args.seed),
         "position_sigma_px": float(args.position_sigma_px),
         "velocity_sigma_px_day": float(args.velocity_sigma_px_day),
         "flux_summary": {
-            str(row["flux"]): {key: row[key] for key in ("count", "geometrically_covered", "single_window_covered", "geometrically_possible", "discovery_detected", "discovery_position_detected", "conditional_link_recovered", "end_to_end_recovered", "end_to_end_position_recovered", "recovered", "recovery_fraction", "conditional_link_recovery_fraction_among_discovery_detections", "end_to_end_recovery_fraction_among_single_window_covered", "end_to_end_recovery_fraction_among_geometrically_covered", "failure_stage_counts")}
+            str(row["flux"]): {key: row[key] for key in ("count", "geometrically_covered", "single_window_covered", "geometrically_possible", "discovery_detected", "discovery_position_detected", "conditional_link_recovered", "end_to_end_recovered", "end_to_end_position_recovered", "recovered", "recovery_fraction", "conditional_link_recovery_fraction_among_discovery_detections", "end_to_end_recovery_fraction_among_single_window_covered", "end_to_end_recovery_fraction_among_geometrically_covered", "failure_stage_counts", "correct_path_scan_decomposition")}
             for row in flux_rows
         },
         "fluxes": flux_rows,
@@ -880,6 +993,11 @@ def main():
             "the production end-to-end metric uses the best-scoring truth-free chain among the top scan candidates; injected truth is used only after selection to decide correctness, while conditional link recovery additionally isolates the chain seeded by the truth-matched discovery detection",
             "injected objects follow zero-radial two-body heliocentric orbits initialized from scan angular states; this measures the linear triage linker's dynamical-curvature mismatch but is not a full n-body orbit population",
             "object light-time retardation is not included in the injection propagator; this matches the current triage scale but is not a full precision ephemeris model",
+            *([
+                "mosaic followup scanning uses the explicit fast normal-equations ePSF triage solver rather than strict rank-revealing final reanalysis",
+                "mosaic WCS is a shifted single-tangent approximation with measured subpixel per-tile consistency residuals rather than an exact per-tile astrometric solution",
+                "the present regression mosaic stitches previously planned 85-pixel windows rather than a newly padded full rectangular acquisition, so scan-margin edge losses can still occur",
+            ] if args.followup_mode == "mosaic" else []),
         ],
         "runtime_seconds": time.time() - started,
     })

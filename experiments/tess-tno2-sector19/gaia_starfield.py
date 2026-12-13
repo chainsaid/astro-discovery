@@ -22,7 +22,13 @@ from tglc.astrometry import (
     propagate_catalog_positions,
 )
 from scipy.linalg import cho_factor, cho_solve
-from tglc.effective_psf import _source_pixel_mask, fit_psf, get_psf
+from tglc.effective_psf import (
+    _is_full_frame_source,
+    _psf_axis_samples,
+    _source_pixel_mask,
+    bilinear,
+    fit_psf,
+)
 from tglc import __version__ as TGLC_VERSION
 
 STAR_MODEL_CACHE_VERSION = "gaia-epsf-v1"
@@ -54,6 +60,76 @@ class CutoutSource:
     gaia: Table
 
 
+def source_image_shape(source):
+    return tuple(int(x) for x in source.flux.shape[1:])
+
+
+def get_psf_matrix(source, factor=2, psf_size=11, edge_compression=1e-4, c=np.array([0, 0, 0])):
+    """Rectangular generalization of TGLC's linear ePSF design matrix.
+
+    TGLC's public ``get_psf`` assumes square cutouts through a scalar
+    ``source.size``.  The matrix construction itself is row-major pixel
+    flattening, so the same bilinear star model generalizes directly to
+    independent height/width dimensions.
+    """
+    del c  # The upstream implementation accepts but does not use this manual shift.
+    if factor <= 0 or int(factor) != factor or factor % 2 != 0:
+        raise ValueError("Factor must be a positive even integer.")
+    if psf_size <= 0 or int(psf_size) != psf_size or psf_size % 2 != 1:
+        raise ValueError("psf_size must be a positive odd integer.")
+    half_size = int((psf_size - 1) / 2)
+    over_size = psf_size * factor + 1
+    ny, nx = source_image_shape(source)
+    flux_ratio = np.array(source.gaia["tess_flux_ratio"])
+    x_shift = np.array(source.gaia[f"sector_{source.sector}_x"])
+    y_shift = np.array(source.gaia[f"sector_{source.sector}_y"])
+    x_round = np.round(x_shift).astype(int)
+    y_round = np.round(y_shift).astype(int)
+    left = np.clip(x_round - half_size, 0, nx)
+    right = np.clip(x_round + half_size + 1, 0, nx)
+    down = np.clip(y_round - half_size, 0, ny)
+    up = np.clip(y_round + half_size + 1, 0, ny)
+    x_p = np.arange(nx)
+    y_p = np.arange(ny)
+    coord = np.arange(nx * ny).reshape(ny, nx)
+    xx, yy = np.meshgrid(
+        np.arange(nx) - (nx - 1) / 2,
+        np.arange(ny) - (ny - 1) / 2,
+    )
+    if _is_full_frame_source(source):
+        bg_dof = 6
+        A = np.zeros((nx * ny, over_size ** 2 + bg_dof))
+        A[:, -1] = np.ones(nx * ny)
+        A[:, -2] = yy.flatten()
+        A[:, -3] = xx.flatten()
+        A[:, -4] = source.mask.data.flatten()
+        A[:, -5] = (source.mask.data * xx).flatten()
+        A[:, -6] = (source.mask.data * yy).flatten()
+    else:
+        bg_dof = 3
+        A = np.zeros((nx * ny, over_size ** 2 + bg_dof))
+        A[:, -1] = np.ones(nx * ny)
+        A[:, -2] = yy.flatten()
+        A[:, -3] = xx.flatten()
+    star_info = []
+    for i in range(len(source.gaia)):
+        x_psf, x_residual = _psf_axis_samples(x_p[left[i]:right[i]], x_shift[i], factor, over_size)
+        y_psf, y_residual = _psf_axis_samples(y_p[down[i]:up[i]], y_shift[i], factor, over_size)
+        x_psf, y_psf = np.meshgrid(x_psf, y_psf)
+        a = np.array(x_psf + y_psf * over_size, dtype=np.int64).flatten()
+        index = coord[down[i]:up[i], left[i]:right[i]]
+        A[np.repeat(index, 4), np.array([a, a + 1, a + over_size, a + over_size + 1]).flatten(order="F")] +=             flux_ratio[i] * bilinear(x_residual, y_residual, repeat=len(a))
+        star_info.append((index, a, flux_ratio[i] * bilinear(x_residual, y_residual)))
+    coord_ = np.arange(over_size) - over_size // 2
+    x_coord, y_coord = np.meshgrid(coord_, coord_)
+    variance = psf_size
+    dist = (1 - np.exp(-0.5 * (x_coord ** 4 + y_coord ** 4) / variance ** 4)) * edge_compression
+    A_mod = np.diag(dist.flatten())
+    A_mod = np.concatenate((A_mod, np.zeros((over_size ** 2, bg_dof))), axis=-1)
+    A = np.append(A, A_mod, axis=0)
+    return A, star_info, over_size, x_round, y_round
+
+
 def sha256_file(path):
     with open(path, "rb") as f:
         return hashlib.file_digest(f, "sha256").hexdigest()
@@ -65,6 +141,7 @@ def load_tess_cutout(path, bin_hours=3.0, min_frames_per_bin=3):
         data = hdul[1].data
         wcs = WCS(hdul[2].header).celestial
         sector = int(hdul[0].header.get("SECTOR", hdul[1].header.get("SECTOR", 0)))
+        prebinned = bool(hdul[0].header.get("PREBIN", hdul[0].header.get("PREBINNED", False)))
         use = (data["QUALITY"] == 0) & np.isfinite(data["TIME"])
         flux = data["FLUX"][use].astype("f4")
         if "TIMECORR" in data.columns.names:
@@ -73,16 +150,22 @@ def load_tess_cutout(path, bin_hours=3.0, min_frames_per_bin=3):
             time = np.asarray(data["TIME"][use], float)
     if not len(time):
         raise ValueError("no quality-selected finite exposures")
-    bin_index = np.floor((time - time.min()) * 24.0 / bin_hours).astype(int)
-    groups = [g for g in np.unique(bin_index) if np.count_nonzero(bin_index == g) >= min_frames_per_bin]
-    binned_time = np.array([time[bin_index == g].mean() for g in groups])
-    binned_flux = np.array([flux[bin_index == g].mean(axis=0) for g in groups], dtype="f4")
+    if prebinned:
+        binned_time = np.asarray(time, dtype=float)
+        binned_flux = np.asarray(flux, dtype="f4")
+        groups = np.arange(len(time))
+    else:
+        bin_index = np.floor((time - time.min()) * 24.0 / bin_hours).astype(int)
+        groups = [g for g in np.unique(bin_index) if np.count_nonzero(bin_index == g) >= min_frames_per_bin]
+        binned_time = np.array([time[bin_index == g].mean() for g in groups])
+        binned_flux = np.array([flux[bin_index == g].mean(axis=0) for g in groups], dtype="f4")
     meta = {
         "rows_read": int(use.size),
         "rows_quality_selected": int(use.sum()),
         "bins": int(len(groups)),
         "bin_hours": float(bin_hours),
         "min_frames_per_bin": int(min_frames_per_bin),
+        "prebinned_input": bool(prebinned),
         "sector": sector,
         "cutout_shape": [int(x) for x in flux.shape[-2:]],
     }
@@ -90,7 +173,12 @@ def load_tess_cutout(path, bin_hours=3.0, min_frames_per_bin=3):
 
 
 def query_radius_deg(size, pixel_arcsec=21.0, halo=MODEL_CATALOG_HALO):
-    return float((size + 2 * halo) * pixel_arcsec / np.sqrt(2) / 3600.0)
+    if isinstance(size, (tuple, list, np.ndarray)):
+        ny, nx = float(size[0]), float(size[1])
+        half_diagonal_px = 0.5 * float(np.hypot(ny, nx))
+    else:
+        half_diagonal_px = float(size) / np.sqrt(2.0)
+    return float((half_diagonal_px + np.sqrt(2.0) * halo) * pixel_arcsec / 3600.0)
 
 
 def gaia_cache_matches(table, center, size):
@@ -162,12 +250,11 @@ def prepare_gaia_table(catalog, wcs, time, sector, shape):
 def make_source(fits_path, gaia_cache=None, bin_hours=3.0):
     """Build the minimal source object consumed by TGLC's numerical ePSF fit."""
     flux, time, wcs, meta = load_tess_cutout(fits_path, bin_hours=bin_hours)
-    size = int(flux.shape[-1])
-    if flux.shape[-2] != size:
-        raise ValueError("only square cutouts are supported")
-    center_xy = np.array([[(size - 1) / 2, (size - 1) / 2]])
+    ny, nx = (int(x) for x in flux.shape[1:])
+    size = nx if nx == ny else (ny, nx)
+    center_xy = np.array([[(nx - 1) / 2, (ny - 1) / 2]])
     center = SkyCoord(*wcs.all_pix2world(center_xy, 0)[0], unit=u.deg, frame="icrs")
-    catalog = query_gaia(center, size, cache_path=gaia_cache)
+    catalog = query_gaia(center, flux.shape[1:], cache_path=gaia_cache)
     gaia = prepare_gaia_table(catalog, wcs, time, meta["sector"], flux.shape[1:])
     mask = np.ma.masked_array(np.ones(flux.shape[1:]), mask=persistent_bad_pixels(flux))
     quality = np.zeros(len(time), dtype=np.int32)
@@ -177,7 +264,7 @@ def make_source(fits_path, gaia_cache=None, bin_hours=3.0):
         gaia_rows=int(len(gaia)),
         center_ra=float(center.ra.deg),
         center_dec=float(center.dec.deg),
-        query_radius_deg=query_radius_deg(size),
+        query_radius_deg=query_radius_deg(flux.shape[1:]),
     )
     return source, wcs, meta
 
@@ -246,8 +333,8 @@ def subtract_gaia_model(source, psf_size=11, factor=2, power=1.4, progress=None,
     """
     if epsf_solver not in EPSF_SOLVERS:
         raise ValueError(f"unknown ePSF solver {epsf_solver!r}")
-    a, _, over_size, _, _ = get_psf(source, psf_size=psf_size, factor=factor)
-    pixel_rows = source.size**2
+    a, _, over_size, _, _ = get_psf_matrix(source, psf_size=psf_size, factor=factor)
+    pixel_rows = int(np.prod(source_image_shape(source)))
     pixel_a = a[:pixel_rows]
     shape = source.flux.shape[1:]
     residuals = np.full_like(source.flux, np.nan, dtype="f4")

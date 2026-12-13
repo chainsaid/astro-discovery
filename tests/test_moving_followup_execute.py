@@ -1,6 +1,8 @@
 import hashlib
 import json
 import sys
+
+import pytest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "experiments" / "tess-tno2-sector19"))
@@ -128,3 +130,58 @@ def test_execute_plan_external_plan_does_not_move_scanner_directory(tmp_path, mo
     execution.execute_plan(plan, output, {"s59": 59}, acquire_workers=1, scan_workers=1)
     assert seen == [Path(execution.__file__).resolve().parent]
     assert seen[0] != plan.parent.resolve()
+
+
+def test_binned_mosaic_stitch_and_fits_roundtrip(tmp_path):
+    import moving_followup_mosaic as mosaic
+    from astropy.io import fits
+    from astropy.wcs import WCS
+    import numpy as np
+
+    def simple_wcs():
+        wcs = WCS(naxis=2)
+        wcs.wcs.crpix = [42.0, 42.0]
+        wcs.wcs.crval = [80.0, 20.0]
+        wcs.wcs.pc = [[0.006, 0.0], [0.0, 0.006]]
+        wcs.wcs.cdelt = [1.0, 1.0]
+        wcs.wcs.ctype = ["RA---TAN", "DEC--TAN"]
+        return wcs
+
+    time = np.array([1.0, 2.0])
+    left_flux = np.arange(2 * 3 * 4, dtype="f4").reshape(2, 3, 4)
+    right_flux = np.zeros((2, 3, 4), dtype="f4")
+    right_flux[:, :, :2] = left_flux[:, :, 2:]
+    tiles = [
+        {"path": "left", "sha256": "a", "x0": 10, "y0": 20, "flux": left_flux, "time": time, "wcs": simple_wcs(), "sector": 59, "meta": {}},
+        {"path": "right", "sha256": "b", "x0": 12, "y0": 20, "flux": right_flux, "time": time, "wcs": simple_wcs(), "sector": 59, "meta": {}},
+    ]
+    result = mosaic.stitch_binned_tiles(tiles)
+    assert result["shape"] == [3, 6]
+    assert result["flux"].shape == (2, 3, 6)
+    np.testing.assert_array_equal(result["flux"][:, :, :4], left_flux)
+    result["tile_count"] = 2
+    out = tmp_path / "mosaic.fits"
+    mosaic.write_binned_mosaic_fits(result, out)
+    with fits.open(out) as hdul:
+        assert hdul[0].header["PREBIN"] is True
+        assert hdul[1].data["FLUX"].shape == (2, 3, 6)
+        np.testing.assert_array_equal(hdul[1].data["FLUX"], result["flux"])
+        read_wcs = WCS(hdul[2].header).celestial
+        assert read_wcs.wcs.crpix[0] == pytest.approx(result["wcs"].wcs.crpix[0])
+
+
+def test_binned_mosaic_rejects_different_overlap():
+    import moving_followup_mosaic as mosaic
+    import numpy as np
+    from astropy.wcs import WCS
+
+    wcs = WCS(naxis=2)
+    time = np.array([1.0])
+    a = np.ones((1, 2, 2), dtype="f4")
+    b = np.zeros((1, 2, 2), dtype="f4")
+    tiles = [
+        {"path": "a", "sha256": "a", "x0": 0, "y0": 0, "flux": a, "time": time, "wcs": wcs, "sector": 59, "meta": {}},
+        {"path": "b", "sha256": "b", "x0": 1, "y0": 0, "flux": b, "time": time, "wcs": wcs, "sector": 59, "meta": {}},
+    ]
+    with pytest.raises(ValueError, match="overlapping mosaic tile pixels differ"):
+        mosaic.stitch_binned_tiles(tiles)

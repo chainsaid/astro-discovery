@@ -66,6 +66,10 @@ def main():
     parser.add_argument("--distance-samples", type=int, default=5)
     parser.add_argument("--systematic-margin-deg", type=float, default=0.0)
     parser.add_argument("--include-two-body", action=argparse.BooleanOptionalAction, default=True)
+    parser.add_argument("--window-layout", choices=("tile", "rectangle"), default="tile")
+    parser.add_argument("--scan-margin-px", type=int, default=8)
+    parser.add_argument("--edge-padding-px", type=int, default=1)
+    parser.add_argument("--rotation-guard-deg", type=float, default=10.0)
     parser.add_argument("--out", type=Path, default=None)
     args = parser.parse_args()
     started = time.time()
@@ -148,21 +152,46 @@ def main():
             coverage_sigma=args.coverage_sigma,
         )
         radius = velocity_radius + float(args.systematic_margin_deg)
-        cutout_size_px = 85
-        window_width = float(cutout_size_px) * float(scan_metrics[label]["pixel_scale_deg"])
-        planned = plan.plan_tangent_windows(
-            points,
-            radius,
-            window_width,
-            center_prediction["ra_deg"],
-            center_prediction["dec_deg"],
-        )
+        if args.window_layout == "rectangle":
+            planned = plan.plan_tangent_rectangle(
+                points,
+                radius,
+                float(scan_metrics[label]["pixel_scale_deg"]),
+                center_prediction["ra_deg"],
+                center_prediction["dec_deg"],
+                scan_margin_px=args.scan_margin_px,
+                edge_padding_px=args.edge_padding_px,
+                rotation_guard_deg=args.rotation_guard_deg,
+            )
+            window = planned["windows"][0]
+            epoch_shape = {
+                "cutout_width_px": int(window["width_px"]),
+                "cutout_height_px": int(window["height_px"]),
+                "window_width_deg": float(window["width_deg"]),
+                "window_height_deg": float(window["height_deg"]),
+                "cutout_area_px": int(window["width_px"]) * int(window["height_px"]),
+                "tesscut_area_limit_px": 10000,
+                "direct_tesscut_area_limit_exceeded": bool(int(window["width_px"]) * int(window["height_px"]) > 10000),
+            }
+        else:
+            cutout_size_px = 85
+            window_width = float(cutout_size_px) * float(scan_metrics[label]["pixel_scale_deg"])
+            planned = plan.plan_tangent_windows(
+                points,
+                radius,
+                window_width,
+                center_prediction["ra_deg"],
+                center_prediction["dec_deg"],
+            )
+            epoch_shape = {
+                "cutout_size_px": cutout_size_px,
+                "window_width_deg": window_width,
+            }
         epoch_results[label] = {
             **planned,
+            **epoch_shape,
             "target_epoch_btjd": float(target_epoch),
             "elapsed_days": dt,
-            "window_width_deg": window_width,
-            "cutout_size_px": cutout_size_px,
             "velocity_envelope_radius_deg": velocity_radius,
             "systematic_margin_deg": float(args.systematic_margin_deg),
             "prediction_points": points,
@@ -214,14 +243,20 @@ def main():
             "distance_samples": int(args.distance_samples),
             "systematic_margin_deg": float(args.systematic_margin_deg),
             "include_two_body": bool(args.include_two_body),
-            "cutout_size_px": 85,
+            "cutout_size_px": 85 if args.window_layout == "tile" else None,
+            "window_layout": args.window_layout,
+            "scan_margin_px": int(args.scan_margin_px),
+            "edge_padding_px": int(args.edge_padding_px),
+            "rotation_guard_deg": float(args.rotation_guard_deg),
         },
         "epochs": epoch_results,
         "limitations": [
             "Circular-opposition distance is a model-dependent triage prior, not a general measured posterior.",
             "Linearized velocity width is a local scan response diagnostic, not calibrated posterior covariance.",
             "Window coverage of production-chain positions is a post-planning scorecard; completeness still requires physical-object injection through acquisition and scanning.",
-            "The tangent tiling is rectangular and does not yet optimize camera orientation, mosaic overlap cost, or TESScut acquisition size constraints.",
+            "The tangent tiling is rectangular in small-angle sky coordinates and does not yet optimize camera orientation, mosaic overlap cost, or TESScut acquisition size constraints.",
+            "TESScut has a hard 10000-pixel area limit, so large search-aware rectangles are planning envelopes for mosaics rather than directly acquirable single cutouts when flagged.",
+            "Search-aware rectangular dimensions use a configurable rotation guard because detector pixel axes are not generally tangent-aligned; orientation-probed sizing remains future work.",
         ],
         "runtime_seconds": time.time() - started,
     }

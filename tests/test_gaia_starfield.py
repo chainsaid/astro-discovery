@@ -188,3 +188,55 @@ class GaiaStarfield(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_rectangular_psf_matrix_matches_square_tglc_and_spans_rectangle():
+    import tglc.effective_psf as tglc_psf
+    import gaia_starfield
+    from astropy.table import Table
+
+    def source(shape):
+        ny, nx = shape
+        gaia = Table({
+            "tess_flux_ratio": [1.0],
+            "sector_19_x": [nx / 2],
+            "sector_19_y": [ny / 2],
+        })
+        return gaia_starfield.CutoutSource(
+            size=nx if nx == ny else (ny, nx), sector=19, time=np.array([0.0]),
+            flux=np.zeros((1, ny, nx), dtype="f4"), quality=np.zeros(1, dtype=np.int32),
+            mask=np.ma.ones((ny, nx)), gaia=gaia,
+        )
+
+    square = source((8, 8))
+    ours, *_ = gaia_starfield.get_psf_matrix(square, psf_size=5, factor=2)
+    theirs, *_ = tglc_psf.get_psf(square, psf_size=5, factor=2)
+    assert np.allclose(ours, theirs, rtol=0.0, atol=1e-14)
+    rect, *_ = gaia_starfield.get_psf_matrix(source((5, 9)), psf_size=5, factor=2)
+    assert rect.shape[0] == 5 * 9 + (5 * 2 + 1) ** 2
+    assert rect.shape[1] == (5 * 2 + 1) ** 2 + 3
+
+
+def test_subtract_gaia_model_accepts_rectangular_shape():
+    import gaia_starfield
+    from astropy.table import Table
+
+    ny, nx = 15, 17
+    gaia = Table({
+        "tess_flux_ratio": [1.0],
+        "sector_19_x": [8.0],
+        "sector_19_y": [7.0],
+    })
+    source = gaia_starfield.CutoutSource(
+        size=(ny, nx), sector=19, time=np.array([0.0, 1.0]),
+        flux=(100.0 + np.random.default_rng(4).normal(size=(2, ny, nx))).astype("f4"), quality=np.zeros(2, dtype=np.int32),
+        mask=np.ma.ones((ny, nx)), gaia=gaia,
+    )
+    residuals, models, coefficients, diagnostics = gaia_starfield.subtract_gaia_model(
+        source, psf_size=5, factor=2, epsf_solver=gaia_starfield.EPSF_SOLVER_FAST_NORMAL_EQUATIONS,
+    )
+    assert residuals.shape == (2, ny, nx)
+    assert models.shape == (2, ny, nx)
+    assert coefficients.shape[0] == 2
+    assert np.isfinite(coefficients).all()
+    assert diagnostics["epsf_failures"] == []

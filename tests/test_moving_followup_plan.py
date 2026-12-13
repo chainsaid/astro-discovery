@@ -68,3 +68,29 @@ def test_tno2_moving_followup_plan_artifact():
     assert artifact["epochs"]["s73"]["production_chain_position_scorecard"]["maximum_edge_distance_deg"] > 0.0
     assert len(artifact["epochs"]["s59"]["windows"]) < 10
     assert len(artifact["epochs"]["s73"]["windows"]) <= 10
+
+
+def test_plan_search_aware_rectangle_includes_rotation_and_scan_margin():
+    points = [{"ra_deg": 100.0, "dec_deg": 20.0}, {"ra_deg": 100.5, "dec_deg": 20.2}]
+    result = plan.plan_tangent_rectangle(
+        points, 0.1, 0.005, 100.25, 20.1,
+        scan_margin_px=8, edge_padding_px=1, rotation_guard_deg=10.0,
+    )
+    assert result["layout"] == "search-aware-rectangle"
+    assert len(result["windows"]) == 1
+    window = result["windows"][0]
+    assert window["width_px"] > 2 * 8
+    assert window["height_px"] > 2 * 8
+    assert window["width_deg"] == pytest.approx(window["width_px"] * 0.005)
+    for point in points:
+        assert plan.window_contains(window, point["ra_deg"], point["dec_deg"])
+    xi_bounds = result["inflated_bounds_deg"]["xi"]
+    eta_bounds = result["inflated_bounds_deg"]["eta"]
+    center_x = 0.5 * sum(xi_bounds)
+    center_y = 0.5 * sum(eta_bounds)
+    assert window["center_xi_deg"] == pytest.approx(center_x)
+    assert window["center_eta_deg"] == pytest.approx(center_y)
+    half_x = 0.5 * window["width_deg"]
+    half_y = 0.5 * window["height_deg"]
+    assert half_x - abs(center_x - xi_bounds[0]) > 8 * 0.005
+    assert half_y - abs(center_y - eta_bounds[0]) > 8 * 0.005

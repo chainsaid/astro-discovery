@@ -240,6 +240,21 @@ def matched_path_value(numerator, inverse_variance, weights, context, x, y, vx, 
     }
 
 
+def injection_peak_flux(shape, centers_x, centers_y, total_flux, sigma_pix=0.8):
+    """Exact peak of the separable pixel-integrated injection inside a finite frame."""
+    from scipy.special import erf
+
+    ny, nx = shape
+    centers_x = np.asarray(centers_x, dtype=float)
+    centers_y = np.asarray(centers_y, dtype=float)
+    scale = np.sqrt(2.0) * float(sigma_pix)
+    nearest_x = np.clip(np.round(centers_x), 0.0, float(nx - 1))
+    nearest_y = np.clip(np.round(centers_y), 0.0, float(ny - 1))
+    peak_x = 0.5 * (erf((nearest_x + 0.5 - centers_x) / scale) - erf((nearest_x - 0.5 - centers_x) / scale))
+    peak_y = 0.5 * (erf((nearest_y + 0.5 - centers_y) / scale) - erf((nearest_y - 0.5 - centers_y) / scale))
+    return float(np.max(float(total_flux) * peak_x * peak_y))
+
+
 def scan_reference_seed(state, x, y):
     ny, nx = state["raw_flux"].shape[1:]
     margin = int(state["settings"]["margin"])
@@ -544,10 +559,13 @@ def main():
             coverages = {}
             predictions = {}
             positive_states = {}
+            scan_states = {}
+            injection_peaks = {}
             epoch_coverage = {}
             epoch_union_coverage = {}
             for label in ("s59", "s73"):
                 rows = []
+                scan_rows = []
                 union_mask = None
                 union_weights = None
                 union_weight_total = None
@@ -566,8 +584,14 @@ def main():
                         "x": prediction["x"], "y": prediction["y"],
                         "x_range": x_range, "y_range": y_range,
                     }
+                    injection_peak = injection_peak_flux(
+                        state["raw_flux"].shape[1:], centers_x, centers_y, flux,
+                    )
+                    injection_peaks[state["label"]] = float(injection_peak)
                     if coverage > 0.0:
                         rows.append(state)
+                    if coverage > 0.0 or injection_peak > abs(float(flux)) * 1e-6:
+                        scan_rows.append(state)
                     weights = np.asarray(state["context"]["weights"], dtype=float)
                     if not union_started:
                         union_mask = positive_mask.copy()
@@ -581,6 +605,7 @@ def main():
                         union_valid = False
                         union_time_grid_exact = False
                 positive_states[label] = rows
+                scan_states[label] = scan_rows
                 epoch_coverage[label] = {
                     "max_single_window": max((coverages[state["label"]] for state in rows), default=0.0),
                     "sum_windows_upper_bound": float(sum(coverages[state["label"]] for state in rows)),
@@ -646,7 +671,7 @@ def main():
                 scan_maps[label] = discovery_state["scan_metrics"]
                 wcs_maps[label] = discovery_state["wcs"]
                 for state in [row for row in followup_states if row["epoch_label"] == label]:
-                    is_positive = any(state["label"] == positive["label"] for positive in positive_states.get(label, []))
+                    is_positive = any(state["label"] == positive["label"] for positive in scan_states.get(label, []))
                     if is_positive:
                         scanned = scan_injected_state(state, track, flux, use_gpu=use_gpu)
                         rows = scanned["rows"]
@@ -761,7 +786,9 @@ def main():
                 "epoch_coverage": epoch_coverage,
                 "epoch_union_coverage": epoch_union_coverage,
                 "coverage_by_window": coverages,
+                "injection_peak_flux_by_window": injection_peaks,
                 "positive_windows": {label: [state["label"] for state in rows] for label, rows in positive_states.items()},
+                "injected_scan_windows": {label: [state["label"] for state in rows] for label, rows in scan_states.items()},
                 "discovery_detected": bool(discovery_detected),
                 "discovery_position_detected": discovery_position_match is not None,
                 "discovery_detected_in_scan": scan_discovery_match is not None,
@@ -847,7 +874,7 @@ def main():
             "the real TNO-2 object remains in the image backgrounds; injected trials measure detectability in that contaminated neighborhood rather than isolated-object sensitivity or a clean negative-control population",
             "the followup acquisition plan is the fixed TNO-2 regression plan; the harness measures scan/link completeness conditional on that geometry and does not yet test closed-loop per-detection response propagation or replanning",
             "scanning uses exact production scan settings on real image backgrounds with static Gaia/ePSF coefficients frozen at null-image values; scans are evaluated in memory rather than written as immutable production FITS/scan artifacts",
-            "followup windows outside a track are represented by existing null scan candidates, which is exact for an additive injection with zero coverage in those windows",
+            "followup windows with neither center coverage nor edge-deposited injection flux above a 1e-6 peak-flux threshold are represented by existing null scan candidates; edge-only injections above that threshold are scanned explicitly",
             "per-window random-path consistency calibration is not recomputed for injected scans because it does not reorder or filter candidates in the hierarchical linker; rows carry unknown/false consistency and link completeness is measured through raw production scan ordering",
             "epoch union coverage is exact only when same-epoch windows share the scan time grid, as they do in the validated moving-followup execution",
             "the production end-to-end metric uses the best-scoring truth-free chain among the top scan candidates; injected truth is used only after selection to decide correctness, while conditional link recovery additionally isolates the chain seeded by the truth-matched discovery detection",

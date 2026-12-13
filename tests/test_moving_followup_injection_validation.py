@@ -185,3 +185,10 @@ def test_scan_reference_seed_uses_integer_scan_margin():
     assert harness.scan_reference_seed(state, 7.4, 8.0)["searched"] is False
     assert harness.scan_reference_seed(state, 91.0, 8.0)["searched"] is True
     assert harness.scan_reference_seed(state, 92.0, 8.0)["searched"] is False
+
+
+def test_injection_peak_flux_detects_edge_deposition():
+    inside = harness.injection_peak_flux((8, 8), [0.2], [4.0], 1.5)
+    far = harness.injection_peak_flux((8, 8), [-20.0], [4.0], 1.5)
+    assert inside > 1e-6
+    assert far < 1e-12

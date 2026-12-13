@@ -104,6 +104,41 @@ def plan_tangent_windows(points, radius_deg, window_width_deg, reference_ra_deg,
     }
 
 
+def plan_contiguous_track_window(points, radius_deg, pixel_scale_deg, reference_ra_deg,
+                                 reference_dec_deg, *, max_size_px, border_px=8):
+    """Fit the padded sampled track into one cutout without relying on CCD roll.
+
+    The bounding rectangle's diagonal gives a safe square side under a
+    rotation in the local tangent plane. Real FITS coverage can still be
+    clipped by a chip edge; this is planning, not a completeness measurement.
+    """
+    if not points:
+        raise ValueError("cannot plan a cutout without track samples")
+    radius, scale = float(radius_deg), float(pixel_scale_deg)
+    offsets = np.array([
+        tangent_offsets(p["ra_deg"], p["dec_deg"], reference_ra_deg, reference_dec_deg)
+        for p in points
+    ])
+    if (not np.isfinite(offsets).all() or not np.isfinite(radius) or radius < 0
+            or not np.isfinite(scale) or scale <= 0 or border_px < 0 or max_size_px < 1
+            or not -89.0 <= reference_dec_deg <= 89.0):
+        raise ValueError("invalid track window geometry")
+    lo, hi = offsets.min(axis=0) - radius, offsets.max(axis=0) + radius
+    required = max(1, int(np.ceil(np.linalg.norm(hi - lo) / scale))) + 2 * border_px
+    if required > max_size_px:
+        raise ValueError(f"contiguous track needs {required}px; exceeds limit {max_size_px}px")
+    result = plan_tangent_windows(
+        points, radius, required * scale, reference_ra_deg, reference_dec_deg,
+    )
+    result.update({
+        "cutout_size_px": required,
+        "window_strategy": "contiguous-sampled-track",
+        "border_px": border_px,
+        "pixel_budget_per_epoch": required**2,
+    })
+    return result
+
+
 def window_contains(window, ra_deg, dec_deg):
     if "reference_ra_deg" in window and "tangent_bounds_deg" in window:
         xi, eta = tangent_offsets(ra_deg, dec_deg, window["reference_ra_deg"], window["reference_dec_deg"])

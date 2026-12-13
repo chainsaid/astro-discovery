@@ -72,6 +72,9 @@ def load_scan_inputs(scan_metrics_path, fits_path, gaia_cache_path, residual_cac
         bin_hours=float(scan_metrics["bin_hours"]),
         epsf_solver=settings["epsf_solver"],
     )
+    expected_gaia_hash = scan_metrics.get("gaia_cache_sha256")
+    if expected_gaia_hash and sha256_file(gaia_cache_path) != expected_gaia_hash:
+        raise ValueError("loaded Gaia cache does not match the production scan metrics provenance")
     use_bins, _ = quality_bins(residuals, coefficients, background_sigma=settings["background_outlier_sigma"])
     tm = source.time[use_bins]
     numerator, inverse_variance, weights, _, _ = prepare_matched_filter_frames(

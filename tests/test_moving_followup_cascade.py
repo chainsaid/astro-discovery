@@ -113,12 +113,14 @@ def test_run_cascade_reseeds_and_preserves_positive_scan_evidence(tmp_path, monk
             "fits_path": tmp_path / "s61.fits",
             "gaia_cache_path": gaia,
             "residual_cache_path": residual,
+            "cache_inputs_complete": True,
         },
         "s34": {
             "scan_path": tmp_path / "s34-scan.json",
             "fits_path": tmp_path / "s34.fits",
             "gaia_cache_path": gaia,
             "residual_cache_path": residual,
+            "cache_inputs_complete": True,
         },
     }
     for rows in mosaic_inputs.values():
@@ -216,3 +218,13 @@ def test_scan_state_production_detection_accepts_consistency_failed_rank():
     assert production_detection(metrics, candidate_rank=9, candidate_population="scan_state") == {
         "rank": 9, "x": 1, "y": 2, "vx": 0.1, "vy": 0.2,
     }
+
+
+
+def test_locate_mosaic_scan_inputs_preserves_scan_evidence_without_residual_cache(tmp_path):
+    manifest_path, scan_path, _ = write_mosaic_fixture(tmp_path)
+    (scan_path.parent.parent / "gaia-residual-cache.npz").unlink()
+    validation = {"inputs": {"mosaic_execution_manifest_sha256": sha256_file(manifest_path)}}
+    rows = locate_mosaic_scan_inputs(tmp_path, validation, "s61")
+    assert rows["scan_path"] == scan_path
+    assert rows["cache_inputs_complete"] is False

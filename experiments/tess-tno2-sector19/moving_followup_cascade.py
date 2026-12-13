@@ -138,14 +138,13 @@ def locate_mosaic_scan_inputs(hop_root, validation_payload, epoch_label, extra_s
     )
     gaia_cache_path = mosaic_dir / "gaia-cache.ecsv"
     residual_cache_path = mosaic_dir / "gaia-residual-cache.npz"
-    for path, description in ((gaia_cache_path, "Gaia cache"), (residual_cache_path, "residual cache")):
-        if not path.is_file():
-            raise CascadeEvidenceError(f"missing {description}: {path}")
+    cache_inputs_complete = gaia_cache_path.is_file() and residual_cache_path.is_file()
     return {
         "scan_path": scan_metrics_path,
         "fits_path": mosaic_fits_path,
         "gaia_cache_path": gaia_cache_path,
         "residual_cache_path": residual_cache_path,
+        "cache_inputs_complete": cache_inputs_complete,
     }
 
 
@@ -305,11 +304,19 @@ def run_cascade(output_root=DEFAULT_CASCADE_OUTPUT_ROOT, discovery_scan_path=DIS
                     "fits_path": scan_inputs["fits_path"],
                 }
             reseed = reseed_from_hop_payload(payload, epoch_label)
-            if scan_inputs is None or reseed is None:
+            needs_reseed = hop_index < len(target_order)
+            if scan_inputs is None:
+                stop_reason = f"stopped after {epoch_label}: no followup scan evidence"
+                break
+            if needs_reseed and reseed is None:
                 stop_reason = f"stopped after {epoch_label}: no selected followup scan candidate"
                 break
-            current_rank = int(reseed["candidate_rank"])
-            current_inputs = scan_inputs
+            if needs_reseed and not scan_inputs.get("cache_inputs_complete", False):
+                stop_reason = f"stopped after {epoch_label}: reseed cache evidence unavailable"
+                break
+            if needs_reseed:
+                current_rank = int(reseed["candidate_rank"])
+                current_inputs = scan_inputs
         except Exception as exc:  # preserve earlier hop evidence in the batch ledger
             if not continue_on_error:
                 raise

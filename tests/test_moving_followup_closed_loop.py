@@ -12,7 +12,7 @@ from moving_followup_closed_loop import (
     planned_acquisition_inputs,
 )
 from moving_followup_replan import plan_response_followup, plan_tangent_reference
-from moving_followup_response import write_stable_response
+from moving_followup_response import emit_tracklet_response, response_input_identity, write_stable_response
 
 
 def planned_window(window_index=0, ra=82.0, dec=39.0):
@@ -172,3 +172,33 @@ def test_response_plan_rejects_duplicate_physical_target_epochs():
         assert "double-count" in str(exc)
     else:
         raise AssertionError("duplicate physical target epochs were accepted")
+
+
+def test_response_identity_uses_gaia_cache_after_loader_populates_it(tmp_path):
+    scan = tmp_path / "scan.json"
+    fits = tmp_path / "cutout.fits"
+    gaia = tmp_path / "gaia.ecsv"
+    residual = tmp_path / "residual.npz"
+    ephemeris = tmp_path / "ephemeris"
+    out = tmp_path / "response.json"
+    scan.write_text("{}")
+    fits.write_text("fits")
+    residual.write_text("residual")
+
+    def fake_load(*args):
+        gaia.write_text("catalog")
+        return ({"post_selection_consistency_filtered_candidates": []}, None, None, None, None, None, None)
+
+    gaia.write_text("catalog")
+    identity = response_input_identity(scan, fits, gaia, 1, 0.005, 0.12, 20.0, 160.0, 5.0)
+    out.write_text(json.dumps({
+        "schema": "astro-moving-followup-tracklet-response-v1",
+        "inputs": identity,
+        "velocity_response": {"linearized_sigma_px_day": [1, 1]},
+    }))
+    gaia.unlink()
+    assert not gaia.exists()
+    with mock.patch("moving_followup_response.load_scan_inputs", side_effect=fake_load):
+        payload, recomputed = emit_tracklet_response(scan, fits, gaia, residual, ephemeris, out)
+    assert not recomputed
+    assert payload["inputs"] == identity

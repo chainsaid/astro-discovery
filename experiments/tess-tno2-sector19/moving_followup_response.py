@@ -147,16 +147,19 @@ def emit_tracklet_response(scan_metrics_path, fits_path, gaia_cache_path, residu
     scan_metrics_path = Path(scan_metrics_path)
     fits_path = Path(fits_path)
     out_path = Path(out_path)
+    started = time.time()
+    scan_metrics, _, _, numerator, inverse_variance, weights, context = load_scan_inputs(
+        scan_metrics_path, fits_path, gaia_cache_path, residual_cache_path, ephemeris_cache_dir,
+    )
+    # The Gaia loader may create or replace the cone cache for this field.  Hash
+    # it only after loading so first-run responses and replacement caches are
+    # bound to the catalog actually used below.
     identity = response_input_identity(
         scan_metrics_path, fits_path, gaia_cache_path, candidate_rank,
         velocity_step, velocity_halfwidth, rho_min, rho_max, rho_step,
     )
     if not force and response_artifact_matches(out_path, identity):
         return json.loads(out_path.read_text()), False
-    started = time.time()
-    scan_metrics, _, _, numerator, inverse_variance, weights, context = load_scan_inputs(
-        scan_metrics_path, fits_path, gaia_cache_path, residual_cache_path, ephemeris_cache_dir,
-    )
     detection = production_detection(scan_metrics, candidate_rank=candidate_rank)
     rho_grid = np.arange(float(rho_min), float(rho_max) + float(rho_step) / 2.0, float(rho_step))
     payload = blind_search.json_ready({

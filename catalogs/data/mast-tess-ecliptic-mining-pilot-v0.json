@@ -1,0 +1,37 @@
+{
+  "capabilities": [
+    "tess-ffi-cutout",
+    "ecliptic-mining-pilot"
+  ],
+  "collection": {
+    "approximate_nonoverlapping_unique_area_deg2": 2.443338775445014,
+    "complete_cross_epoch_chain_count": 0,
+    "configured_epoch_count": 30,
+    "consistency_passing_candidate_count": 8,
+    "field_count": 10,
+    "input_bins": 5592,
+    "retained_bins": 4775,
+    "selection_config": "experiments/tess-tno2-sector19/mining-pilot-ecliptic-multiepoch-v0.json",
+    "summary_artifact": "experiments/tess-tno2-sector19/mining-pilot-ecliptic-multiepoch-v0-summary.json"
+  },
+  "coverage": {
+    "dec": 66.56,
+    "end": "2025-09-01",
+    "ra": 270.0,
+    "radius": 105.0,
+    "start": "2018-08-10"
+  },
+  "id": "mast-tess-ecliptic-mining-pilot-v0",
+  "instrument": "TESS",
+  "kind": "data",
+  "limitations": "The coverage circle is a catalog-level envelope for a dispersed ecliptic-grid collection, not a contiguous survey footprint. Raw cutouts are local immutable inputs and are not committed. Fixed-center 85-pixel v0 fields are geometrically incompatible with blind cross-epoch mover linking: scan-domain physical tracks generally leave the fixed fields, so the zero-chain outcome is not controlled non-detection evidence.",
+  "product": "30 quality-selected 85x85 SPOC TESScut cutouts across ten ecliptic-grid fields and three epochs per field",
+  "sources": [
+    "https://github.com/chainsaid/astro-discovery/blob/main/experiments/tess-tno2-sector19/mining-field-selection-ecliptic-pilot-result.json",
+    "https://github.com/chainsaid/astro-discovery/blob/main/experiments/tess-tno2-sector19/mining-pilot-ecliptic-multiepoch-v0.json",
+    "https://github.com/chainsaid/astro-discovery/blob/main/experiments/tess-tno2-sector19/mining-pilot-ecliptic-multiepoch-v0-summary.json",
+    "https://github.com/chainsaid/astro-discovery/blob/main/experiments/tess-tno2-sector19/mining-pilot-fixed-field-cross-epoch-geometry.json"
+  ],
+  "title": "TESS ecliptic mining-pilot cutout collection v0",
+  "usage": "Use as a calibrated negative/geometry diagnostic and as a source of scan, injection, screening, and archive-triage metadata; cite MAST TESScut for the underlying observations."
+}

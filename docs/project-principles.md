@@ -37,7 +37,7 @@ not smoothed over.
 Work proceeds in small, reviewable PRs. The TNO-2 regression must reproduce
 exactly (scan chi2, production-chain ranks) after any change to shared code.
 Large rewrites are prohibited when a small fix achieves the goal. When new data
-is collected or an algorithm is developed, it is cataloged as a versioned
+is collected or an algorithm is developed, it is cataloged as a
 data/method record in the same change.
 
 ## 6. Explicit negative and skipped outcomes

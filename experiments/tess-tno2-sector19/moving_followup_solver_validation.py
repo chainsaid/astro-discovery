@@ -152,10 +152,10 @@ def load_metrics(path):
     return metrics
 
 
-def validate_root_lineage(root, source_manifest_path):
+def validate_root_lineage(root, source_manifest_path, experiment_dir=EXPERIMENT):
     manifest_path = Path(root) / "moving-followup-mosaic-execution-manifest.json"
     manifest = load_json(manifest_path)
-    experiment = manifest_path.resolve().parent.parent
+    experiment = Path(experiment_dir).resolve()
     for scan_row in manifest["scans"]:
         label = scan_row["epoch_label"]
         metrics_path = Path(scan_row["scan_metrics_path"])
@@ -290,11 +290,11 @@ def compare_injection_artifacts(fast_path, strict_path, flux=1.5):
 
 def validate_solver_comparison(fast_root=FAST_ROOT, strict_root=STRICT_ROOT, source_manifest_path=SOURCE_MANIFEST,
                                fast_injection_path=FAST_INJECTION, strict_injection_path=STRICT_INJECTION,
-                               out_path=OUT):
+                               out_path=OUT, experiment_dir=EXPERIMENT):
     fast_root = Path(fast_root)
     strict_root = Path(strict_root)
-    fast_manifest_path, fast_manifest = validate_root_lineage(fast_root, source_manifest_path)
-    strict_manifest_path, strict_manifest = validate_root_lineage(strict_root, source_manifest_path)
+    fast_manifest_path, fast_manifest = validate_root_lineage(fast_root, source_manifest_path, experiment_dir=experiment_dir)
+    strict_manifest_path, strict_manifest = validate_root_lineage(strict_root, source_manifest_path, experiment_dir=experiment_dir)
     fast_scans = scan_row_by_epoch(fast_manifest)
     strict_scans = scan_row_by_epoch(strict_manifest)
     epochs = {}
@@ -366,6 +366,7 @@ def main(argv=None):
     parser.add_argument("--fast-injection", type=Path, default=FAST_INJECTION)
     parser.add_argument("--strict-injection", type=Path, default=STRICT_INJECTION)
     parser.add_argument("--out", type=Path, default=OUT)
+    parser.add_argument("--experiment-dir", type=Path, default=EXPERIMENT)
     args = parser.parse_args(argv)
     payload = validate_solver_comparison(
         fast_root=args.fast_root,
@@ -374,6 +375,7 @@ def main(argv=None):
         fast_injection_path=args.fast_injection,
         strict_injection_path=args.strict_injection,
         out_path=args.out,
+        experiment_dir=args.experiment_dir,
     )
     print(json.dumps(payload["summary"], sort_keys=True))
 

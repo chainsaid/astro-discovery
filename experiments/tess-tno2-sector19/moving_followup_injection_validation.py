@@ -22,6 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import blind_search
 import moving_followup as mf
+from cross_tile_followup import DetectorTile, assemble_union, prepare_union_likelihood, read_tile_lineage
 from curve_injection_recovery import (
     ScanArgs,
     best_injection_match,
@@ -33,7 +34,7 @@ from curve_injection_recovery import (
 )
 from cross_epoch_injection_recovery import centers_coverage_fraction, tangent_rate_from_pixel_velocity
 from gaia_pilot import load_residuals, quality_bins
-from matched_filter_scan import prepare_matched_filter_frames
+from matched_filter_scan import prepare_matched_filter_frames, run_exact_scan, summarize_matched_scan
 from moving_followup_execution_validation import load_ephemeris_from_scan_caches
 from moving_followup_link import (
     deduplicate_window_candidates,
@@ -55,7 +56,7 @@ OUT = EXPERIMENT / "moving-followup-injection-validation.json"
 
 
 def load_scan_state(fits_path, metrics_path, workdir, label, epoch_label, window_index=None,
-                    gaia_cache_name="gaia-cache.ecsv"):
+                    gaia_cache_name="gaia-cache.ecsv", bind_cadences=False):
     scan_metrics = json.loads(Path(metrics_path).read_text())
     validate_scan_fits_lineage(scan_metrics, fits_path)
     settings = reconstruction_settings(metrics_path)
@@ -81,7 +82,14 @@ def load_scan_state(fits_path, metrics_path, workdir, label, epoch_label, window
     )
     if settings["noise_scale_factor"] is None:
         raise ValueError(f"{metrics_path}: scan metrics lack noise_calibration.noise_scale_factor")
+    lineage = {}
+    if bind_cadences:
+        detector, origin_xy, groups = read_tile_lineage(
+            fits_path, settings["bin_hours"], use_bins, tm,
+        )
+        lineage = {"detector": detector, "origin_xy": origin_xy, "cadence_groups": groups}
     return {
+        **lineage,
         "label": label,
         "epoch_label": epoch_label,
         "window_index": window_index,
@@ -109,7 +117,7 @@ def validate_manifest_scan_row(scan_row, metrics_path):
 
 
 def _load_followup_state(job):
-    acquisition, plan, scan_row = job
+    acquisition, plan, scan_row, bind_cadences = job
     label = scan_row["epoch_label"]
     window_index = int(scan_row["window_index"])
     metrics_path = Path(scan_row["scan_metrics_path"])
@@ -119,27 +127,46 @@ def _load_followup_state(job):
     validate_acquisition_lineage(
         acquisition, plan, scan_metrics, acquisition["fits_path"], label, window_index,
     )
+    if label not in ("s59", "s73") or int(scan_metrics["sector"]) != int(label[1:]):
+        raise ValueError("followup window belongs to a different observation epoch")
     return load_scan_state(
         acquisition["fits_path"], metrics_path, workdir,
-        f"{label}-window{window_index}", label, window_index=window_index,
+        f"{label}-window{window_index}", label, window_index=window_index, bind_cadences=bind_cadences,
     )
 
 
-def load_states():
-    plan = json.loads(PLAN.read_text())
-    manifest = json.loads(MANIFEST.read_text())
+def load_states(plan_path=PLAN, manifest_path=MANIFEST, discovery_fits=DISCOVERY_FITS,
+                discovery_scan=DISCOVERY_SCAN, discovery_workdir=EXPERIMENT, bind_cadences=False):
+    plan = json.loads(plan_path.read_text())
+    manifest = json.loads(manifest_path.read_text())
+    if manifest.get("plan_sha256") != sha256_file(plan_path):
+        raise ValueError("moving-followup execution manifest does not match the current plan artifact")
     acquisitions = {
         (row["epoch_label"], int(row["window_index"])): row
         for row in manifest["acquisitions"]
     }
     scan_rows = sorted(manifest["scans"], key=lambda row: (row["epoch_label"], int(row["window_index"])))
+    keys = [(row["epoch_label"], int(row["window_index"])) for row in scan_rows]
+    expected_keys = {
+        (label, int(window["window_index"]))
+        for label, epoch in plan["epochs"].items() for window in epoch["windows"]
+    }
+    if (set(keys) != expected_keys or len(keys) != len(expected_keys)
+            or set(acquisitions) != expected_keys or len(manifest["acquisitions"]) != len(expected_keys)):
+        raise ValueError("execution manifest does not contain exactly the planned followup windows")
+    if plan["scan_metrics_sha256"]["s19"] != sha256_file(discovery_scan):
+        raise ValueError("discovery scan must match the followup plan")
+    discovery_metrics = json.loads(discovery_scan.read_text())
+    if (plan["discovery_fits_sha256"] != discovery_metrics.get("fits_sha256")
+            or int(discovery_metrics["sector"]) != 19):
+        raise ValueError("discovery FITS lineage does not match the Sector 19 followup plan")
     jobs = [
-        (acquisitions[(row["epoch_label"], int(row["window_index"]))], plan, row)
+        (acquisitions[(row["epoch_label"], int(row["window_index"]))], plan, row, bind_cadences)
         for row in scan_rows
     ]
     with ProcessPoolExecutor(max_workers=min(6, len(jobs) + 1)) as executor:
         discovery_future = executor.submit(
-            load_scan_state, DISCOVERY_FITS, DISCOVERY_SCAN, EXPERIMENT, "s19", "s19",
+            load_scan_state, discovery_fits, discovery_scan, discovery_workdir, "s19", "s19",
             None, "gaia-dr3-cache.ecsv",
         )
         followup = list(executor.map(_load_followup_state, jobs))
@@ -279,9 +306,13 @@ def annotate_correct_path_searchability(correct_path, state, x, y):
 
 def scan_injected_state(state, track, total_flux, use_gpu=True):
     centers_x, centers_y = physical_track_centers(state, track)
-    injected_raw = state["raw_flux"] + pixel_integrated_gaussian(
-        state["raw_flux"].shape[1:], centers_x, centers_y, float(total_flux),
-    )
+    injected_residuals = state["raw_flux"] - state["static_models"]
+    if total_flux != 0.0:
+        injected_residuals = (
+            state["raw_flux"] + pixel_integrated_gaussian(
+                state["raw_flux"].shape[1:], centers_x, centers_y, float(total_flux),
+            ) - state["static_models"]
+        )
     injection_meta = {
         "x_range": [float(np.min(centers_x)), float(np.max(centers_x))],
         "y_range": [float(np.min(centers_y)), float(np.max(centers_y))],
@@ -290,7 +321,7 @@ def scan_injected_state(state, track, total_flux, use_gpu=True):
     ScanArgs.margin = int(state["settings"]["margin"])
     ScanArgs.cpu = not use_gpu
     summary, numerator, inverse_variance, weights, _ = scan_residuals(
-        injected_raw - state["static_models"], state["tm"], state["context"], state["noise_scale_factor"],
+        injected_residuals, state["tm"], state["context"], state["noise_scale_factor"],
         filter_sigma=state["settings"]["filter_sigma"],
     )
     # Random-path consistency calibration does not reorder or filter candidates
@@ -313,6 +344,83 @@ def scan_injected_state(state, track, total_flux, use_gpu=True):
         "inverse_variance": inverse_variance,
         "weights": weights,
     }
+
+
+def build_followup_union(states, track=None, flux=0.0):
+    """Keep the acquired footprint fixed; only injections may use track truth."""
+    tiles = []
+    for state in states:
+        residuals = state["raw_flux"] - state["static_models"]
+        if flux != 0.0:
+            cx, cy = physical_track_centers(state, track)
+            residuals += pixel_integrated_gaussian(residuals.shape[1:], cx, cy, flux)
+        tiles.append(DetectorTile(
+            key=state["label"], detector=state["detector"], origin_xy=state["origin_xy"],
+            wcs=state["wcs"], cadence_groups=state["cadence_groups"], times=state["tm"],
+            residuals=residuals,
+        ))
+    # Let reference seeds reach the acquired edges and just outside the
+    # bounding box. Only the coverage along each full path qualifies it.
+    return assemble_union(tiles, padding=8)
+
+
+def prepare_followup_union_state(states, ephemeris):
+    if not states:
+        raise ValueError("no cutouts for the requested followup epoch")
+    base = states[0]
+    settings = {**base["settings"], "margin": 1}
+    keys = ("bin_hours", "filter_sigma", "velocity_step", "min_speed", "max_speed",
+            "parallactic_cone_deg", "ephemeris_step_hours", "oriented_velocity_grid",
+            "calibrate_candidates")
+    if any(any(tile["settings"][key] != settings[key] for key in keys) for tile in states):
+        raise ValueError("same-epoch tiles use different followup scan settings")
+    mosaic = build_followup_union(states)
+    _, null_ivar, weights, _ = prepare_union_likelihood(
+        mosaic.residuals, mosaic.times, settings["filter_sigma"],
+    )
+    context = exact_context(
+        mosaic.wcs, mosaic.residuals.shape[1:], mosaic.times, weights, None,
+        reference_epoch=base["reference_epoch_btjd"],
+        observer_position_at=ephemeris.position_equatorial,
+        **{key: settings[key] for key in ("velocity_step", "min_speed", "max_speed",
+            "parallactic_cone_deg", "ephemeris_step_hours", "oriented_velocity_grid")},
+    )
+    metrics = {
+        "mode": "experimental detector-union followup; no production significance",
+        "reference_epoch_btjd": context["reference_epoch"],
+        "exact_observer_path": context["observer_path"].summary,
+        "pixel_scale_deg": blind_search.pixel_scale_deg(mosaic.wcs, mosaic.residuals.shape[1:]),
+        "cutout_shape": list(mosaic.residuals.shape[1:]),
+        "time_offset_range_days": [float(context["tau"].min()), float(context["tau"].max())],
+    }
+    return {
+        "label": base["epoch_label"] + "-union", "epoch_label": base["epoch_label"],
+        "window_index": None, "settings": settings, "wcs": mosaic.wcs, "tm": mosaic.times,
+        "cadence_groups": mosaic.cadence_groups,
+        "tess_ephemeris": ephemeris, "reference_epoch_btjd": context["reference_epoch"],
+        "context": context, "scan_metrics": metrics, "null_inverse_variance": null_ivar,
+    }
+
+
+def scan_followup_union(states, union_state, track=None, flux=0.0, use_gpu=True):
+    mosaic = build_followup_union(states, track, flux)
+    if mosaic.cadence_groups != union_state["cadence_groups"] or not np.array_equal(mosaic.times, union_state["tm"]):
+        raise ValueError("union cadence grid changed after null preparation")
+    settings = union_state["settings"]
+    numerator, ivar, weights, _ = prepare_union_likelihood(
+        mosaic.residuals, mosaic.times, settings["filter_sigma"],
+    )
+    context = union_state["context"]
+    n_pixels = int(np.prod(mosaic.residuals.shape[1:]))
+    chunk_size = max(1, min(128, 2_000_000 // n_pixels))
+    options = argparse.Namespace(cpu=not use_gpu, margin=settings["margin"], gpu_chunk_size=chunk_size)
+    scanned = run_exact_scan(
+        numerator, ivar, weights, context["tau"], context["vxs"], context["vys"],
+        context["dx_offsets"], context["dy_offsets"], options,
+    )
+    summary = summarize_matched_scan(scanned, context["vxs"], context["vys"], context["domain"])
+    rows = uncalibrated_candidate_rows(summary, limit=settings["calibrate_candidates"])
+    return rows, summary
 
 
 def annotate_candidates(rows, state, scan_metrics, tangent_reference):
@@ -419,7 +527,7 @@ def expected_physical_scan_trial(state, track):
     tau = np.asarray(state["context"]["tau"], dtype=float)
     weights = np.asarray(state["context"]["weights"], dtype=float)
     positive = center_positive_mask(
-        state["null_inverse_variance"], centers_x, centers_y, state["raw_flux"].shape[1:],
+        state["null_inverse_variance"], centers_x, centers_y, state["null_inverse_variance"].shape[1:],
     )
     fit_weights = weights * positive.astype(float)
     if np.sum(fit_weights) <= 0.0:
@@ -488,7 +596,7 @@ def assess_chain_against_track(chain, discovery_candidate, discovery_scan_truth,
         selected_candidate = match["candidate"]
         state = next(
             row for row in followup_states
-            if row["epoch_label"] == label and int(row["window_index"]) == int(selected_candidate["window_index"])
+            if row["epoch_label"] == label and row["window_index"] == selected_candidate["window_index"]
         )
         prediction = propagate_physical_at_epoch(track, state, state["reference_epoch_btjd"])
         position_error = float(np.hypot(selected_candidate["x"] - prediction["x"], selected_candidate["y"] - prediction["y"]))
@@ -530,16 +638,33 @@ def main():
     parser.add_argument("--position-sigma-px", type=float, default=5.0)
     parser.add_argument("--velocity-sigma-px-day", type=float, default=0.02)
     parser.add_argument("--cpu", action="store_true")
-    parser.add_argument("--out", type=Path, default=OUT)
+    parser.add_argument("--plan", type=Path, default=PLAN)
+    parser.add_argument("--manifest", type=Path, default=MANIFEST)
+    parser.add_argument("--discovery-fits", type=Path, default=DISCOVERY_FITS)
+    parser.add_argument("--discovery-scan", type=Path, default=DISCOVERY_SCAN)
+    parser.add_argument("--discovery-workdir", type=Path, default=EXPERIMENT)
+    parser.add_argument("--followup-search", choices=("per-window", "cross-tile"),
+                        help="comparison modes scan the same full footprint, without injection-truth window selection")
+    parser.add_argument("--followup-candidate-limit", type=int, default=10,
+                        help="same epoch-level candidate budget for both comparison modes")
+    parser.add_argument("--out", type=Path)
     args = parser.parse_args()
+    custom = (args.plan, args.manifest, args.discovery_fits, args.discovery_scan, args.discovery_workdir)
+    defaults = (PLAN, MANIFEST, DISCOVERY_FITS, DISCOVERY_SCAN, EXPERIMENT)
+    if (args.followup_search or custom != defaults) and (args.out is None or args.out.resolve() == OUT.resolve()):
+        parser.error("use a separate --out for a comparison mode or custom inputs")
+    if args.followup_candidate_limit <= 0:
+        parser.error("--followup-candidate-limit must be positive")
+    args.out = args.out or OUT
+
     started = time.time()
-    plan, _, states = load_states()
+    plan, _, states = load_states(*custom, bind_cadences=args.followup_search == "cross-tile")
     discovery_state = states[0]
     chain_metrics = json.loads(CHAIN.read_text())
     tangent_reference = chain_metrics["tangent_reference"]
     scan_sources = [(
         state["scan_metrics"],
-        state["metrics_path"].resolve().parent.parent / "tess-ephemeris-cache" if state["epoch_label"] != "s19" else EXPERIMENT / "tess-ephemeris-cache",
+        state["metrics_path"].resolve().parent.parent / "tess-ephemeris-cache" if state["epoch_label"] != "s19" else args.discovery_workdir / "tess-ephemeris-cache",
     ) for state in states]
     ephemeris = load_ephemeris_from_scan_caches(scan_sources, step_hours=3.0)
     for state in states:
@@ -550,9 +675,18 @@ def main():
     )
     prepare_track_orbits(tracks, states)
     followup_states = [state for state in states if state["epoch_label"] != "s19"]
+    states_by_epoch = {
+        label: [state for state in followup_states if state["epoch_label"] == label]
+        for label in ("s59", "s73")
+    }
+    union_states = {
+        label: prepare_followup_union_state(epoch_tiles, ephemeris)
+        for label, epoch_tiles in states_by_epoch.items()
+    } if args.followup_search == "cross-tile" else {}
     fluxes = list(args.flux or [0.8, 1.5])
     flux_rows = []
     use_gpu = not args.cpu
+    null_union_rows = {}
     for flux in fluxes:
         trial_rows = []
         for track in tracks:
@@ -664,15 +798,33 @@ def main():
             epoch_position_detection = {"s59": False, "s73": False}
             epoch_correct_path_summary = {"s59": {}, "s73": {}}
             candidates_by_epoch = {}
+            selection_states = list(union_states.values()) if union_states else followup_states
             scan_maps = {}
             wcs_maps = {}
             for label in ("s59", "s73"):
                 epoch_candidates = []
                 scan_maps[label] = discovery_state["scan_metrics"]
                 wcs_maps[label] = discovery_state["wcs"]
+                if union_states:
+                    state = union_states[label]
+                    if flux == 0.0 and label in null_union_rows:
+                        rows = null_union_rows[label]
+                    else:
+                        rows, _ = scan_followup_union(states_by_epoch[label], state, track, flux, use_gpu)
+                        rows = rows[:args.followup_candidate_limit]
+                        if flux == 0.0:
+                            null_union_rows[label] = rows
+                    # Ground truth is only inspected after candidate selection.
+                    truth = expected_physical_scan_trial(state, track)
+                    epoch_correct_detection[label] = best_injection_match(rows, truth)[0] is not None
+                    epoch_position_detection[label] = best_position_match(rows, truth) is not None
+                    candidates_by_epoch[label] = annotate_candidates(
+                        rows, state, state["scan_metrics"], tangent_reference,
+                    )
+                    continue
                 for state in [row for row in followup_states if row["epoch_label"] == label]:
                     is_positive = any(state["label"] == positive["label"] for positive in scan_states.get(label, []))
-                    if is_positive:
+                    if is_positive or args.followup_search == "per-window":
                         scanned = scan_injected_state(state, track, flux, use_gpu=use_gpu)
                         rows = scanned["rows"]
                         scan_metrics = scanned["scan_metrics"]
@@ -725,6 +877,20 @@ def main():
                         scan_metrics = state["scan_metrics"]
                     epoch_candidates.extend(annotate_candidates(rows, state, scan_metrics, tangent_reference))
                 candidates_by_epoch[label] = deduplicate_window_candidates(epoch_candidates)
+                if args.followup_search == "per-window":
+                    candidates_by_epoch[label] = candidates_by_epoch[label][:args.followup_candidate_limit]
+                    truth_by_window = {
+                        state["window_index"]: expected_physical_scan_trial(state, track)
+                        for state in states_by_epoch[label]
+                    }
+                    epoch_correct_detection[label] = any(
+                        best_injection_match([row], truth_by_window[row["window_index"]])[0] is not None
+                        for row in candidates_by_epoch[label]
+                    )
+                    epoch_position_detection[label] = any(
+                        best_position_match([row], truth_by_window[row["window_index"]]) is not None
+                        for row in candidates_by_epoch[label]
+                    )
 
             for discovery_candidate in injected_scan["rows"]:
                 try:
@@ -734,7 +900,7 @@ def main():
                         ephemeris, tangent_reference, plan["rho_grid_au"],
                     )
                     assessment = assess_chain_against_track(
-                        chain, discovery_candidate, scan_truth, track, followup_states,
+                        chain, discovery_candidate, scan_truth, track, selection_states,
                     )
                     assessment["discovery_candidate"] = compact_candidate(discovery_candidate)
                     chain_assessments.append(assessment)
@@ -802,6 +968,11 @@ def main():
                 "epoch_position_errors_px": epoch_position_errors,
                 "epoch_velocity_errors_px_day": epoch_velocity_errors,
                 "window_scan_diagnostics": window_scan_diagnostics,
+                **({"followup_candidates": {
+                    label: [{**compact_candidate(row), "ra_deg": row["ra_deg"], "dec_deg": row["dec_deg"]}
+                            for row in rows]
+                    for label, rows in candidates_by_epoch.items()
+                }} if args.followup_search else {}),
                 "chain_assessments": chain_assessments,
                 "best_chain_assessment": best_chain_assessment,
                 "correct_chain_count": len(correct_chain_assessments),
@@ -856,10 +1027,20 @@ def main():
         "schema": "astro-moving-followup-injection-validation-v1",
         "generated_by": "experiments/tess-tno2-sector19/moving_followup_injection_validation.py",
         "inputs": {
-            "plan_sha256": sha256_file(PLAN),
-            "manifest_sha256": sha256_file(MANIFEST),
-            "discovery_scan_sha256": sha256_file(DISCOVERY_SCAN),
+            "plan_sha256": sha256_file(args.plan),
+            "manifest_sha256": sha256_file(args.manifest),
+            "discovery_scan_sha256": sha256_file(args.discovery_scan),
         },
+        **({"followup_search": args.followup_search,
+            "followup_candidate_limit": args.followup_candidate_limit,
+            "union_geometry": {label: {
+                "cutout_shape": state["scan_metrics"]["cutout_shape"],
+                "unique_binned_exposures": len(state["tm"]),
+                "reference_epoch_btjd": state["reference_epoch_btjd"],
+                "wcs": dict(state["wcs"].to_header()),
+            } for label, state in union_states.items()},
+            "selection_semantics": "all acquired windows, no truth-selected search regions; raw S/N is not calibrated"}
+           if args.followup_search else {}),
         "trials": int(args.trials),
         "seed": int(args.seed),
         "position_sigma_px": float(args.position_sigma_px),
@@ -873,8 +1054,12 @@ def main():
             "injection trials are a TNO-2-neighborhood conditional population with explicitly configured position/velocity scatter, not a calibrated discovery posterior or full TNO population",
             "the real TNO-2 object remains in the image backgrounds; injected trials measure detectability in that contaminated neighborhood rather than isolated-object sensitivity or a clean negative-control population",
             "the followup acquisition plan is the fixed TNO-2 regression plan; the harness measures scan/link completeness conditional on that geometry and does not yet test closed-loop per-detection response propagation or replanning",
-            "scanning uses exact production scan settings on real image backgrounds with static Gaia/ePSF coefficients frozen at null-image values; scans are evaluated in memory rather than written as immutable production FITS/scan artifacts",
-            "followup windows with neither center coverage nor edge-deposited injection flux above a 1e-6 peak-flux threshold are represented by existing null scan candidates; edge-only injections above that threshold are scanned explicitly",
+            "scans on real backgrounds are evaluated in memory with static Gaia/ePSF coefficients frozen at null-image values; they are not immutable production detections",
+            *(["cross-tile mode uses a new footprint-wide cleaning and quality weighting; compare matched backgrounds and false candidates before interpreting raw S/N or recovery metrics"]
+              if args.followup_search == "cross-tile" else []),
+            ("comparison modes scan all acquired cutouts, regardless of truth; --flux 0 uses the unchanged real background, not an object-free false-alarm calibration"
+             if args.followup_search else
+             "followup windows with neither center coverage nor edge-deposited injection flux above a 1e-6 peak-flux threshold are represented by existing null scan candidates; edge-only injections above that threshold are scanned explicitly"),
             "per-window random-path consistency calibration is not recomputed for injected scans because it does not reorder or filter candidates in the hierarchical linker; rows carry unknown/false consistency and link completeness is measured through raw production scan ordering",
             "epoch union coverage is exact only when same-epoch windows share the scan time grid, as they do in the validated moving-followup execution",
             "the production end-to-end metric uses the best-scoring truth-free chain among the top scan candidates; injected truth is used only after selection to decide correctness, while conditional link recovery additionally isolates the chain seeded by the truth-matched discovery detection",

@@ -47,17 +47,19 @@ def reconstruct_static_models(source, coefficients):
     return (pixel_a @ coefficients.T).T.reshape((-1, *source.flux.shape[1:]))
 
 
-def exact_context(wcs, shape, tm, weights, ephemeris_cache, cache_only=True, velocity_step=0.04, reference_epoch=None, min_speed=1.0, max_speed=6.0, parallactic_cone_deg=30.0, ephemeris_step_hours=3.0, oriented_velocity_grid=False):
+def exact_context(wcs, shape, tm, weights, ephemeris_cache, cache_only=True, velocity_step=0.04, reference_epoch=None, min_speed=1.0, max_speed=6.0, parallactic_cone_deg=30.0, ephemeris_step_hours=3.0, oriented_velocity_grid=False, observer_position_at=None):
     reference_epoch = float(np.median(tm)) if reference_epoch is None else float(reference_epoch)
     tau = tm - reference_epoch
     reference_jd = reference_epoch + 2457000.0
-    half_span = float(np.max(np.abs(tau)) + 1.0)
-    ephemeris = TessEphemeris.load(
-        reference_jd - half_span, reference_jd + half_span,
-        cache_dir=ephemeris_cache, cache_only=cache_only, step_hours=ephemeris_step_hours,
-    )
+    if observer_position_at is None:
+        half_span = float(np.max(np.abs(tau)) + 1.0)
+        ephemeris = TessEphemeris.load(
+            reference_jd - half_span, reference_jd + half_span,
+            cache_dir=ephemeris_cache, cache_only=cache_only, step_hours=ephemeris_step_hours,
+        )
+        observer_position_at = ephemeris.position_equatorial
     geometry = blind_search.parallax_geometry(
-        wcs, reference_epoch, shape, observer_position_at=ephemeris.position_equatorial,
+        wcs, reference_epoch, shape, observer_position_at=observer_position_at,
         fit_offsets=tau, fit_weights=weights,
     )
     pixel_scale = blind_search.pixel_scale_deg(wcs, shape)
@@ -77,7 +79,7 @@ def exact_context(wcs, shape, tm, weights, ephemeris_cache, cache_only=True, vel
     speeds = np.hypot(vxs, vys)
     distances = np.array([blind_search.circular_distance_from_speed(speed, pixel_scale) for speed in speeds])
     observer_path = blind_search.SectorObserverPath(
-        wcs, reference_epoch, shape, tau, weights, observer_position_at=ephemeris.position_equatorial,
+        wcs, reference_epoch, shape, tau, weights, observer_position_at=observer_position_at,
     )
     dx_offsets, dy_offsets = observer_path.trial_offsets(tau, distances)
     return {

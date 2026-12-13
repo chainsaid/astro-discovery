@@ -59,6 +59,18 @@ def sha256_file(path):
         return hashlib.file_digest(f, "sha256").hexdigest()
 
 
+def tess_bin_groups(time, bin_hours, min_frames_per_bin=3):
+    """Original row indices for the time bins used by the cutout scanner."""
+    if not len(time) or not np.isfinite(time).all():
+        raise ValueError("no usable finite exposure times")
+    if not np.isfinite(bin_hours) or bin_hours <= 0:
+        raise ValueError("bin hours must be positive")
+    index = np.floor((time - time.min()) * 24.0 / bin_hours).astype(int)
+    order = np.argsort(index, kind="stable")
+    starts = np.flatnonzero(np.diff(index[order])) + 1
+    return [group for group in np.split(order, starts) if len(group) >= min_frames_per_bin]
+
+
 def load_tess_cutout(path, bin_hours=3.0, min_frames_per_bin=3):
     """Read a TESScut FITS file and average quality-selected rows in time bins."""
     with fits.open(path) as hdul:
@@ -71,12 +83,9 @@ def load_tess_cutout(path, bin_hours=3.0, min_frames_per_bin=3):
             time = np.asarray(data["TIME"][use] - data["TIMECORR"][use], float)
         else:
             time = np.asarray(data["TIME"][use], float)
-    if not len(time):
-        raise ValueError("no quality-selected finite exposures")
-    bin_index = np.floor((time - time.min()) * 24.0 / bin_hours).astype(int)
-    groups = [g for g in np.unique(bin_index) if np.count_nonzero(bin_index == g) >= min_frames_per_bin]
-    binned_time = np.array([time[bin_index == g].mean() for g in groups])
-    binned_flux = np.array([flux[bin_index == g].mean(axis=0) for g in groups], dtype="f4")
+    groups = tess_bin_groups(time, bin_hours, min_frames_per_bin)
+    binned_time = np.array([time[group].mean() for group in groups])
+    binned_flux = np.array([flux[group].mean(axis=0) for group in groups], dtype="f4")
     meta = {
         "rows_read": int(use.size),
         "rows_quality_selected": int(use.sum()),

@@ -15,6 +15,7 @@ from moving_followup_batch import (
     production_candidate_ranks,
     run_candidate_batch,
     scan_reuse_outcome_from_payload,
+    merge_scan_derived_pixel_scales,
     select_candidate_ranks,
     validate_target_scan_epoch_consistency,
 )
@@ -211,3 +212,11 @@ def test_target_scan_epoch_consistency_rejects_pixel_scale_mismatch():
             {"s61": {"sector": 61, "reference_epoch_btjd": 10.0, "pixel_scale_deg": 0.006}},
             {"s61": {"sector": 61, "reference_epoch_btjd": 10.0, "pixel_scale_deg": 0.005}},
         )
+
+
+def test_scan_derived_pixel_scale_fills_explicit_target_epoch():
+    merged = merge_scan_derived_pixel_scales(
+        {"s61": {"sector": 61, "reference_epoch_btjd": 10.0}},
+        {"s61": {"sector": 61, "reference_epoch_btjd": 10.0, "pixel_scale_deg": 0.0057}},
+    )
+    assert merged["s61"]["pixel_scale_deg"] == 0.0057

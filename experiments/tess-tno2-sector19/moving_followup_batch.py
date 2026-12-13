@@ -172,6 +172,20 @@ def canonical_target_epochs(target_epochs):
     }
 
 
+def merge_scan_derived_pixel_scales(target_epochs, scan_derived_epochs):
+    """Fill omitted explicit target scales from the matching scan metrics."""
+    if target_epochs is None or scan_derived_epochs is None:
+        return target_epochs
+    merged = dict(target_epochs)
+    for label, derived in scan_derived_epochs.items():
+        explicit = merged.get(label)
+        if explicit is not None and explicit.get("pixel_scale_deg") is None:
+            explicit = dict(explicit)
+            explicit["pixel_scale_deg"] = derived.get("pixel_scale_deg")
+            merged[label] = explicit
+    return merged
+
+
 def validate_target_scan_epoch_consistency(target_epochs, scan_derived_epochs):
     if target_epochs is None or scan_derived_epochs is None:
         return
@@ -210,6 +224,7 @@ def run_candidate_batch(output_root=DEFAULT_BATCH_OUTPUT_ROOT, discovery_scan_pa
     ranks = select_candidate_ranks(scan_metrics, requested=candidate_ranks, max_candidates=max_candidates)
     scan_derived_epochs = scan_derived_target_epochs(target_scan_specs) if target_scan_specs else None
     validate_target_scan_epoch_consistency(target_epochs, scan_derived_epochs)
+    target_epochs = merge_scan_derived_pixel_scales(target_epochs, scan_derived_epochs)
     if target_epochs is None and scan_derived_epochs is not None:
         target_epochs = scan_derived_epochs
     if target_epochs is None:

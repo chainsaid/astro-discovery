@@ -56,6 +56,7 @@ def compact_epoch_match(match):
 def load_control_inputs(scan_unit, plan_path=PLAN):
     chain_metrics = json.loads(CHAIN.read_text())
     tangent_reference = chain_metrics["tangent_reference"]
+    plan = json.loads(Path(plan_path).read_text())
     if scan_unit == "mosaic":
         manifest, candidates_by_epoch, target_scans, target_wcs, scan_hashes, scan_sources, scan_unit_metadata, wcs_consistency = load_mosaic_candidates(
             MOSAIC_MANIFEST, SOURCE_MANIFEST, tangent_reference,
@@ -66,14 +67,13 @@ def load_control_inputs(scan_unit, plan_path=PLAN):
         }
         scan_unit_metadata = {"mosaic_shapes": scan_unit_metadata, "wcs_consistency": wcs_consistency}
     elif scan_unit == "tile":
-        manifest, candidates_by_epoch, target_scans, target_wcs, scan_hashes, scan_sources = load_execution_candidates(
-            TILE_MANIFEST, tangent_reference,
+        manifest, candidates_by_epoch, target_scans, target_wcs, scan_hashes, _raw_counts, scan_sources = load_execution_candidates(
+            TILE_MANIFEST, plan, tangent_reference,
         )
         inputs = {"manifest_sha256": sha256_file(TILE_MANIFEST)}
         scan_unit_metadata = {}
     else:
         raise ValueError(f"unknown scan unit {scan_unit!r}")
-    plan = json.loads(Path(plan_path).read_text())
     return plan, manifest, candidates_by_epoch, target_scans, target_wcs, scan_hashes, scan_sources, inputs, scan_unit_metadata
 
 

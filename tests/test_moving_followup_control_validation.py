@@ -4,6 +4,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "experiments" / "tess-tno2-sector19"))
 
+import moving_followup_control_validation as control_validation  # noqa: E402
 from moving_followup_control_validation import compact_control_candidate  # noqa: E402
 
 
@@ -35,3 +36,18 @@ def test_mosaic_control_artifact_separates_rank1_from_nonrank1_controls():
     assert summary["rank1_to_best_nonrank1_score_ratio"] > 200.0
     assert len(summary["nonrank1_scores"]) == 9
     assert any("not yet a calibrated global detection statistic" in row for row in artifact["limitations"])
+
+
+def test_tile_control_inputs_pass_plan_and_unpack_execution_loader(monkeypatch):
+    calls = []
+
+    def fake_loader(manifest, plan, tangent_reference):
+        calls.append((manifest, plan, tangent_reference))
+        return {"artifact_type": "execution"}, {"s59": []}, {"s59": {}}, {"s59": None}, {"s59": []}, {"s59": 0}, []
+
+    monkeypatch.setattr(control_validation, "load_execution_candidates", fake_loader)
+    result = control_validation.load_control_inputs("tile")
+    assert len(calls) == 1
+    assert calls[0][1]["rho_grid_au"]
+    assert result[1]["artifact_type"] == "execution"
+    assert result[2] == {"s59": []}

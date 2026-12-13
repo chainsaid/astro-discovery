@@ -41,3 +41,4 @@ experiments/tess-tno2-sector19/orbit-state-posterior-joint-extendedps1-imageleve
 # Mining pilot working artifacts
 experiments/tess-tno2-sector19/mining-runs/
 mining-runs/
+experiments/tess-tno2-sector19/moving-followup-execution-test/

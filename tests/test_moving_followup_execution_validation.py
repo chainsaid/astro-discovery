@@ -81,3 +81,25 @@ def test_ephemeris_loader_uses_each_scan_cache_without_duplicate_windows(tmp_pat
     assert len(calls) == 2
     assert calls[0][2:] == (3.0, True)
     assert len(ephemeris.segments) == 2
+
+
+def test_ephemeris_loader_retains_distinct_window_spans(tmp_path, monkeypatch):
+    import moving_followup_execution_validation as validation
+
+    calls = []
+
+    def fake_load_windows(windows, cache_dir, step_hours, cache_only):
+        calls.append(list(windows))
+        class Loaded:
+            segments = [("segment", windows[0])]
+        return Loaded()
+
+    monkeypatch.setattr(validation.TessEphemeris, "load_windows", fake_load_windows)
+    narrow = {"reference_epoch_btjd": 2000.0, "time_offset_range_days": [-1.0, 1.0]}
+    wide = {"reference_epoch_btjd": 2000.0, "time_offset_range_days": [-2.0, 2.0]}
+    ephemeris = load_ephemeris_from_scan_caches([
+        (narrow, tmp_path / "window0" / "tess-ephemeris-cache"),
+        (wide, tmp_path / "window1" / "tess-ephemeris-cache"),
+    ])
+    assert len(calls) == 2
+    assert len(ephemeris.segments) == 2

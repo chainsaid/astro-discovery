@@ -87,3 +87,44 @@ def test_acquisition_match_accepts_equivalent_scalar_and_rectangular_shape(tmp_p
     sidecar = tmp_path / "acquisition.json"
     execution.write_acquisition_sidecar(inputs, 59, fits, sidecar)
     assert execution.acquisition_matches(sidecar, dict(inputs, size_px=[85, 85]), 59, fits)
+
+
+def test_execute_plan_external_plan_does_not_move_scanner_directory(tmp_path, monkeypatch):
+    import json
+
+    plan = tmp_path / "external" / "plan.json"
+    plan.parent.mkdir()
+    plan.write_text(json.dumps({
+        "epochs": {"s59": {"cutout_size_px": 85, "windows": [{"window_index": 0, "center_ra_deg": 1.0, "center_dec_deg": 2.0}]}},
+    }))
+    output = tmp_path / "out"
+    seen = []
+
+    def fake_acquire(window, epoch_label, output_root, sector, size_px):
+        return {
+            "epoch_label": epoch_label,
+            "window_index": window["window_index"],
+            "fits_path": str(output_root / "cutout.fits"),
+            "sidecar_path": str(output_root / "acquisition.json"),
+            "fits_sha256": "f" * 64,
+            "fits_bytes": 1,
+            "inputs": {},
+        }
+
+    def fake_scan(experiment_dir, acquisition, output_root, python_executable, scan_args):
+        seen.append(Path(experiment_dir).resolve())
+        return {
+            "epoch_label": acquisition["epoch_label"],
+            "window_index": acquisition["window_index"],
+            "scan_metrics_path": str(output_root / "scan" / "matched-filter-scan-metrics.json"),
+            "scan_metrics_sha256": "0" * 64,
+            "fits_sha256": acquisition["fits_sha256"],
+            "epsf_solver": "test",
+            "consistency_filtered_count": 0,
+        }
+
+    monkeypatch.setattr(execution, "acquire_window", fake_acquire)
+    monkeypatch.setattr(execution, "run_scan", fake_scan)
+    execution.execute_plan(plan, output, {"s59": 59}, acquire_workers=1, scan_workers=1)
+    assert seen == [Path(execution.__file__).resolve().parent]
+    assert seen[0] != plan.parent.resolve()

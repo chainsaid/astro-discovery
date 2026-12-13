@@ -286,9 +286,11 @@ def parse_sectors(values):
     return sectors
 
 
-def execute_plan(plan_path, output_root, sectors, acquire_workers=2, scan_workers=1, python_executable=None, scan_args=None):
+def execute_plan(plan_path, output_root, sectors, acquire_workers=2, scan_workers=1, python_executable=None,
+                 scan_args=None, experiment_dir=None):
     plan_path = Path(plan_path).resolve()
     output_root = Path(output_root).resolve()
+    experiment_dir = Path(experiment_dir or Path(__file__).resolve().parent).resolve()
     output_root.mkdir(parents=True, exist_ok=True)
     plan_bytes = plan_path.read_bytes()
     plan_sha256 = hashlib.sha256(plan_bytes).hexdigest()
@@ -315,7 +317,7 @@ def execute_plan(plan_path, output_root, sectors, acquire_workers=2, scan_worker
             acquisition = acquisition_future.result()
             acquisitions.append(acquisition)
             scan_futures[
-                scan_pool.submit(run_scan, plan_path.parent, acquisition, output_root, python_executable, scan_args)
+                scan_pool.submit(run_scan, experiment_dir, acquisition, output_root, python_executable, scan_args)
             ] = acquisition
         for scan_future in as_completed(scan_futures):
             scans.append(scan_future.result())
@@ -336,6 +338,7 @@ def main(argv=None):
     parser.add_argument("--epsf-solver", default="fast-normal-equations-v1")
     parser.add_argument("--strict-epsf", action="store_true")
     parser.add_argument("--time-controls", action="store_true")
+    parser.add_argument("--experiment-dir", type=Path, default=Path(__file__).resolve().parent)
     args = parser.parse_args(argv)
     sectors = parse_sectors(args.sector or ["s59=59", "s73=73"])
     scan_args = ["--epsf-solver", "rank-revealing-gelsy" if args.strict_epsf else args.epsf_solver]
@@ -346,6 +349,7 @@ def main(argv=None):
         acquire_workers=args.acquire_workers,
         scan_workers=args.scan_workers,
         scan_args=scan_args,
+        experiment_dir=args.experiment_dir,
     )
     print(json.dumps({
         "windows": len(manifest["acquisitions"]),

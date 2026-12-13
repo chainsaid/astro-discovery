@@ -177,6 +177,7 @@ def acquisition_cache_candidates(cache_root):
     cache_root = Path(cache_root)
     candidates = [cache_root / "moving-followup-execution-manifest.json"]
     candidates.extend(sorted(cache_root.glob("moving-followup-execution-*-manifest.json")))
+    candidates.extend(sorted(cache_root.glob("*/moving-followup-execution-*-manifest.json")))
     return candidates
 
 
@@ -240,6 +241,7 @@ def mosaic_cache_candidates(cache_root):
     cache_root = Path(cache_root)
     candidates = [cache_root / "moving-followup-mosaic-execution-manifest.json"]
     candidates.extend(sorted(cache_root.glob("mosaic-execution-*/moving-followup-mosaic-execution-manifest.json")))
+    candidates.extend(sorted(cache_root.glob("*/mosaic-execution-*/moving-followup-mosaic-execution-manifest.json")))
     return candidates
 
 

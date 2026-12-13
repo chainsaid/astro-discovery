@@ -188,7 +188,7 @@ def test_locate_mosaic_scan_inputs_searches_extra_cache_roots(tmp_path):
     external = tmp_path / "external"
     hop_root = tmp_path / "empty-hop"
     hop_root.mkdir()
-    manifest_path, scan_path, _ = write_mosaic_fixture(external)
+    manifest_path, scan_path, _ = write_mosaic_fixture(external / "hop-01-s61-rank-1")
     validation = {"inputs": {"mosaic_execution_manifest_sha256": sha256_file(manifest_path)}}
     with pytest.raises(Exception, match="no mosaic execution manifest"):
         locate_mosaic_scan_inputs(hop_root, validation, "s61")

@@ -476,7 +476,8 @@ def test_extra_execution_cache_root_reused(tmp_path, monkeypatch):
     plan = {"epochs": {"s61": {"sector": 61, "cutout_size_px": 85, "windows": [planned_window(0, 118.6, 6.7)]}}}
     row = planned_acquisition_inputs(plan)[0]
     external = tmp_path / "external"
-    external.mkdir()
+    hop = external / "hop-01-s61-rank-1"
+    hop.mkdir(parents=True)
     fits_path = external / "cutout.fits"
     fits_path.write_bytes(b"fits")
     manifest = {
@@ -488,7 +489,7 @@ def test_extra_execution_cache_root_reused(tmp_path, monkeypatch):
             "inputs": {"sector": row["sector"], "ra_deg": row["ra_deg"], "dec_deg": row["dec_deg"], "size_px": row["size_px"]},
         }]
     }
-    manifest_path = external / "moving-followup-execution-shared-manifest.json"
+    manifest_path = hop / "moving-followup-execution-shared-manifest.json"
     manifest_path.write_text(json.dumps(manifest))
 
     def forbidden_execute(*args, **kwargs):
@@ -511,7 +512,7 @@ def test_extra_mosaic_cache_root_reused_from_external_namespace(tmp_path, monkey
     source.write_bytes(b"{}")
     source_hash = hashlib.sha256(b"{}").hexdigest()
     external = tmp_path / "external"
-    mosaic_root = external / "mosaic-execution-old"
+    mosaic_root = external / "hop-01-s61-rank-1" / "mosaic-execution-old"
     mosaic_root.mkdir(parents=True)
     manifest_path = mosaic_root / "moving-followup-mosaic-execution-manifest.json"
     manifest = {

@@ -109,6 +109,7 @@ def find_mosaic_manifest(hop_root, expected_sha256, extra_search_roots=None):
         if direct.exists():
             candidates.append(direct)
         candidates.extend(sorted(root.glob("mosaic-execution-*/moving-followup-mosaic-execution-manifest.json")))
+        candidates.extend(sorted(root.glob("*/mosaic-execution-*/moving-followup-mosaic-execution-manifest.json")))
     for path in candidates:
         if sha256_file(path) == expected_sha256:
             return path, json.loads(path.read_text())

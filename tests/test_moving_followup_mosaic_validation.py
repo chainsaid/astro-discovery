@@ -58,3 +58,13 @@ def test_default_injection_output_is_scan_unit_specific():
 
     assert default_injection_output("tile").name == "moving-followup-injection-validation.json"
     assert default_injection_output("mosaic").name == "moving-followup-mosaic-injection-validation.json"
+    alternate = Path("moving-followup-mosaic-execution-bin2p5h-manifest.json")
+    assert default_injection_output("mosaic", mosaic_manifest_path=alternate).name == "moving-followup-mosaic-injection-bin2p5h-validation.json"
+
+
+def test_default_mosaic_validation_output_includes_manifest_variant():
+    from moving_followup_mosaic_validation import default_mosaic_validation_output
+
+    assert default_mosaic_validation_output().name == "moving-followup-mosaic-validation.json"
+    alternate = Path("moving-followup-mosaic-execution-bin2p5h-manifest.json")
+    assert default_mosaic_validation_output(alternate).name == "moving-followup-mosaic-bin2p5h-validation.json"

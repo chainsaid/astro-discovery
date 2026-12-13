@@ -56,6 +56,8 @@ def test_tile_control_inputs_pass_plan_and_unpack_execution_loader(monkeypatch):
 def test_default_control_output_is_scan_unit_specific():
     assert control_validation.default_control_output("tile").name == "moving-followup-tile-control-validation.json"
     assert control_validation.default_control_output("mosaic").name == "moving-followup-mosaic-control-validation.json"
+    alternate = Path("moving-followup-mosaic-execution-bin2p5h-manifest.json")
+    assert control_validation.default_control_output("mosaic", mosaic_manifest_path=alternate).name == "moving-followup-mosaic-control-bin2p5h-validation.json"
 
 
 def test_mosaic_control_inputs_use_supplied_manifest_paths(monkeypatch, tmp_path):

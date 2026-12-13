@@ -27,14 +27,17 @@ from moving_followup_execution_validation import (  # noqa: E402
     load_wcs,
 )
 from moving_followup_link import production_candidates, score_multiepoch_candidates, sha256_file  # noqa: E402
-from moving_followup_mosaic import compact_write, validate_mosaic_plan_lineage  # noqa: E402
+from moving_followup_mosaic import compact_write, mosaic_execution_manifest_variant, validate_mosaic_plan_lineage  # noqa: E402
 from moving_followup_mosaic_validation import MOSAIC_MANIFEST, SOURCE_MANIFEST, load_mosaic_candidates  # noqa: E402
 
 EXPERIMENT = Path(__file__).resolve().parent
 OUT = EXPERIMENT / "moving-followup-control-validation.json"
 
 
-def default_control_output(scan_unit):
+def default_control_output(scan_unit, mosaic_manifest_path=MOSAIC_MANIFEST):
+    if scan_unit == "mosaic":
+        variant = mosaic_execution_manifest_variant(mosaic_manifest_path)
+        return EXPERIMENT / f"moving-followup-mosaic-control{variant}-validation.json"
     return EXPERIMENT / f"moving-followup-{scan_unit}-control-validation.json"
 
 
@@ -84,7 +87,7 @@ def load_control_inputs(scan_unit, plan_path=PLAN, mosaic_manifest_path=MOSAIC_M
 
 def validate_controls(scan_unit="mosaic", top_n=10, plan_path=PLAN, out_path=None, mosaic_manifest_path=MOSAIC_MANIFEST, source_manifest_path=SOURCE_MANIFEST):
     if out_path is None:
-        out_path = default_control_output(scan_unit)
+        out_path = default_control_output(scan_unit, mosaic_manifest_path=mosaic_manifest_path)
     plan, manifest, candidates_by_epoch, target_scans, target_wcs, scan_hashes, scan_sources, input_hashes, scan_unit_metadata = load_control_inputs(
         scan_unit, plan_path=plan_path, mosaic_manifest_path=mosaic_manifest_path, source_manifest_path=source_manifest_path,
     )
@@ -170,7 +173,7 @@ def main(argv=None):
     parser.add_argument("--source-manifest", type=Path, default=SOURCE_MANIFEST)
     parser.add_argument("--out", type=Path, default=None)
     args = parser.parse_args(argv)
-    out_path = args.out or default_control_output(args.scan_unit)
+    out_path = args.out or default_control_output(args.scan_unit, mosaic_manifest_path=args.mosaic_manifest)
     payload = validate_controls(
         args.scan_unit, args.top_n, args.plan, out_path,
         mosaic_manifest_path=args.mosaic_manifest, source_manifest_path=args.source_manifest,

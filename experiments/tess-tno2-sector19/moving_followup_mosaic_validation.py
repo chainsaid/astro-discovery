@@ -20,7 +20,7 @@ from moving_followup_link import (  # noqa: E402
     validate_scan_fits_lineage,
 )
 from moving_followup_link_validation import scan_ephemeris_window  # noqa: E402
-from moving_followup_mosaic import compact_write, validate_mosaic_plan_lineage, validate_mosaic_scan_lineage  # noqa: E402
+from moving_followup_mosaic import compact_write, mosaic_execution_manifest_variant, validate_mosaic_plan_lineage, validate_mosaic_scan_lineage  # noqa: E402
 
 EXPERIMENT = Path(__file__).resolve().parent
 DISCOVERY_FITS = EXPERIMENT / "sector19" / "tess-s0019-1-4_79.000000_39.000000_85x85_astrocut.fits"
@@ -92,7 +92,14 @@ def load_mosaic_candidates(manifest_path, source_manifest_path, tangent_referenc
     return manifest, by_epoch, scan_metrics_by_epoch, wcs_by_epoch, scan_hashes, scan_sources, mosaic_shapes, wcs_consistency
 
 
-def validate_mosaic_link(plan_path=PLAN, manifest_path=MOSAIC_MANIFEST, source_manifest_path=SOURCE_MANIFEST, out_path=OUT):
+def default_mosaic_validation_output(mosaic_manifest_path=MOSAIC_MANIFEST):
+    variant = mosaic_execution_manifest_variant(mosaic_manifest_path)
+    return EXPERIMENT / f"moving-followup-mosaic{variant}-validation.json"
+
+
+def validate_mosaic_link(plan_path=PLAN, manifest_path=MOSAIC_MANIFEST, source_manifest_path=SOURCE_MANIFEST, out_path=None):
+    if out_path is None:
+        out_path = default_mosaic_validation_output(manifest_path)
     validate_mosaic_plan_lineage(plan_path, source_manifest_path)
     plan = json.loads(Path(plan_path).read_text())
     discovery_scan = json.loads(DISCOVERY_SCAN.read_text())
@@ -193,9 +200,10 @@ def main(argv=None):
     parser.add_argument("--plan", type=Path, default=PLAN)
     parser.add_argument("--mosaic-manifest", type=Path, default=MOSAIC_MANIFEST)
     parser.add_argument("--source-manifest", type=Path, default=SOURCE_MANIFEST)
-    parser.add_argument("--out", type=Path, default=OUT)
+    parser.add_argument("--out", type=Path, default=None)
     args = parser.parse_args(argv)
-    payload = validate_mosaic_link(args.plan, args.mosaic_manifest, args.source_manifest, args.out)
+    out_path = args.out or default_mosaic_validation_output(args.mosaic_manifest)
+    payload = validate_mosaic_link(args.plan, args.mosaic_manifest, args.source_manifest, out_path)
     print(json.dumps({
         "score": payload["selected_chain"]["score"],
         "distance_au": payload["selected_chain"]["distance_au"],

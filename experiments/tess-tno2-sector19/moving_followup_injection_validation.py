@@ -624,10 +624,13 @@ def public_trial_metadata(track):
     }
 
 
-def default_injection_output(followup_mode):
+def default_injection_output(followup_mode, mosaic_manifest_path=None):
     if followup_mode == "tile":
         return OUT
-    return EXPERIMENT / f"moving-followup-{followup_mode}-injection-validation.json"
+    from moving_followup_mosaic import mosaic_execution_manifest_variant
+
+    variant = mosaic_execution_manifest_variant(mosaic_manifest_path or EXPERIMENT / "moving-followup-mosaic-execution" / "moving-followup-mosaic-execution-manifest.json")
+    return EXPERIMENT / f"moving-followup-mosaic-injection{variant}-validation.json"
 
 
 def main():
@@ -644,16 +647,18 @@ def main():
     parser.add_argument("--source-manifest", type=Path, default=MANIFEST)
     parser.add_argument("--out", type=Path, default=None)
     args = parser.parse_args()
-    if args.out is None:
-        args.out = default_injection_output(args.followup_mode)
-    started = time.time()
     if args.followup_mode == "mosaic":
         followup_manifest_path = args.followup_manifest or EXPERIMENT / "moving-followup-mosaic-execution" / "moving-followup-mosaic-execution-manifest.json"
+    else:
+        followup_manifest_path = args.followup_manifest or MANIFEST
+    if args.out is None:
+        args.out = default_injection_output(args.followup_mode, mosaic_manifest_path=followup_manifest_path)
+    started = time.time()
+    if args.followup_mode == "mosaic":
         plan, followup_manifest, states = load_mosaic_states(
             plan_path=args.plan, manifest_path=followup_manifest_path, source_manifest_path=args.source_manifest,
         )
     else:
-        followup_manifest_path = args.followup_manifest or MANIFEST
         plan, followup_manifest, states = load_states(plan_path=args.plan, manifest_path=followup_manifest_path)
     discovery_state = states[0]
     chain_metrics = json.loads(CHAIN.read_text())

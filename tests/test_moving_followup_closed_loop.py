@@ -1,11 +1,18 @@
 import json
 import sys
+from unittest import mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "experiments" / "tess-tno2-sector19"))
 
-from moving_followup_closed_loop import execution_manifest_matches_plan, planned_acquisition_inputs
+from moving_followup_closed_loop import (
+    execute_or_reuse_mosaic,
+    execution_manifest_matches_plan,
+    parse_target_epoch_spec,
+    planned_acquisition_inputs,
+)
 from moving_followup_replan import plan_tangent_reference
+from moving_followup_response import write_stable_response
 
 
 def planned_window(window_index=0, ra=82.0, dec=39.0):
@@ -60,3 +67,88 @@ def test_plan_tangent_reference_uses_truth_free_window_midpoint():
         }
     }
     assert plan_tangent_reference(plan) == {"ra_deg": 82.5, "dec_deg": 39.0}
+
+
+def test_parse_target_epoch_spec():
+    label, row = parse_target_epoch_spec("s59=59:2400.25:0.005")
+    assert label == "s59"
+    assert row == {"sector": 59, "reference_epoch_btjd": 2400.25, "pixel_scale_deg": 0.005}
+
+
+def test_write_stable_response_preserves_semantically_equal_identity(tmp_path):
+    path = tmp_path / "response.json"
+    first = {"schema": "astro-moving-followup-tracklet-response-v1", "inputs": {"x": 1}, "runtime_seconds": 1.0}
+    written, changed = write_stable_response(first, path)
+    assert changed
+    first_bytes = path.read_bytes()
+    cached, changed = write_stable_response({**first, "runtime_seconds": 2.0}, path)
+    assert not changed
+    assert cached == written
+    assert path.read_bytes() == first_bytes
+    _, changed = write_stable_response({**first, "inputs": {"x": 2}}, path)
+    assert changed
+
+
+def test_committed_closed_loop_regression_artifact():
+    root = Path(__file__).resolve().parents[1] / "experiments" / "tess-tno2-sector19" / "moving-followup-closed-loop"
+    payload = json.loads((root / "moving-followup-closed-loop-validation.json").read_text())
+    assert payload["schema"] == "astro-moving-followup-closed-loop-validation-v1"
+    assert payload["execution"]["window_counts"] == {"s59": 3, "s73": 8}
+    assert payload["execution"]["acquisition_cache_hit"]
+    assert payload["execution"]["mosaic_cache_hit"]
+    assert payload["execution"]["candidate_counts"] == {"s59": 10, "s73": 10}
+    assert payload["selected_chain"]["score"] == 5.745416625337004
+    assert payload["selected_chain"]["distance_au"] == 56.37451387878778
+    assert payload["selected_chain"]["nearest_alternative_chain_score_ratio"] == 9.431556678611758
+    assert payload["post_selection_chain_scorecard"]["s59"]["position_error_px"] == 0.04141210401153697
+    assert payload["post_selection_chain_scorecard"]["s73"]["position_error_px"] == 0.05701826679370805
+    assert payload["post_selection_chain_scorecard"]["s59"]["velocity_error_px_day"] == 0.0
+    assert payload["post_selection_chain_scorecard"]["s73"]["velocity_error_px_day"] == 0.040000000000000036
+    assert all(len(value) == 64 for key, value in payload["inputs"].items() if key.endswith("sha256"))
+
+    response = json.loads((root / "tracklet-response.json").read_text())
+    assert response["schema"] == "astro-moving-followup-tracklet-response-v1"
+    assert response["inputs"]["response_code_fingerprint"]
+    assert response["velocity_response"]["linearized_sigma_px_day"] == [
+        0.015173688600109347,
+        0.01573871708530024,
+    ]
+
+    plan = json.loads((root / "moving-followup-response-plan.json").read_text())
+    assert plan["schema"] == "astro-moving-followup-response-plan-v1"
+    assert plan["observer_path_lineage"]["reference_rho_au"] == 60.0
+    assert plan["rho_grid_au"] == [
+        54.80892019767482,
+        55.33078475804581,
+        55.852649318416795,
+        56.37451387878778,
+        56.89637843915877,
+    ]
+
+
+def test_mosaic_cache_requires_matching_scan_args(tmp_path):
+    import hashlib
+
+    source = tmp_path / "source.json"
+    source.write_text("{}")
+    source_hash = hashlib.sha256(b"{}").hexdigest()
+    cache = tmp_path / "cache"
+    cache.mkdir()
+    (cache / "moving-followup-mosaic-execution-manifest.json").write_text(json.dumps({
+        "source_execution_manifest_sha256": source_hash,
+        "scan_args": ["--epsf-solver", "fast-normal-equations-v1"],
+    }))
+    calls = []
+
+    def fake_execute(source_manifest, output_root, experiment_dir=None, scan_workers=1, scan_args=None):
+        calls.append((output_root, scan_args))
+        return {"scans": [], "epochs": {}}
+
+    with mock.patch("moving_followup_closed_loop.execute_mosaic_scans", side_effect=fake_execute):
+        execute_or_reuse_mosaic(
+            source, tmp_path / "out", cache_root=cache,
+            scan_args=["--epsf-solver", "rank-revealing-gelsy"], scan_workers=1,
+        )
+    assert calls
+    assert calls[0][0].name.startswith("mosaic-execution-")
+    assert calls[0][1] == ["--epsf-solver", "rank-revealing-gelsy"]

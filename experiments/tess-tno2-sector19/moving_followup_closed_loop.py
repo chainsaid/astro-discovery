@@ -1,6 +1,7 @@
 """Closed-loop scan→response→plan→acquire→mosaic-scan→link artifact graph."""
 
 import argparse
+import hashlib
 import json
 import math
 import sys
@@ -14,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import blind_search  # noqa: E402
 from moving_followup_execute import execute_plan, normalize_cutout_shape  # noqa: E402
 from moving_followup_execution_validation import load_wcs  # noqa: E402
-from moving_followup_link import production_candidates, score_multiepoch_candidates, sha256_file, validate_scan_fits_lineage  # noqa: E402
+from moving_followup_link import score_multiepoch_candidates, sha256_file, validate_scan_fits_lineage  # noqa: E402
 from moving_followup_mosaic import compact_write, validate_mosaic_scan_lineage  # noqa: E402
 from moving_followup_mosaic_execute import execute_mosaic_scans  # noqa: E402
 from moving_followup_mosaic_validation import load_mosaic_candidates, public_candidate  # noqa: E402
@@ -115,8 +116,9 @@ def execute_or_reuse_acquisitions(plan_payload, plan_path, output_root, cache_ro
     if execution_manifest_matches_plan(cache_manifest, plan_payload):
         return load_json(cache_manifest), cache_manifest, True
     sectors = {label: int(epoch["sector"]) for label, epoch in plan_payload["epochs"].items()}
-    fresh_root = Path(output_root) / "window-acquisitions"
-    manifest_path = Path(output_root) / "moving-followup-execution-manifest.json"
+    plan_variant = sha256_file(plan_path)[:12]
+    fresh_root = Path(output_root) / f"window-acquisitions-{plan_variant}"
+    manifest_path = Path(output_root) / f"moving-followup-execution-{plan_variant}-manifest.json"
     manifest = execute_plan(
         plan_path, fresh_root, sectors, acquire_workers=acquire_workers,
         scan_workers=scan_workers, scan_args=scan_args,
@@ -130,12 +132,14 @@ def execute_or_reuse_mosaic(source_manifest_path, output_root, cache_root=CACHE_
     cache_manifest = Path(cache_root) / "moving-followup-mosaic-execution-manifest.json"
     if cache_manifest.exists():
         cached = load_json(cache_manifest)
-        if cached.get("source_execution_manifest_sha256") == sha256_file(source_manifest_path):
+        if cached.get("source_execution_manifest_sha256") == sha256_file(source_manifest_path) and cached.get("scan_args") == list(scan_args or []):
             return execute_mosaic_scans(
                 source_manifest_path, cache_root, experiment_dir=EXPERIMENT,
                 scan_workers=scan_workers, scan_args=scan_args,
             ), cache_manifest, True
-    fresh_root = Path(output_root) / "mosaic-execution"
+    scan_variant = hashlib.sha256(json.dumps(list(scan_args or []), separators=(",", ":")).encode()).hexdigest()[:12]
+    source_variant = sha256_file(source_manifest_path)[:12]
+    fresh_root = Path(output_root) / f"mosaic-execution-{source_variant}-{scan_variant}"
     manifest = execute_mosaic_scans(
         source_manifest_path, fresh_root, experiment_dir=EXPERIMENT,
         scan_workers=scan_workers, scan_args=scan_args,
@@ -143,7 +147,7 @@ def execute_or_reuse_mosaic(source_manifest_path, output_root, cache_root=CACHE_
     return manifest, fresh_root / "moving-followup-mosaic-execution-manifest.json", False
 
 
-def link_closed_loop(plan_path, source_manifest_path, mosaic_manifest_path, mosaic_manifest,
+def link_closed_loop(plan_path, source_manifest_path, mosaic_manifest_path,
                      discovery_scan_path=DISCOVERY_SCAN, discovery_fits_path=DISCOVERY_FITS,
                      ephemeris_cache_dir=EPHEMERIS_CACHE, chain_metrics_path=None, candidate_rank=1,
                      original_scan_paths=None):
@@ -308,7 +312,7 @@ def run_closed_loop(output_root=DEFAULT_OUTPUT_ROOT, discovery_scan_path=DISCOVE
             source_manifest_path=source_manifest_path, mosaic_manifest=mosaic_manifest,
         )
     link = link_closed_loop(
-        plan_path, source_manifest_path, mosaic_manifest_path, mosaic_manifest,
+        plan_path, source_manifest_path, mosaic_manifest_path,
         discovery_scan_path=discovery_scan_path,
         discovery_fits_path=discovery_fits_path,
         ephemeris_cache_dir=ephemeris_cache_dir,
@@ -388,6 +392,12 @@ def main(argv=None):
     parser.add_argument("--no-regression-scorecard", action="store_true")
     args = parser.parse_args(argv)
     target_epochs = dict(parse_target_epoch_spec(value) for value in args.target_epoch) or None
+    regression_inputs = (
+        not args.no_regression_scorecard
+        and args.discovery_scan == DISCOVERY_SCAN
+        and args.discovery_fits == DISCOVERY_FITS
+        and target_epochs is None
+    )
     payload = run_closed_loop(
         output_root=args.output_root,
         discovery_scan_path=args.discovery_scan,
@@ -396,7 +406,7 @@ def main(argv=None):
         residual_cache_path=args.residual_cache,
         ephemeris_cache_dir=args.ephemeris_cache,
         target_epochs=target_epochs,
-        chain_metrics_path=None if args.no_regression_scorecard else CHAIN,
+        chain_metrics_path=CHAIN if regression_inputs else None,
         candidate_rank=args.candidate_rank,
         acquire_workers=args.acquire_workers,
         scan_workers=args.scan_workers,

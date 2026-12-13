@@ -152,6 +152,7 @@ def write_response_plan(scan_metrics_path, response_path, detection, scan_metric
             "detection_rank": int(detection["rank"]),
         },
         "detection": detection,
+        "observer_path_lineage": scan_metrics.get("exact_observer_path"),
         "circular_opposition_distance": circular,
         "rho_grid_au": [float(v) for v in rho_grid],
         "planning_parameters": planning_parameters,

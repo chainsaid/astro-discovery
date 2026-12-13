@@ -58,6 +58,12 @@ def production_detection(scan_metrics):
     return rows[0]
 
 
+def default_plan_output(experiment, window_layout):
+    if window_layout == "tile":
+        return Path(experiment) / "moving-followup-plan-tno2-validation.json"
+    return Path(experiment) / f"moving-followup-plan-tno2-{window_layout}-validation.json"
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--experiment", type=Path, default=Path(__file__).resolve().parent)
@@ -260,7 +266,7 @@ def main():
         ],
         "runtime_seconds": time.time() - started,
     }
-    out = args.out or experiment / "moving-followup-plan-tno2-validation.json"
+    out = args.out or default_plan_output(experiment, args.window_layout)
     out.write_text(json.dumps(result, separators=(",", ":"), allow_nan=False) + "\n")
     print(out)
     print(json.dumps({

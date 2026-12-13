@@ -621,6 +621,12 @@ def public_trial_metadata(track):
     }
 
 
+def default_injection_output(followup_mode):
+    if followup_mode == "tile":
+        return OUT
+    return EXPERIMENT / f"moving-followup-{followup_mode}-injection-validation.json"
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--trials", type=int, default=20)
@@ -633,8 +639,10 @@ def main():
     parser.add_argument("--plan", type=Path, default=PLAN)
     parser.add_argument("--followup-manifest", type=Path, default=None)
     parser.add_argument("--source-manifest", type=Path, default=MANIFEST)
-    parser.add_argument("--out", type=Path, default=OUT)
+    parser.add_argument("--out", type=Path, default=None)
     args = parser.parse_args()
+    if args.out is None:
+        args.out = default_injection_output(args.followup_mode)
     started = time.time()
     if args.followup_mode == "mosaic":
         followup_manifest_path = args.followup_manifest or EXPERIMENT / "moving-followup-mosaic-execution" / "moving-followup-mosaic-execution-manifest.json"

@@ -34,6 +34,10 @@ EXPERIMENT = Path(__file__).resolve().parent
 OUT = EXPERIMENT / "moving-followup-control-validation.json"
 
 
+def default_control_output(scan_unit):
+    return EXPERIMENT / f"moving-followup-{scan_unit}-control-validation.json"
+
+
 def compact_control_candidate(candidate):
     return {key: candidate[key] for key in (
         "rank", "x", "y", "vx", "vy", "raw_matched_filter_snr", "paper_consistency_passed",
@@ -159,9 +163,10 @@ def main(argv=None):
     parser.add_argument("--scan-unit", choices=("tile", "mosaic"), default="mosaic")
     parser.add_argument("--top-n", type=int, default=10)
     parser.add_argument("--plan", type=Path, default=PLAN)
-    parser.add_argument("--out", type=Path, default=OUT)
+    parser.add_argument("--out", type=Path, default=None)
     args = parser.parse_args(argv)
-    payload = validate_controls(args.scan_unit, args.top_n, args.plan, args.out)
+    out_path = args.out or default_control_output(args.scan_unit)
+    payload = validate_controls(args.scan_unit, args.top_n, args.plan, out_path)
     print(json.dumps(payload["summary"], sort_keys=True))
 
 

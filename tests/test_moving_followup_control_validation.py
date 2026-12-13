@@ -51,3 +51,8 @@ def test_tile_control_inputs_pass_plan_and_unpack_execution_loader(monkeypatch):
     assert calls[0][1]["rho_grid_au"]
     assert result[1]["artifact_type"] == "execution"
     assert result[2] == {"s59": []}
+
+
+def test_default_control_output_is_scan_unit_specific():
+    assert control_validation.default_control_output("tile").name == "moving-followup-tile-control-validation.json"
+    assert control_validation.default_control_output("mosaic").name == "moving-followup-mosaic-control-validation.json"

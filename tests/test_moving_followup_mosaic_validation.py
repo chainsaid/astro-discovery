@@ -51,3 +51,10 @@ def test_mosaic_injection_artifact_shows_geometry_fixed_and_sensitivity_limited(
     assert decomposition["both_epoch_correct_path_snr_ge10_trials"] == 8
     assert decomposition["both_epoch_correct_path_snr_ge10_recovered"] == 2
     assert any("fast normal-equations ePSF triage solver" in row for row in artifact["limitations"])
+
+
+def test_default_injection_output_is_scan_unit_specific():
+    from moving_followup_injection_validation import default_injection_output
+
+    assert default_injection_output("tile").name == "moving-followup-injection-validation.json"
+    assert default_injection_output("mosaic").name == "moving-followup-mosaic-injection-validation.json"

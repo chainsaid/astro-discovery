@@ -94,3 +94,10 @@ def test_plan_search_aware_rectangle_includes_rotation_and_scan_margin():
     half_y = 0.5 * window["height_deg"]
     assert half_x - abs(center_x - xi_bounds[0]) > 8 * 0.005
     assert half_y - abs(center_y - eta_bounds[0]) > 8 * 0.005
+
+
+def test_default_plan_output_does_not_overwrite_tile_benchmark():
+    from moving_followup_plan_validation import default_plan_output
+
+    assert default_plan_output("exp", "tile").name == "moving-followup-plan-tno2-validation.json"
+    assert default_plan_output("exp", "rectangle").name == "moving-followup-plan-tno2-rectangle-validation.json"

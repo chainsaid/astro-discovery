@@ -1,0 +1,15 @@
+{
+  "depends_on": [
+    "field008-archive-validation",
+    "batch-mining-pilot-v2"
+  ],
+  "done_criteria": "A one-page committed report listing each lead's verdict and evidence links; the project pause point is explicit.",
+  "evidence": [],
+  "goal": "Summarize which leads merit human or telescope follow-up and which are excluded.",
+  "id": "mining-pilot-closing-report",
+  "kind": "investigation",
+  "order": 5,
+  "outcome": null,
+  "status": "pending",
+  "title": "Closing report and stopping point"
+}

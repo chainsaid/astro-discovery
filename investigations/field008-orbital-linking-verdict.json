@@ -1,0 +1,12 @@
+{
+  "depends_on": [],
+  "done_criteria": "The lead is assigned exactly one terminal state with recorded evidence: supported (orbital link holds all epochs), rejected (orbital link falsifies the chain), or inconclusive (evidence insufficient either way).",
+  "evidence": [],
+  "goal": "Replace linear scan-state extrapolation with curved/orbital linking and test whether the s88/s61/s34 chain is physically self-consistent and whether the s7 consistency failure is a true rejection or a linear-linking artifact.",
+  "id": "field008-orbital-linking-verdict",
+  "kind": "investigation",
+  "order": 1,
+  "outcome": null,
+  "status": "pending",
+  "title": "field-008 lead orbital-linking verdict"
+}

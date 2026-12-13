@@ -1,0 +1,14 @@
+{
+  "depends_on": [
+    "field008-orbital-linking-verdict"
+  ],
+  "done_criteria": "A documented center-detection yes/no conclusion with control-position comparison for each archive with usable coverage; archives without coverage are recorded as explicitly unavailable.",
+  "evidence": [],
+  "goal": "Search ZTF/PS1 at posterior-predicted positions for the field-008 candidate with matched control positions.",
+  "id": "field008-archive-validation",
+  "kind": "investigation",
+  "order": 2,
+  "outcome": null,
+  "status": "pending",
+  "title": "field-008 independent archive validation"
+}

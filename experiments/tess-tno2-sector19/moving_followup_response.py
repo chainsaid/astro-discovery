@@ -15,6 +15,7 @@ from curve_injection_recovery import exact_context  # noqa: E402
 from gaia_pilot import load_residuals, quality_bins  # noqa: E402
 from gaia_starfield import sha256_file  # noqa: E402
 from matched_filter_scan import prepare_matched_filter_frames  # noqa: E402
+from moving_followup_execute import scan_code_fingerprint  # noqa: E402
 from tracklet_response_validation import (  # noqa: E402
     fixed_physical_distance_profile,
     production_scan_settings,
@@ -78,6 +79,7 @@ def load_scan_inputs(scan_metrics_path, fits_path, gaia_cache_path, residual_cac
 def response_input_identity(scan_metrics_path, fits_path, gaia_cache_path, candidate_rank,
                             velocity_step, velocity_halfwidth, rho_min, rho_max, rho_step):
     return {
+        "response_code_fingerprint": scan_code_fingerprint(Path(__file__).resolve()),
         "scan_metrics_sha256": sha256_file(scan_metrics_path),
         "fits_sha256": sha256_file(fits_path),
         "gaia_cache_sha256": sha256_file(gaia_cache_path),
@@ -99,6 +101,22 @@ def response_artifact_matches(path, identity):
     except json.JSONDecodeError:
         return False
     return artifact.get("schema") == "astro-moving-followup-tracklet-response-v1" and artifact.get("inputs") == identity
+
+
+def write_stable_response(payload, path):
+    path = Path(path)
+    if path.exists():
+        try:
+            existing = json.loads(path.read_text())
+        except json.JSONDecodeError:
+            existing = None
+        if existing is not None:
+            current = {key: value for key, value in existing.items() if key != "runtime_seconds"}
+            new = {key: value for key, value in payload.items() if key != "runtime_seconds"}
+            if current == new:
+                return existing, False
+    compact_write(payload, path)
+    return payload, True
 
 
 def emit_tracklet_response(scan_metrics_path, fits_path, gaia_cache_path, residual_cache_path, ephemeris_cache_dir,
@@ -148,8 +166,7 @@ def emit_tracklet_response(scan_metrics_path, fits_path, gaia_cache_path, residu
         "runtime_seconds": time.time() - started,
     })
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    compact_write(payload, out_path)
-    return payload, True
+    return write_stable_response(payload, out_path)
 
 
 def main(argv=None):

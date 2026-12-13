@@ -43,9 +43,10 @@ def load_json(path):
     return json.loads(Path(path).read_text())
 
 
-def default_target_epochs():
+def default_target_epochs(original_scan_paths=None):
+    original_scan_paths = original_scan_paths or ORIGINAL_SCANS
     rows = {}
-    for label, path in ORIGINAL_SCANS.items():
+    for label, path in original_scan_paths.items():
         metrics = load_json(path)
         rows[label] = {
             "sector": int(label[1:]),
@@ -144,7 +145,8 @@ def execute_or_reuse_mosaic(source_manifest_path, output_root, cache_root=CACHE_
 
 def link_closed_loop(plan_path, source_manifest_path, mosaic_manifest_path, mosaic_manifest,
                      discovery_scan_path=DISCOVERY_SCAN, discovery_fits_path=DISCOVERY_FITS,
-                     chain_metrics_path=None, candidate_rank=1):
+                     ephemeris_cache_dir=EPHEMERIS_CACHE, chain_metrics_path=None, candidate_rank=1,
+                     original_scan_paths=None):
     plan = load_json(plan_path)
     tangent_reference = plan_tangent_reference(plan)
     discovery_scan = load_json(discovery_scan_path)
@@ -162,7 +164,7 @@ def link_closed_loop(plan_path, source_manifest_path, mosaic_manifest_path, mosa
     refs.extend(float(scan["reference_epoch_btjd"]) for scan in target_scans.values())
     ephemeris = TessEphemeris.load_windows(
         [(min(refs) + 2457000.0 - 15.0, max(refs) + 2457000.0 + 15.0)],
-        cache_dir=EPHEMERIS_CACHE,
+        cache_dir=ephemeris_cache_dir,
         step_hours=3.0,
         cache_only=False,
     )
@@ -173,6 +175,7 @@ def link_closed_loop(plan_path, source_manifest_path, mosaic_manifest_path, mosa
     )
     scorecard = None
     if chain_metrics_path is not None:
+        original_scan_paths = original_scan_paths or ORIGINAL_SCANS
         chain_metrics = load_json(chain_metrics_path)
         scorecard = {}
         from moving_followup_link import angular_separation_deg  # noqa: PLC0415
@@ -182,7 +185,7 @@ def link_closed_loop(plan_path, source_manifest_path, mosaic_manifest_path, mosa
                 {"ra_deg": match["candidate"]["ra_deg"], "dec_deg": match["candidate"]["dec_deg"]},
                 {"ra_deg": actual["ra_deg"], "dec_deg": actual["dec_deg"]},
             )
-            original_scan = load_json(ORIGINAL_SCANS[label])
+            original_scan = load_json(original_scan_paths[label])
             chain_rank = int(chain_metrics["top_physical_chain"]["epoch_ranks"][label])
             chain_detection = next(
                 row for row in original_scan["post_selection_candidate_matched_calibrations"]
@@ -231,26 +234,31 @@ def link_closed_loop(plan_path, source_manifest_path, mosaic_manifest_path, mosa
     }
 
 
-def run_closed_loop(output_root=DEFAULT_OUTPUT_ROOT, candidate_rank=1, scan_args=None, acquire_workers=2,
-                    scan_workers=1, regression_scorecard=True, force_response=False):
+def run_closed_loop(output_root=DEFAULT_OUTPUT_ROOT, discovery_scan_path=DISCOVERY_SCAN,
+                    discovery_fits_path=DISCOVERY_FITS, gaia_cache_path=DISCOVERY_GAIA_CACHE,
+                    residual_cache_path=DISCOVERY_RESIDUAL_CACHE, ephemeris_cache_dir=EPHEMERIS_CACHE,
+                    target_epochs=None, cache_execution_root=CACHE_EXECUTION_ROOT,
+                    cache_mosaic_root=CACHE_MOSAIC_ROOT, chain_metrics_path=None,
+                    original_scan_paths=None, candidate_rank=1, scan_args=None, acquire_workers=2,
+                    scan_workers=1, force_response=False):
     started = time.time()
     output_root = Path(output_root)
     output_root.mkdir(parents=True, exist_ok=True)
     scan_args = list(scan_args or DEFAULT_SCAN_ARGS)
     response_path = output_root / "tracklet-response.json"
     response, response_recomputed = emit_tracklet_response(
-        DISCOVERY_SCAN, DISCOVERY_FITS, DISCOVERY_GAIA_CACHE, DISCOVERY_RESIDUAL_CACHE, EPHEMERIS_CACHE,
+        discovery_scan_path, discovery_fits_path, gaia_cache_path, residual_cache_path, ephemeris_cache_dir,
         response_path, candidate_rank=candidate_rank, force=force_response,
     )
-    discovery_scan = load_json(DISCOVERY_SCAN)
+    discovery_scan = load_json(discovery_scan_path)
     detection = production_detection(discovery_scan, candidate_rank=candidate_rank)
-    discovery_wcs = load_wcs(DISCOVERY_FITS)
-    target_epochs = default_target_epochs()
+    discovery_wcs = load_wcs(discovery_fits_path)
+    target_epochs = target_epochs or default_target_epochs(original_scan_paths)
     refs = [float(discovery_scan["reference_epoch_btjd"])]
     refs.extend(float(row["reference_epoch_btjd"]) for row in target_epochs.values())
     ephemeris = TessEphemeris.load_windows(
         [(min(refs) + 2457000.0 - 15.0, max(refs) + 2457000.0 + 15.0)],
-        cache_dir=EPHEMERIS_CACHE,
+        cache_dir=ephemeris_cache_dir,
         step_hours=3.0,
         cache_only=False,
     )
@@ -282,15 +290,16 @@ def run_closed_loop(output_root=DEFAULT_OUTPUT_ROOT, candidate_rank=1, scan_args
     )
     plan_path = output_root / "moving-followup-response-plan.json"
     plan_payload = write_response_plan(
-        DISCOVERY_SCAN, response_path, detection, discovery_scan, circular, rho_grid,
+        discovery_scan_path, response_path, detection, discovery_scan, circular, rho_grid,
         epoch_results, planning_parameters, plan_path,
     )
     source_manifest, source_manifest_path, acquisition_cache_hit = execute_or_reuse_acquisitions(
-        plan_payload, plan_path, output_root, acquire_workers=acquire_workers,
-        scan_workers=scan_workers, scan_args=scan_args,
+        plan_payload, plan_path, output_root, cache_root=cache_execution_root,
+        acquire_workers=acquire_workers, scan_workers=scan_workers, scan_args=scan_args,
     )
     mosaic_manifest, mosaic_manifest_path, mosaic_cache_hit = execute_or_reuse_mosaic(
-        source_manifest_path, output_root, scan_args=scan_args, scan_workers=scan_workers,
+        source_manifest_path, output_root, cache_root=cache_mosaic_root,
+        scan_args=scan_args, scan_workers=scan_workers,
     )
     for scan_row in mosaic_manifest["scans"]:
         label = scan_row["epoch_label"]
@@ -300,14 +309,18 @@ def run_closed_loop(output_root=DEFAULT_OUTPUT_ROOT, candidate_rank=1, scan_args
         )
     link = link_closed_loop(
         plan_path, source_manifest_path, mosaic_manifest_path, mosaic_manifest,
-        chain_metrics_path=CHAIN if regression_scorecard else None,
+        discovery_scan_path=discovery_scan_path,
+        discovery_fits_path=discovery_fits_path,
+        ephemeris_cache_dir=ephemeris_cache_dir,
+        chain_metrics_path=chain_metrics_path,
         candidate_rank=candidate_rank,
+        original_scan_paths=original_scan_paths,
     )
     payload = blind_search.json_ready({
         "schema": "astro-moving-followup-closed-loop-validation-v1",
         "generated_by": "experiments/tess-tno2-sector19/moving_followup_closed_loop.py",
         "inputs": {
-            "discovery_scan_sha256": sha256_file(DISCOVERY_SCAN),
+            "discovery_scan_sha256": sha256_file(discovery_scan_path),
             "discovery_fits_sha256": link["discovery_fits_sha256"],
             "tracklet_response_sha256": sha256_file(response_path),
             "response_plan_sha256": sha256_file(plan_path),
@@ -346,21 +359,47 @@ def run_closed_loop(output_root=DEFAULT_OUTPUT_ROOT, candidate_rank=1, scan_args
     return payload
 
 
+def parse_target_epoch_spec(value):
+    """Parse label=sector:reference_btjd[:pixel_scale_deg]."""
+    label, payload = value.split("=", 1)
+    parts = payload.split(":")
+    if len(parts) not in (2, 3):
+        raise ValueError("target epoch must be label=sector:reference_btjd[:pixel_scale_deg]")
+    return label, {
+        "sector": int(parts[0]),
+        "reference_epoch_btjd": float(parts[1]),
+        **({"pixel_scale_deg": float(parts[2])} if len(parts) == 3 else {}),
+    }
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser()
     parser.add_argument("--output-root", type=Path, default=DEFAULT_OUTPUT_ROOT)
+    parser.add_argument("--discovery-scan", type=Path, default=DISCOVERY_SCAN)
+    parser.add_argument("--discovery-fits", type=Path, default=DISCOVERY_FITS)
+    parser.add_argument("--gaia-cache", type=Path, default=DISCOVERY_GAIA_CACHE)
+    parser.add_argument("--residual-cache", type=Path, default=DISCOVERY_RESIDUAL_CACHE)
+    parser.add_argument("--ephemeris-cache", type=Path, default=EPHEMERIS_CACHE)
+    parser.add_argument("--target-epoch", action="append", default=[], help="label=sector:reference_btjd[:pixel_scale_deg]; repeatable")
     parser.add_argument("--candidate-rank", type=int, default=1)
     parser.add_argument("--acquire-workers", type=int, default=2)
     parser.add_argument("--scan-workers", type=int, default=1)
     parser.add_argument("--force-response", action="store_true")
     parser.add_argument("--no-regression-scorecard", action="store_true")
     args = parser.parse_args(argv)
+    target_epochs = dict(parse_target_epoch_spec(value) for value in args.target_epoch) or None
     payload = run_closed_loop(
         output_root=args.output_root,
+        discovery_scan_path=args.discovery_scan,
+        discovery_fits_path=args.discovery_fits,
+        gaia_cache_path=args.gaia_cache,
+        residual_cache_path=args.residual_cache,
+        ephemeris_cache_dir=args.ephemeris_cache,
+        target_epochs=target_epochs,
+        chain_metrics_path=None if args.no_regression_scorecard else CHAIN,
         candidate_rank=args.candidate_rank,
         acquire_workers=args.acquire_workers,
         scan_workers=args.scan_workers,
-        regression_scorecard=not args.no_regression_scorecard,
         force_response=args.force_response,
     )
     print(json.dumps({

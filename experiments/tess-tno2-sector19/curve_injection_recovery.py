@@ -98,7 +98,7 @@ class ScanArgs:
     gpu_chunk_size = 128
 
 
-def scan_residuals(residuals, tm, context, noise_scale_factor=1.0, filter_sigma=0.8):
+def scan_residuals(residuals, tm, context, noise_scale_factor=1.0, filter_sigma=0.8, return_scan=False):
     numerator, inverse_variance, weights, _, filter_meta = prepare_matched_filter_frames(residuals, tm, filter_sigma=filter_sigma)
     scan = run_exact_scan(
         numerator, inverse_variance, weights, context["tau"], context["vxs"], context["vys"],
@@ -107,6 +107,8 @@ def scan_residuals(residuals, tm, context, noise_scale_factor=1.0, filter_sigma=
     summary = summarize_matched_scan(
         scan, context["vxs"], context["vys"], context["domain"], noise_scale_factor=noise_scale_factor
     )
+    if return_scan:
+        return summary, numerator, inverse_variance, weights, scan
     return summary, numerator, inverse_variance, weights, filter_meta
 
 

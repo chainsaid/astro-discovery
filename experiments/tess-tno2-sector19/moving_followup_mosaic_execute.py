@@ -130,6 +130,28 @@ def run_mosaic_scan(experiment_dir, epoch_label, mosaic_sidecar, output_root, py
     }
 
 
+def write_stable_manifest(payload, path, volatile_keys=("runtime_seconds",)):
+    """Write a manifest only when semantic content changes.
+
+    Runtime bookkeeping must not alter immutable artifact identity: otherwise a
+    cache-only rerun would invalidate downstream artifacts that hash the
+    manifest even though every input and scan output is unchanged.
+    """
+    path = Path(path)
+    if path.exists():
+        try:
+            existing = load_json(path)
+        except json.JSONDecodeError:
+            existing = None
+        if existing is not None:
+            existing_semantic = {key: value for key, value in existing.items() if key not in volatile_keys}
+            payload_semantic = {key: value for key, value in payload.items() if key not in volatile_keys}
+            if existing_semantic == payload_semantic:
+                return existing
+    compact_write(payload, path)
+    return payload
+
+
 def execute_mosaic_scans(execution_manifest_path, output_root, experiment_dir=None, bin_hours=3.0,
                          scan_workers=1, scan_args=None):
     started = time.time()
@@ -174,8 +196,7 @@ def execute_mosaic_scans(execution_manifest_path, output_root, experiment_dir=No
         "runtime_seconds": time.time() - started,
     }
     manifest_path = output_root / mosaic_manifest_filename(bin_hours)
-    compact_write(payload, manifest_path)
-    return payload
+    return write_stable_manifest(payload, manifest_path)
 
 
 def main(argv=None):

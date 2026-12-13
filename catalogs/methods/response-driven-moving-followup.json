@@ -1,0 +1,47 @@
+{
+  "algorithm": "Measure a local velocity response and rho-path scan response for a production scan candidate; invert the scan-recorded inverse-distance observer-path slope before propagation; use circular-opposition motion as an explicit model-dependent distance prior; propagate scan-corrected linear and zero-radial two-body predictions over a rho grid; tile the resulting uncertainty envelope; acquire raw-grid windows; scan their mosaic; and link only lineage-compatible candidates. Regression-chain agreement is evaluated only after selection. Batch execution now records explicit linked, no-complete-chain, cost-skipped, or internal-error outcomes; pre-acquisition window/pixel limits can reject a plan before download; and runtime fields are excluded from response content identity so semantic recomputation is deterministic apart from intentional input/code fingerprint changes. Followup mosaic scan artifacts are composable discovery inputs for later epochs: the field-008 cascade reused the validated sector-61 mosaic scan as the next discovery scan and reduced the sector-34 acquisition plan from 15 to 6 windows while preserving scan/FITS lineage. Planned target-sector coverage is checked before uncached downloads, and output-root acquisition manifests are semantically reused across plan-hash variants. Tracklet-response identity now binds exact residual-cache bytes as well as scan, FITS, and Gaia inputs.",
+  "capabilities": [
+    "tracklet-response-emission",
+    "observer-path-inversion",
+    "circular-opposition-distance-triage",
+    "response-driven-window-planning",
+    "closed-loop-artifact-graph",
+    "hierarchical-followup-reseeding",
+    "target-sector-coverage-preflight",
+    "output-root-acquisition-manifest-reuse"
+  ],
+  "controls": [
+    "tracklet-response identity binds the exact residual-cache bytes in addition to scan/FITS/Gaia inputs",
+    "truth-free production candidate selection",
+    "scan/fits/gaia/candidate-rank-bound response artifacts",
+    "exact observer-path lineage validation",
+    "explicit rho grid rather than raw scan-coefficient ephemerides",
+    "duplicate physical target epochs rejected",
+    "semantic acquisition-cache reuse",
+    "scan-argument and scanner-fingerprint-aware mosaic cache reuse",
+    "content-addressed response and plan inputs to validation",
+    "explicit no-complete-chain outcome with missing-epoch detail",
+    "pre-acquisition window-count and requested-pixel cost limits",
+    "runtime fields excluded from response artifact content identity",
+    "batch candidate outcomes isolated per rank",
+    "planned window centers outside target-sector coverage stop uncached acquisition before download and are not interpreted as physical non-detections",
+    "matching acquisition manifests in the candidate output root are reused semantically even when response/plan content hashes change",
+    "followup mosaic scans used as later discovery inputs retain exact scan/FITS/gaia lineage"
+  ],
+  "entrypoint": "experiments/tess-tno2-sector19/moving_followup_closed_loop.py",
+  "id": "response-driven-moving-followup",
+  "kind": "methods",
+  "limitations": "Validated end to end for the rank-1 TNO-2 regression detection and the first field-008 hierarchical s88→s61→s34 lead. Circular-opposition distance is a triage prior, not a posterior; local quadratic widths are scan-response diagnostics, not calibrated covariance. Followup detections do not yet update a covariance inside a dedicated cascade scheduler; hierarchical reseeding currently re-emits response from the followup scan as a new discovery artifact. Scan-state linking remains linear rather than a full orbital posterior, target coverage preflight checks window centers rather than full footprint availability, partial window sets are not scanned as positive-only evidence, and false-alarm calibration is incomplete.",
+  "sources": [
+    "https://github.com/chainsaid/astro-discovery/blob/main/experiments/tess-tno2-sector19/moving-followup-closed-loop/tracklet-response-5ed0e72f674d122e.json",
+    "https://github.com/chainsaid/astro-discovery/blob/main/experiments/tess-tno2-sector19/moving-followup-closed-loop/moving-followup-response-plan-919a4d9477814c62.json",
+    "https://github.com/chainsaid/astro-discovery/blob/main/experiments/tess-tno2-sector19/moving-followup-closed-loop/moving-followup-closed-loop-validation.json",
+    "https://github.com/chainsaid/astro-discovery/blob/main/experiments/tess-tno2-sector19/moving-followup-field008-joint-reuse/candidate-rank-1/moving-followup-scan-reuse-validation-738ec7a18c048a08.json",
+    "https://github.com/chainsaid/astro-discovery/blob/main/docs/mining-architecture.md"
+  ],
+  "speed_px_day": [
+    1.0,
+    6.0
+  ],
+  "title": "Response-driven closed-loop moving-followup planning"
+}

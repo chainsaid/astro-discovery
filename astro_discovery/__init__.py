@@ -1,4 +1,8 @@
-"""Versioned research catalogs and an incremental matching index."""
+"""Research catalogs and an incremental matching index.
+
+Each catalog object is a single JSON file at catalogs/<kind>/<id>.json.
+Git carries the edit history; records carry no version field.
+"""
 import hashlib
 import itertools
 import json
@@ -14,8 +18,8 @@ KINDS = ("data", "methods", "hypotheses")
 TOKEN = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS records (
- kind TEXT, id TEXT, version INTEGER, digest TEXT,
- PRIMARY KEY(kind,id,version));
+ kind TEXT, id TEXT, digest TEXT,
+ PRIMARY KEY(kind,id));
 CREATE TABLE IF NOT EXISTS matches (
  key TEXT PRIMARY KEY, data_ref TEXT, method_ref TEXT, hypothesis_ref TEXT,
  active INTEGER NOT NULL, payload TEXT NOT NULL);
@@ -85,7 +89,7 @@ def validate(r):
     kind = r.get("kind")
     _check(kind in KINDS, "invalid catalog kind")
     _check(_text(r.get("id")) and TOKEN.fullmatch(r["id"]), "invalid id")
-    _check(type(r.get("version")) is int and 0 < r["version"] <= 2**31-1, "version must be a positive integer")
+    _check("version" not in r, "version is retired: edit the record in place and let git carry the history")
     _check(_text(r.get("title")), "title is required")
     sources = r.get("sources")
     _check(isinstance(sources, list) and bool(sources) and all(_source(v) for v in sources), "HTTPS sources are required")
@@ -115,15 +119,15 @@ def validate(r):
 
 
 def _ref(r):
-    return f"{r['id']}@{r['version']}"
+    return r["id"]
 
 
 def _identity(r):
-    return r["kind"], r["id"], r["version"]
+    return r["kind"], r["id"]
 
 
 def _path(root, r):
-    return Path(root) / r["kind"] / f"{r['id']}--{r['version']}.json"
+    return Path(root) / r["kind"] / f"{r['id']}.json"
 
 
 def read_record(path):
@@ -134,15 +138,16 @@ def read_record(path):
 
 
 def curate(root, record):
-    """Accept one reviewed record; never overwrite an existing version."""
+    """Accept one reviewed record, creating or updating its single file in place."""
     r = validate(record)
     path = _path(root, r)
     path.parent.mkdir(parents=True, exist_ok=True)
-    if path.exists():
-        _check(_json(read_record(path)) == _json(r), f"{_ref(r)} already exists with different content; bump version")
+    if path.exists() and _json(read_record(path)) == _json(r):
         return False
-    with path.open("x", encoding="utf-8") as f:
-        f.write(json.dumps(r, indent=2, sort_keys=True, ensure_ascii=False) + "\n")
+    encoded = json.dumps(r, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
+    temporary = path.with_suffix(".json.tmp")
+    temporary.write_text(encoded, encoding="utf-8")
+    temporary.replace(path)
     return True
 
 
@@ -193,39 +198,40 @@ def _open(path):
     p = Path(path)
     p.parent.mkdir(parents=True, exist_ok=True)
     c = sqlite3.connect(p)
+    table = c.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='records'").fetchone()
+    if table and "version" in {row[1] for row in c.execute("PRAGMA table_info(records)")}:
+        c.close()
+        raise CatalogError(f"legacy versioned state index: archive or remove {p} and rebuild with discover")
     c.executescript(SCHEMA)
     return c
 
 
 def discover(root, db):
-    """Match latest records affected by changes and retain earlier decisions."""
+    """Match records affected by content changes and retain earlier decisions."""
     rows = load_catalogs(root)
     hashes = {_identity(r): hashlib.sha256(_json(r).encode()).hexdigest() for r in rows}
-    latest = {k: {} for k in KINDS}
-    for r in sorted(rows, key=lambda x: x["version"]):
-        latest[r["kind"]][r["id"]] = r
+    _check(len(hashes) == len(rows), "duplicate record identity in catalogs")
+    by_kind = {k: [r for r in rows if r["kind"] == k] for k in KINDS}
     with closing(_open(db)) as c, c:
         c.execute("BEGIN IMMEDIATE")
-        previous = {(k, i, v): d for k, i, v, d in c.execute("SELECT kind,id,version,digest FROM records")}
-        for key, digest in previous.items():
-            _check(hashes.get(key) == digest, f"indexed record removed or modified: {key}; preserve old versions")
-        fresh = hashes.keys() - previous.keys()
-        c.executemany("INSERT INTO records VALUES (?,?,?,?)", [(*key, hashes[key]) for key in fresh])
-        changed = {(k, i) for k, i, v in fresh if latest[k][i]["version"] == v}
+        previous = {(k, i): d for k, i, d in c.execute("SELECT kind,id,digest FROM records")}
+        for key in previous:
+            _check(key in hashes, f"indexed record removed: {key}; restore it or rebuild the index")
+        changed = {key for key, digest in hashes.items() if previous.get(key) != digest}
+        c.executemany("INSERT OR REPLACE INTO records VALUES (?,?,?)", [(*key, hashes[key]) for key in changed])
         results = []
         if changed:
-            current_refs = [{_ref(r) for r in latest[k].values()} for k in KINDS]
+            current_refs = [{_ref(r) for r in by_kind[k]} for k in KINDS]
             for key, dref, mref, href in c.execute("SELECT key,data_ref,method_ref,hypothesis_ref FROM matches WHERE active=1").fetchall():
                 if any(ref not in current_refs[n] for n, ref in enumerate((dref, mref, href))):
                     c.execute("UPDATE matches SET active=0 WHERE key=?", (key,))
-            changed_d = [r for r in rows if r["kind"] == "data" and ("data", r["id"]) in changed]
-            ds = latest["data"].values()
-            for d, m, h in itertools.product(ds, latest["methods"].values(), latest["hypotheses"].values()):
+            # Catalogs are small, so any content change re-evaluates every combination:
+            # a validation-data edit can make a combo ineligible, which eligibility-only
+            # skip logic would miss. Unchanged payloads produce no new match events.
+            ds = by_kind["data"]
+            for d, m, h in itertools.product(ds, by_kind["methods"], by_kind["hypotheses"]):
                 # Data caps unrelated to the discovery side never create a primary search.
                 if not set(h["discovery_capabilities"]) <= set(d["capabilities"]):
-                    continue
-                direct = any((r["kind"], r["id"]) in changed for r in (d, m, h))
-                if not direct and not any(_eligible_validation(d, h, x) for x in changed_d):
                     continue
                 status, reason, refs = _readiness(d, m, h, ds)
                 ids = list(map(_ref, (d, m, h)))

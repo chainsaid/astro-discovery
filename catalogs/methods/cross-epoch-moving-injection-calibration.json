@@ -1,0 +1,43 @@
+{
+  "algorithm": "Sample physical moving-object trajectories in the production scan domain, inject their flux into the real acquisition background, run the same truth-free scan/link path used for production candidates, and only then compare selected chains with injection truth. Decompose failures into geometric coverage, discovery scan, followup scan sensitivity, edge searchability, same-velocity confusion, local-peak suppression, candidate depth, and cross-epoch linking rather than treating zero recovery as a single unexplained sensitivity number.",
+  "capabilities": [
+    "scan-matched-injection-calibration",
+    "cross-epoch-physical-injection-harness",
+    "truth-free-cross-epoch-injection-chain-scoring",
+    "followup-scan-failure-stage-decomposition",
+    "candidate-depth-confusion-overlap-diagnostics"
+  ],
+  "controls": [
+    "truth never controls whether production followup stages execute",
+    "scan candidates are selected before truth matching",
+    "geometric union coverage and single-scan-unit coverage are reported separately",
+    "injection artifacts bind plan, execution, discovery-scan, and scan-code provenance",
+    "strict/fast solver comparisons require identical trial populations and exact recovery masks"
+  ],
+  "entrypoint": "experiments/tess-tno2-sector19/moving_followup_injection_validation.py",
+  "id": "cross-epoch-moving-injection-calibration",
+  "kind": "methods",
+  "limitations": "The population is conditional on the TNO-2 neighborhood and zero-radial two-body triage, not a full outer-solar-system completeness model. The real TNO-2 remains in the background, so faint injections measure confused-neighborhood detectability rather than isolated-object sensitivity. Current injection validates candidate recovery, not a formal global false-alarm probability.",
+  "metrics": {
+    "both_epoch_correct_detection_recovery": "2/2",
+    "flux08": {
+      "discovery_detection": "3/20",
+      "end_to_end_recovery": "0/20"
+    },
+    "flux15": {
+      "discovery_detection": "20/20",
+      "end_to_end_recovery": "2/20",
+      "single_scan_unit_coverage": "19/20"
+    }
+  },
+  "sources": [
+    "https://github.com/chainsaid/astro-discovery/blob/main/experiments/tess-tno2-sector19/moving-followup-mosaic-injection-validation.json",
+    "https://github.com/chainsaid/astro-discovery/blob/main/experiments/tess-tno2-sector19/moving-followup-mosaic-solver-validation.json",
+    "https://github.com/chainsaid/astro-discovery/blob/main/experiments/tess-tno2-sector19/moving-followup-mosaic-depth-validation.json"
+  ],
+  "speed_px_day": [
+    1.0,
+    6.0
+  ],
+  "title": "Cross-epoch physical-object injection and failure-stage calibration"
+}

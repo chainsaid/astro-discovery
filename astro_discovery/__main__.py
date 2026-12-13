@@ -28,7 +28,7 @@ def main(argv=None):
             output = {"valid_records": len(load_catalogs(args.catalogs))}
         elif args.command == "curate":
             r = read_record(args.record)
-            output = {"inserted": curate(args.catalogs, r), "id": r["id"], "version": r["version"]}
+            output = {"inserted": curate(args.catalogs, r), "id": r["id"]}
         elif args.command == "discover":
             output = discover(args.catalogs, args.db)
         elif args.command == "status":

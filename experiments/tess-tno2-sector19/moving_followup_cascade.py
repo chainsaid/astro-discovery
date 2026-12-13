@@ -42,6 +42,7 @@ from moving_followup_scan_reuse import (  # noqa: E402
 EXPERIMENT = Path(__file__).resolve().parent
 DEFAULT_CASCADE_OUTPUT_ROOT = EXPERIMENT / "moving-followup-cascade"
 CASCADE_DEFAULT_SCAN_ARGS = [*DEFAULT_SCAN_ARGS, "--oriented-velocity-grid"]
+CASCADE_CANDIDATE_POPULATION = "scan_state"
 
 
 class CascadeEvidenceError(RuntimeError):
@@ -276,6 +277,7 @@ def run_cascade(output_root=DEFAULT_CASCADE_OUTPUT_ROOT, discovery_scan_path=DIS
                 max_windows=max_windows,
                 max_pixels_per_cadence=max_pixels_per_cadence,
                 extra_cache_roots=extra_cache_roots,
+                candidate_population=CASCADE_CANDIDATE_POPULATION,
             )
             immutable_validation_path = content_addressed_copy(
                 validation_path, "moving-followup-closed-loop-validation",
@@ -326,6 +328,7 @@ def run_cascade(output_root=DEFAULT_CASCADE_OUTPUT_ROOT, discovery_scan_path=DIS
             original_inputs["scan_path"], original_inputs["fits_path"],
             original_inputs["gaia_cache_path"], original_inputs["residual_cache_path"],
             ephemeris_cache_dir, response_path, candidate_rank=int(candidate_rank),
+            candidate_population=CASCADE_CANDIDATE_POPULATION,
         )
         immutable_response_path = content_addressed_copy(response_path, "tracklet-response")
         joint_validation_path = output_root / "moving-followup-cascade-joint-validation.json"
@@ -333,6 +336,7 @@ def run_cascade(output_root=DEFAULT_CASCADE_OUTPUT_ROOT, discovery_scan_path=DIS
             original_inputs["scan_path"], original_inputs["fits_path"], acquired_scan_specs,
             ephemeris_cache_dir, rho_grid, candidate_rank=int(candidate_rank),
             out_path=joint_validation_path, tracklet_response_path=immutable_response_path,
+            candidate_population=CASCADE_CANDIDATE_POPULATION,
         )
         joint_validation_path = content_addressed_copy(
             joint_validation_path, "moving-followup-cascade-joint-validation",
@@ -367,6 +371,7 @@ def run_cascade(output_root=DEFAULT_CASCADE_OUTPUT_ROOT, discovery_scan_path=DIS
             "max_windows": None if max_windows is None else int(max_windows),
             "max_pixels_per_cadence": None if max_pixels_per_cadence is None else int(max_pixels_per_cadence),
             "continue_on_error": bool(continue_on_error),
+            "candidate_population": CASCADE_CANDIDATE_POPULATION,
             "extra_cache_roots": [str(path) for path in (extra_cache_roots or [])],
         },
         "final_status": joint_outcome_status(joint_payload),

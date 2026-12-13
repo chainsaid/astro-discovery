@@ -407,7 +407,8 @@ def run_closed_loop(output_root=DEFAULT_OUTPUT_ROOT, discovery_scan_path=DISCOVE
                     target_epochs=None, cache_execution_root=CACHE_EXECUTION_ROOT,
                     cache_mosaic_root=CACHE_MOSAIC_ROOT, extra_cache_roots=None, chain_metrics_path=None,
                     original_scan_paths=None, candidate_rank=1, scan_args=None, acquire_workers=2,
-                    scan_workers=1, force_response=False, max_windows=None, max_pixels_per_cadence=None):
+                    scan_workers=1, force_response=False, max_windows=None, max_pixels_per_cadence=None,
+                    candidate_population="consistency_filtered"):
     started = time.time()
     for name, value in (("max_windows", max_windows), ("max_pixels_per_cadence", max_pixels_per_cadence)):
         if value is not None and int(value) < 1:
@@ -419,10 +420,13 @@ def run_closed_loop(output_root=DEFAULT_OUTPUT_ROOT, discovery_scan_path=DISCOVE
     response, response_recomputed = emit_tracklet_response(
         discovery_scan_path, discovery_fits_path, gaia_cache_path, residual_cache_path, ephemeris_cache_dir,
         canonical_response_path, candidate_rank=candidate_rank, force=force_response,
+        candidate_population=candidate_population,
     )
     response_path = content_addressed_copy(canonical_response_path, "tracklet-response")
     discovery_scan = load_json(discovery_scan_path)
-    detection = production_detection(discovery_scan, candidate_rank=candidate_rank)
+    detection = production_detection(
+        discovery_scan, candidate_rank=candidate_rank, candidate_population=candidate_population,
+    )
     discovery_wcs = load_wcs(discovery_fits_path)
     target_epochs = target_epochs or default_target_epochs(original_scan_paths)
     refs = [float(discovery_scan["reference_epoch_btjd"])]
@@ -481,6 +485,7 @@ def run_closed_loop(output_root=DEFAULT_OUTPUT_ROOT, discovery_scan_path=DISCOVE
                 "response_plan_sha256": sha256_file(plan_path),
                 "response_plan_file": plan_path.name,
                 "candidate_rank": int(candidate_rank),
+                "candidate_population": candidate_population,
             },
             "execution": {
                 "scan_args": scan_args,
@@ -532,6 +537,7 @@ def run_closed_loop(output_root=DEFAULT_OUTPUT_ROOT, discovery_scan_path=DISCOVE
                 "response_plan_sha256": sha256_file(plan_path),
                 "response_plan_file": plan_path.name,
                 "candidate_rank": int(candidate_rank),
+                "candidate_population": candidate_population,
             },
             "execution": {
                 "scan_args": scan_args,
@@ -599,6 +605,7 @@ def run_closed_loop(output_root=DEFAULT_OUTPUT_ROOT, discovery_scan_path=DISCOVE
             "source_execution_manifest_sha256": sha256_file(source_manifest_path),
             "mosaic_execution_manifest_sha256": sha256_file(mosaic_manifest_path),
             "candidate_rank": int(candidate_rank),
+            "candidate_population": candidate_population,
         },
         "execution": {
             "scan_args": scan_args,

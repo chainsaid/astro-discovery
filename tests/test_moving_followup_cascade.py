@@ -80,7 +80,7 @@ def test_reseed_from_hop_payload_extracts_match_rank_and_consistency():
 def closed_loop_payload(epoch_label, rank=None, linked=True):
     selected = None
     if linked:
-        selected = {"epoch_matches": {epoch_label: {"candidate": {"rank": rank, "paper_consistency_passed": True}}}}
+        selected = {"epoch_matches": {epoch_label: {"candidate": {"rank": rank, "paper_consistency_passed": False}}}}
     return {
         "inputs": {"candidate_rank": rank or 1},
         "chain_outcome": {"status": "linked" if linked else "no_complete_chain", "reason": None},
@@ -128,6 +128,7 @@ def test_run_cascade_reseeds_and_preserves_positive_scan_evidence(tmp_path, monk
     def fake_closed_loop(**kwargs):
         epoch_label = next(iter(kwargs["target_epochs"]))
         rank = kwargs["candidate_rank"]
+        assert kwargs["candidate_population"] == "scan_state"
         calls.append((epoch_label, rank, kwargs["discovery_scan_path"]))
         kwargs["output_root"].mkdir(parents=True, exist_ok=True)
         (kwargs["output_root"] / "moving-followup-closed-loop-validation.json").write_text("{}")
@@ -200,3 +201,18 @@ def test_ordered_cascade_targets_requires_pixel_scale(tmp_path):
     fits.write_text("fits")
     with pytest.raises(ValueError, match="missing pixel_scale_deg"):
         ordered_cascade_targets([], [f"s61={scan},{fits}"])
+
+
+
+def test_scan_state_production_detection_accepts_consistency_failed_rank():
+    from moving_followup_response import production_detection
+
+    metrics = {
+        "post_selection_consistency_filtered_candidates": [{"rank": 1, "x": 0, "y": 0, "vx": 0.0, "vy": 0.0}],
+        "post_selection_candidate_matched_calibrations": [{"rank": 9, "x": 1, "y": 2, "vx": 0.1, "vy": 0.2}],
+    }
+    with pytest.raises(ValueError, match="consistency-filtered candidate rank 9"):
+        production_detection(metrics, candidate_rank=9)
+    assert production_detection(metrics, candidate_rank=9, candidate_population="scan_state") == {
+        "rank": 9, "x": 1, "y": 2, "vx": 0.1, "vy": 0.2,
+    }

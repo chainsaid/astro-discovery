@@ -17,6 +17,7 @@ from moving_followup_link import (
     production_candidates,
     score_multiepoch_candidates,
     sha256_file,
+    validate_scan_fits_lineage,
 )
 from moving_followup_link_validation import scan_ephemeris_window, validate_acquisition_lineage
 from tess_ephemeris import TessEphemeris
@@ -127,6 +128,7 @@ def load_execution_candidates(manifest_path, plan, tangent_reference):
 def main():
     plan = json.loads(PLAN.read_text())
     discovery_scan = json.loads(DISCOVERY_SCAN.read_text())
+    discovery_fits_hash = validate_scan_fits_lineage(discovery_scan, DISCOVERY_FITS)
     discovery_wcs = load_wcs(DISCOVERY_FITS)
     chain_metrics = json.loads(CHAIN.read_text())
     tangent_reference = chain_metrics["tangent_reference"]
@@ -179,6 +181,7 @@ def main():
             "plan_sha256": sha256_file(PLAN),
             "manifest_sha256": sha256_file(MANIFEST),
             "discovery_scan_sha256": sha256_file(DISCOVERY_SCAN),
+            "discovery_fits_sha256": discovery_fits_hash,
             "chain_metrics_sha256": sha256_file(CHAIN),
             "scan_metrics_sha256_by_epoch": scan_hashes,
         },

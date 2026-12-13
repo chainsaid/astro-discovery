@@ -37,6 +37,9 @@ def test_execution_validation_artifact_recovers_tno2_chain():
     artifact = json.loads((Path(__file__).parent.parent / "experiments" / "tess-tno2-sector19" / "moving-followup-execution-validation.json").read_text())
     assert artifact["schema"] == "astro-moving-followup-execution-validation-v1"
     assert artifact["execution"]["scan_count"] == 11
+    experiment = Path(__file__).parent.parent / "experiments" / "tess-tno2-sector19"
+    discovery_scan = json.loads((experiment / "matched-filter-scan-metrics-s19.json").read_text())
+    assert artifact["inputs"]["discovery_fits_sha256"] == discovery_scan["fits_sha256"]
     assert artifact["execution"]["epsf_solver_counts"] == {"rank-revealing-gelsy": 11}
     assert "--no-time-controls" in artifact["execution"]["scan_args"]
     assert artifact["execution"]["window_counts"] == {"s59": 3, "s73": 8}

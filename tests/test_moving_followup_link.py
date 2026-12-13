@@ -70,9 +70,10 @@ def test_acquisition_lineage_rejects_moved_window(tmp_path):
     acquisition = json.loads((root / "moving-followup-acquisition-s59-window0.json").read_text())
     plan = json.loads((root / "moving-followup-plan-tno2-validation.json").read_text())
     scan = json.loads((root / "moving-followup-scan-s59-window0-metrics.json").read_text())
-    fits_path = root / "moving-followup-execution-test" / "s59-window0.fits"
-    if not fits_path.exists():
-        return
+    fits_path = tmp_path / "cutout.fits"
+    fits_path.write_bytes(b"test fits")
+    import hashlib
+    acquisition["fits_sha256"] = hashlib.sha256(b"test fits").hexdigest()
     moved = json.loads(json.dumps(plan))
     moved["epochs"]["s59"]["windows"][0]["center_ra_deg"] += 0.001
     try:

@@ -5,7 +5,7 @@
     "preexisting-scan-reuse",
     "heuristic-chain-quality-gates",
     "batch-false-lead-rejection",
-    "scan-state-candidate-population-fallback"
+    "explicit-candidate-population-selection"
   ],
   "controls": [
     "scan and FITS byte hashes must match exactly",

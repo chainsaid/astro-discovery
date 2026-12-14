@@ -52,7 +52,7 @@ def main():
             "candidate population for pilot scans is scan-state (consistency-filtered lists are empty in the older format)",
         ],
     }
-    print(json.dumps(report, indent=2)[:3000])
+    print(json.dumps(report, indent=2))
 
 
 if __name__ == "__main__":

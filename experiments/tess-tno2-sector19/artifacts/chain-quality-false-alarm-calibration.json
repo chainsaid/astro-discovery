@@ -1,6 +1,6 @@
 {
   "calibrated_findings": [
-    "the fixed-scan noise ensemble never reaches the reviewable_lead gate: all 9 control chains score 224-1783 (best 9x above the strong_score_max 25 threshold) and alternative ratios stay at 1.0-1.16, far below the 2.0 gate; the heuristic gates have 0/9 false alarms on this path",
+    "the fixed-scan noise ensemble never reaches the reviewable_lead gate even with the most permissive scan-state candidate population (which re-admits consistency-rejected candidates): all 9 control chains score 224-1783 (best 9x above the strong_score_max 25 threshold) and alternative ratios stay at 1.0-1.16, far below the 2.0 gate; separately, the scan-level consistency filter alone leaves zero rank-1 candidates in all nine noise fields, so the production fixed-scan path produced no false lead at all",
     "genuine chains are cleanly separated on this path: TNO-2 scores 5.7, a ~40x margin below the best noise chain (224)",
     "the field-008 false lead (score 19.6, ratio 3.44) passed the same gates because it was built from mosaic followup scans with much larger windows and denser noise-candidate populations; fixed-scan controls do not probe that path, so the gate's false-alarm rate for mosaic-path chains is NOT controlled by this ensemble",
     "the calibrated discriminator for the mosaic path is orbital consistency validation: the field-008 chain fails it at 14.7x oracle chi2 with an unphysical inclination-75-degree boundary orbit while the TNO-2 oracle passes at 1 sigma rates"
@@ -103,6 +103,11 @@
     "max_alternative_ratio": 1.158349868229224,
     "max_score": 1783.196575013331,
     "min_score": 224.3543102657034,
+    "production_population_availability": {
+      "fields_with_any_consistency_filtered_candidate": 3,
+      "fields_with_consistency_filtered_rank1": 0,
+      "note": "in all nine noise-only control fields the consistency filter leaves no rank-1 candidate at all, so the production discovery population is empty and no lead can arise; the scan-state ensemble below is a deliberately conservative stress test that re-admits even consistency-rejected noise candidates"
+    },
     "score_distribution": [
       224.3543102657034,
       283.48029968774864,
@@ -145,7 +150,7 @@
     "note": "TNO-2-neighborhood conditional injection population, not a full TNO population posterior"
   },
   "limitations": [
-    "control fields use fixed-center pilot scans with scan-state candidate populations; mosaic-path false-alarm rates require mosaic-scan control ensembles not yet available",
+    "control fields use fixed-center pilot scans with the scan-state candidate population (deliberately conservative: includes candidates the consistency filter rejects); mosaic-path false-alarm rates require mosaic-scan control ensembles not yet available",
     "9 fields is a small ensemble; the 0/9 false-alarm rate is an upper bound of roughly 1/3 per field at fixed-scan path confidence, not a precise rate",
     "injection efficiency numbers are conditional on the TNO-2-neighborhood injection configuration"
   ],

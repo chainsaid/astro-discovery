@@ -84,7 +84,7 @@ def evaluate_preexisting_scan_link(discovery_scan_path, discovery_fits_path, tar
     discovery_wcs = load_wcs(discovery_fits_path)
     discovery = production_detection(
         discovery_scan, candidate_rank=candidate_rank,
-        candidate_population=resolve_candidate_population(discovery_scan, candidate_population),
+        candidate_population=candidate_population,
     )
     tangent_reference = {"ra_deg": float(discovery_scan["center_ra"]), "dec_deg": float(discovery_scan["center_dec"])}
 
@@ -190,29 +190,9 @@ def evaluate_preexisting_scan_link(discovery_scan_path, discovery_fits_path, tar
     return payload
 
 
-def resolve_candidate_population(scan_metrics, requested="consistency_filtered"):
-    """Fall back to scan-state candidates when the consistency-filtered list is empty.
-
-    Older fixed-format production scans predate the consistency filter, so their
-    filtered list is empty even though scan-state candidates exist; control
-    calibration over those scans must use the scan-state population explicitly.
-    """
-    if requested != "consistency_filtered":
-        return requested
-    rows = scan_metrics.get("post_selection_consistency_filtered_candidates") or []
-    if rows:
-        return requested
-    scan_state = scan_metrics.get("post_selection_candidate_matched_calibrations") or []
-    if scan_state:
-        return "scan_state"
-    return requested
-
-
 def infer_response_rho_grid(discovery_scan_path, discovery_fits_path, gaia_cache_path, residual_cache_path,
                             ephemeris_cache_dir, response_path, candidate_rank=1,
                             candidate_population="consistency_filtered"):
-    scan_metrics_probe = json.loads(Path(discovery_scan_path).read_text())
-    candidate_population = resolve_candidate_population(scan_metrics_probe, candidate_population)
     response, _ = emit_tracklet_response(
         discovery_scan_path, discovery_fits_path, gaia_cache_path, residual_cache_path, ephemeris_cache_dir,
         response_path, candidate_rank=candidate_rank, force=False,

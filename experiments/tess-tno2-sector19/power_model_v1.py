@@ -109,10 +109,10 @@ def end_to_end_efficiency(r, tno2_r, chainability=CHAINABILITY, tno2_flux=1.15):
     f = tno2_flux * 10 ** (0.4 * (tno2_r - r))  # object flux in e/s
     det = detection_efficiency(f)
     conf = CONFIRMATION_AT_F15 * min(1.0, f / 1.5)
-    # NOTE chainability is not applied as a separate factor: the end-to-end
+    # chainability defaults to 1.0 (no extra factor) because the end-to-end
     # 10% anchor was measured through the real campaign geometry and already
-    # includes those losses. The parameter remains as a sensitivity knob.
-    return det * conf * chainability * (1.0 if chainability == 1.0 else 1.0)
+    # includes those losses; lower values are sensitivity tests only.
+    return det * conf * chainability
 
 
 def expected_yield(area_deg2, abs_lat, tno2_r, chainability=CHAINABILITY, density_factor=1.0, n_steps=60, tno2_flux=1.15):

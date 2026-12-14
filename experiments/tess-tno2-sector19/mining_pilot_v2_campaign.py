@@ -108,7 +108,10 @@ def epoch_campaign(field, discovery, targets, config):
 
     statuses = {c["status"] for c in candidate_outcomes}
     if any(c.get("triage_status") == "reviewable_lead" for c in candidate_outcomes):
-        field_status = "reviewable_lead"
+        # the calibration program showed mosaic-path scan-level gates alone pass
+        # noise coincidences, so a reviewable triage is never a lead until the
+        # oracle-controlled orbital consistency validation confirms it
+        field_status = "reviewable_lead_pending_orbital_validation"
     elif any(s == "linked" for s in statuses):
         field_status = "linked_unconfirmed"
     elif statuses and statuses <= {"cost_skipped"}:
@@ -136,7 +139,7 @@ def field_campaign(field, config):
         targets = epochs[:i] + epochs[i + 1:]
         ep = epoch_campaign(field, discovery, targets, config)
         epoch_results.append(ep)
-    order = {"reviewable_lead": 0, "linked_unconfirmed": 1, "mixed": 2, "cost_skipped": 3, "no_chain": 4, "no_viable_discovery_candidate": 5}
+    order = {"reviewable_lead_pending_orbital_validation": 0, "batch_error": 1, "linked_unconfirmed": 2, "mixed": 3, "cost_skipped": 4, "no_chain": 5, "no_viable_discovery_candidate": 6}
     merged = {
         "label": field["label"],
         "status": min((ep["status"] for ep in epoch_results), key=lambda st: order.get(st, 9)),
@@ -160,7 +163,10 @@ def main():
         result = field_campaign(field, config)
         result["runtime_seconds"] = round(time.time() - started, 1)
         out_path.parent.mkdir(parents=True, exist_ok=True)
-        out_path.write_text(json.dumps(result, indent=2, sort_keys=True) + "\n")
+        if result["status"] != "scans_incomplete":
+            # transient incompleteness must not be cached: once scans finish the
+            # field has to reprocess, otherwise followup would never run
+            out_path.write_text(json.dumps(result, indent=2, sort_keys=True) + "\n")
         results.append(result)
         print(f"{field['label']}: {result['status']}", flush=True)
     summary = {

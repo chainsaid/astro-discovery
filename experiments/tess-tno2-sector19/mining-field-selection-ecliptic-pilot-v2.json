@@ -55,11 +55,11 @@
    "scan": true,
    "injection": false,
    "truth_score": false,
-   "chain": true,
-   "triage": true,
-   "screen": true,
-   "measurement": true,
-   "archive": true
+   "chain": false,
+   "triage": false,
+   "screen": false,
+   "measurement": false,
+   "archive": false
   },
   "scan_options": {
    "velocity_step": 0.04,

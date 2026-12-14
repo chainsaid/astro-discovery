@@ -1,0 +1,12 @@
+{
+  "id": "velocity-precision-improvement",
+  "kind": "investigation",
+  "title": "Discovery-epoch velocity precision improvement",
+  "goal": "Measure current discovery-epoch velocity uncertainty (grid step, sub-grid interpolation, noise) and implement+validate improvements (sub-grid refinement, longer-arc constraints).",
+  "done_criteria": "Velocity error reduced from measured baseline to a quantified new value; injection test shows followup fan cost shrinking correspondingly.",
+  "status": "pending",
+  "outcome": null,
+  "evidence": [],
+  "depends_on": [],
+  "order": 8
+}

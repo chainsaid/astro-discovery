@@ -1,0 +1,14 @@
+{
+  "id": "closing-report-v2",
+  "kind": "investigation",
+  "title": "Round-2 closing report",
+  "goal": "Summarize the round-2 verdicts and update the experience log.",
+  "done_criteria": "One-page committed report; experience-log updated with new lessons; explicit pause point.",
+  "status": "pending",
+  "outcome": null,
+  "evidence": [],
+  "depends_on": [
+    "powered-pilot-v3"
+  ],
+  "order": 11
+}

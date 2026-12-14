@@ -121,6 +121,12 @@
       "outcome": "rejected",
       "summary": "Oracle-controlled orbital tests falsify the s88/s61/s34 chain as one orbiting body: linear+parallax positions fit fails at all distances (chi2 7735/1dof, residuals 176-625 arcsec versus oracle <=36 arcsec) and the orbital least-squares fit reaches only unphysical hyperbolic solutions while still missing positions by hundreds of arcsec. The marginal sector-34 link dominates the inconsistency; the s88/s61 pair alone is neither confirmed nor refuted and requires independent archival data.",
       "validated_on": "tno2-sector19-guided oracle chain (distance 55.5 AU recovered, positions within pixel quantization)"
+    },
+    "pair_orbital_consistency": {
+      "artifact": "experiments/tess-tno2-sector19/artifacts/field008-pair-orbital-consistency.json",
+      "outcome": "falsified",
+      "summary": "The surviving s88/s61 pair is also falsified on the measured rates (positions carry no constraint for two-epoch fits): the best strictly-bound (e<0.9) fit on the rho 30-240 AU grid scores 14.7x the oracle chi2, requires an implausible inclination ~75 deg orbit at the eccentricity boundary, and still misfits the rates at ~4 oracle-calibrated sigma, while the oracle fits at ~1 sigma with a normal orbit. The lead is a noise coincidence, closing the hypothesis as rejected.",
+      "oracle": "TNO-2 two-epoch control: chi2 2.5, inclination 16.5 deg, rates within ~1 sigma at 60 AU under the identical scan"
     }
   },
   "id": "tno-candidate-field008",

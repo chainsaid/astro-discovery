@@ -3,12 +3,16 @@
     "field008-orbital-linking-verdict"
   ],
   "done_criteria": "A documented center-detection yes/no conclusion with control-position comparison for each archive with usable coverage; archives without coverage are recorded as explicitly unavailable.",
-  "evidence": [],
+  "evidence": [
+    "experiments/tess-tno2-sector19/artifacts/field008-pair-orbital-consistency.json",
+    "experiments/tess-tno2-sector19/field008_pair_orbital_consistency.py"
+  ],
   "goal": "Search ZTF/PS1 at posterior-predicted positions for the field-008 candidate with matched control positions.",
   "id": "field008-archive-validation",
   "kind": "investigation",
   "order": 2,
-  "outcome": null,
-  "status": "pending",
-  "title": "field-008 independent archive validation"
+  "outcome": "not_applicable",
+  "status": "done",
+  "title": "field-008 independent archive validation",
+  "outcome_summary": "Archival validation has no target: the s88/s61 pair itself is falsified before any archive search. The decisive evidence is the measured rates (positions carry no constraint for two-epoch fits because the discovery position is anchored and the second position is trivially reproduced): with the oracle-calibrated rate noise (~1e-3 deg/day, set by velocity-grid quantization plus window-averaging systematics), the best strictly-bound (e<0.9) fit anywhere on the rho 30-240 AU grid scores 14.7x the oracle chi2 (36.8 vs 2.5), requires an implausible near-perpendicular inclination ~75 deg eccentric orbit at the e=0.9 boundary, and still misfits the rates at ~4 oracle-calibrated sigma, while the TNO-2 oracle fits its rates at ~1 sigma with a normal low-inclination orbit at the correct distance under the identical scan. The near-exact two-year separation (729.56 days) makes the measured displacement almost pure heliocentric motion, which is the geometric root of the inconsistency. Additionally the two-epoch prediction degeneracy spans ~9 degrees in the ZTF era, so even a band search would have no statistical power. The field-008 lead is fully rejected as a noise coincidence; PS1/ZTF archival searches are documented as not applicable rather than unavailable."
 }

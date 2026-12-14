@@ -17,9 +17,10 @@
     "scan positions are integer-pixel quantized and rates are velocity-grid quantized, so chi2 absolute calibration is approximate; verdicts rest on oracle-relative comparisons",
     "two-epoch chains cannot be orbitally confirmed or falsified; the method needs three or more epochs"
   ],
-  "implementation": "experiments/tess-tno2-sector19/moving_followup_orbital_linking.py and experiments/tess-tno2-sector19/field008_orbital_linking_verdict.py",
+  "implementation": "experiments/tess-tno2-sector19/moving_followup_orbital_linking.py, experiments/tess-tno2-sector19/field008_orbital_linking_verdict.py, and experiments/tess-tno2-sector19/field008_pair_orbital_consistency.py",
   "sources": [
-    "https://github.com/chainsaid/astro-discovery/blob/main/experiments/tess-tno2-sector19/artifacts/field008-orbital-linking-verdict.json"
+    "https://github.com/chainsaid/astro-discovery/blob/main/experiments/tess-tno2-sector19/artifacts/field008-orbital-linking-verdict.json",
+    "https://github.com/chainsaid/astro-discovery/blob/main/experiments/tess-tno2-sector19/artifacts/field008-pair-orbital-consistency.json"
   ],
   "speed_px_day": [
     0.5,

@@ -1,0 +1,12 @@
+{
+  "id": "chain-retention-audit",
+  "kind": "investigation",
+  "title": "Consistency-filter retention audit",
+  "goal": "Measure what fraction of real/injected objects the scan-level consistency filter and downstream gates kill, which was never measured (4/10 v2 fields retained zero candidates).",
+  "done_criteria": "True-object retention rate quantified and committed; if retention is low, a corrective proposal is documented.",
+  "status": "pending",
+  "outcome": null,
+  "evidence": [],
+  "depends_on": [],
+  "order": 9
+}

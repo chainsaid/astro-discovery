@@ -1,0 +1,12 @@
+{
+  "id": "power-model-v1",
+  "kind": "investigation",
+  "title": "Expected-yield power model v1",
+  "goal": "Build a quantitative expected-yield model for the TESS mining pipeline: detection depth x ecliptic TNO luminosity function x end-to-end efficiency chain x area, with explicit uncertainty propagation.",
+  "done_criteria": "A committed model artifact answers: given area N deg2 and efficiency E, expected yield with uncertainty, and whether a null result at that scale is informative. Model inputs traceable to measured pipeline numbers.",
+  "status": "pending",
+  "outcome": null,
+  "evidence": [],
+  "depends_on": [],
+  "order": 6
+}

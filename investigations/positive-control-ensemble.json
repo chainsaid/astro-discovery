@@ -1,0 +1,12 @@
+{
+  "id": "positive-control-ensemble",
+  "kind": "investigation",
+  "title": "Positive control ensemble of known objects",
+  "goal": "Select known TNOs inside TESS coverage near the detection depth and blind-recover them through the production pipeline, replacing the n=1 plus pure-injection calibration.",
+  "done_criteria": "At least 10 known objects attempted blind; recovery rate with failure-mode classification committed; efficiency as a function of brightness and speed quantified.",
+  "status": "pending",
+  "outcome": null,
+  "evidence": [],
+  "depends_on": [],
+  "order": 7
+}

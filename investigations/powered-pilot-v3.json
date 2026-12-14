@@ -1,0 +1,17 @@
+{
+  "id": "powered-pilot-v3",
+  "kind": "investigation",
+  "title": "Powered mining pilot v3",
+  "goal": "Design and run a campaign sized by the power model, using improved velocity precision and the audited filter chain; every candidate closes with an explicit outcome.",
+  "done_criteria": "Campaign size derived from the power model in advance; every candidate has an explicit outcome; a null result yields a quantitative density upper limit, a positive result yields orbitally validated leads.",
+  "status": "pending",
+  "outcome": null,
+  "evidence": [],
+  "depends_on": [
+    "power-model-v1",
+    "positive-control-ensemble",
+    "velocity-precision-improvement",
+    "chain-retention-audit"
+  ],
+  "order": 10
+}

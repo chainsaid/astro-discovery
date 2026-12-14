@@ -1,0 +1,101 @@
+{
+ "answers": {
+  "area_for_one_expected_object_nominal": 1.5,
+  "expected_yield_v2pilot_area2p5_nominal": 1.335,
+  "expected_yield_v2pilot_band": {
+   "hi": 4.006,
+   "lo": 0.148,
+   "note": "lo corner combines factor-3 LF uncertainty downward with factor-3 efficiency uncertainty (small-number end-to-end measurement: 2/20 has large Poisson error); hi is LF upward only."
+  },
+  "interpretation": "At v2-pilot scale (2.5 deg2) the expected yield is far below one even at optimistic depth: zero leads was the statistically expected outcome. To make a null result exclude the nominal luminosity function at 90% CL requires roughly area ~1/yield-per-deg2 x 2.3 deg2 \u2014 order 25-100 deg2 depending on the depth scenario, before any efficiency improvement. Efficiency improvement at fixed area is the cheaper lever: doubling end-to-end efficiency halves the required area."
+ },
+ "critical_weak_links": [
+  "Depth transfer: detection efficiencies were measured in the high-latitude sector-19 field (low crowding). Ecliptic fields are far more crowded; the noise floor there is unvalidated and possibly the dominant model error. Cheap fix: run injection tests in one ecliptic pilot field before scaling area.",
+  "End-to-end efficiency is measured as 2/20 \u2014 Poisson uncertainty is large (factor ~3).",
+  "The luminosity-function anchor (Sigma(<r23)=2/deg2) is a literature order-of-magnitude with factor-3 band.",
+  "Confirmation efficiency above flux 1.5 is capped at 10% (conservative, unmeasured improvement for bright objects)."
+ ],
+ "decision_guidance": "The dominant uncertainty is not the LF or the area \u2014 it is whether the measured detection depth transfers to crowded ecliptic fields. The cheapest decisive next measurement is an injection recovery test in one actual ecliptic pilot field. If depth transfers, 25-100 deg2 at current efficiency yields tens of objects (nominal); if it does not, no amount of area fixes it. This measurement precedes any powered campaign design.",
+ "inputs": {
+  "chainability": 1.0,
+  "chainability_range": [
+   0.5,
+   0.85
+  ],
+  "detection_vs_flux": {
+   "0.8": 0.67,
+   "1.5": 1.0,
+   "3.0": 1.0
+  },
+  "end_to_end_at_flux1p5": 0.1,
+  "luminosity_function": {
+   "alpha": 0.8,
+   "note": "literature-order-of-magnitude anchor, Fraser+2014/Kavelaars+2021 class; factor-3 band",
+   "r0": 23.0,
+   "sigma0_per_deg2": 2.0,
+   "uncertainty_factor": 3.0
+  },
+  "tno2_r_scenarios": {
+   "nominal": 23.0,
+   "optimistic_depth": 23.5,
+   "pessimistic_depth": 22.5
+  }
+ },
+ "scenarios": {
+  "area100.0_nominal": {
+   "null_excludes_density_per_deg2_at_90cl": 0.45,
+   "yield_hi": 197.537,
+   "yield_lo": 21.949,
+   "yield_nominal": 65.846
+  },
+  "area100.0_optimistic_depth": {
+   "null_excludes_density_per_deg2_at_90cl": 0.45,
+   "yield_hi": 505.584,
+   "yield_lo": 56.176,
+   "yield_nominal": 168.528
+  },
+  "area100.0_pessimistic_depth": {
+   "null_excludes_density_per_deg2_at_90cl": 0.45,
+   "yield_hi": 75.062,
+   "yield_lo": 8.34,
+   "yield_nominal": 25.021
+  },
+  "area2.5_nominal": {
+   "null_excludes_density_per_deg2_at_90cl": 18.06,
+   "yield_hi": 4.938,
+   "yield_lo": 0.549,
+   "yield_nominal": 1.646
+  },
+  "area2.5_optimistic_depth": {
+   "null_excludes_density_per_deg2_at_90cl": 18.06,
+   "yield_hi": 12.64,
+   "yield_lo": 1.404,
+   "yield_nominal": 4.213
+  },
+  "area2.5_pessimistic_depth": {
+   "null_excludes_density_per_deg2_at_90cl": 18.06,
+   "yield_hi": 1.877,
+   "yield_lo": 0.209,
+   "yield_nominal": 0.626
+  },
+  "area25.0_nominal": {
+   "null_excludes_density_per_deg2_at_90cl": 1.81,
+   "yield_hi": 49.384,
+   "yield_lo": 5.487,
+   "yield_nominal": 16.461
+  },
+  "area25.0_optimistic_depth": {
+   "null_excludes_density_per_deg2_at_90cl": 1.81,
+   "yield_hi": 126.396,
+   "yield_lo": 14.044,
+   "yield_nominal": 42.132
+  },
+  "area25.0_pessimistic_depth": {
+   "null_excludes_density_per_deg2_at_90cl": 1.81,
+   "yield_hi": 18.766,
+   "yield_lo": 2.085,
+   "yield_nominal": 6.255
+  }
+ },
+ "schema": "power-model-v1"
+}

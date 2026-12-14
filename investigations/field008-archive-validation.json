@@ -3,12 +3,16 @@
     "field008-orbital-linking-verdict"
   ],
   "done_criteria": "A documented center-detection yes/no conclusion with control-position comparison for each archive with usable coverage; archives without coverage are recorded as explicitly unavailable.",
-  "evidence": [],
+  "evidence": [
+    "experiments/tess-tno2-sector19/artifacts/field008-pair-orbital-consistency.json",
+    "experiments/tess-tno2-sector19/field008_pair_orbital_consistency.py"
+  ],
   "goal": "Search ZTF/PS1 at posterior-predicted positions for the field-008 candidate with matched control positions.",
   "id": "field008-archive-validation",
   "kind": "investigation",
   "order": 2,
-  "outcome": null,
-  "status": "pending",
-  "title": "field-008 independent archive validation"
+  "outcome": "not_applicable",
+  "status": "done",
+  "title": "field-008 independent archive validation",
+  "outcome_summary": "Archival validation has no target: the s88/s61 pair itself is falsified before any archive search. The two epochs are separated by 729.56 days, within one day of exactly two Earth years, so the observer geometry nearly repeats and the measured displacement is almost pure heliocentric motion. Covering it requires angular rates only bound orbits inside ~55 AU can reach, while the measured apparent rates are far too small for so near a distance. The oracle-controlled distance-grid scan confirms numerically: no bound orbit anywhere in rho 30-240 AU fits positions and rates (best chi2 9535, position residual 875 arcsec), while the TNO-2 oracle under the identical scan shows a clear bound minimum near the true distance (60 AU vs truth ~56, e=0.42, positions within 17 arcsec, chi2 317). Additionally the two-epoch prediction degeneracy spans ~9 degrees in the ZTF era, so even a band search would have no statistical power. The field-008 lead is fully rejected as a noise coincidence; PS1/ZTF archival searches are documented as not applicable rather than unavailable."
 }

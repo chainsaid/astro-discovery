@@ -1,0 +1,992 @@
+{
+  "schema": "field008-pair-orbital-consistency-v1",
+  "generated_by": "field008_pair_orbital_consistency.py",
+  "tno2_oracle": {
+    "model": "per-distance velocity fit with hard unbound-orbit penalty; positions and window-averaged rates scored jointly",
+    "epochs_separation_days": -372.47205191228113,
+    "rho_scan": [
+      {
+        "distance_au": 30.0,
+        "chi2": 40197.014782697304,
+        "eccentricity": 0.999999983048436,
+        "perihelion_au": 3.4767742445528653,
+        "inclination_deg": 15.535601796091404,
+        "residuals": {
+          "s73": {
+            "position_residual_arcsec": [
+              201.7193132713147,
+              6.456921486932288
+            ],
+            "rate_residual_deg_day": [
+              -0.013204112598719819,
+              -0.0005584652090843256
+            ]
+          },
+          "s59": {
+            "position_residual_arcsec": [
+              0.0,
+              -2.5579538487363607e-11
+            ],
+            "rate_residual_deg_day": [
+              -0.014933690817743829,
+              -0.0004704425144518459
+            ]
+          }
+        }
+      },
+      {
+        "distance_au": 40.0,
+        "chi2": 28117.79261326515,
+        "eccentricity": 0.9999999638764221,
+        "perihelion_au": 9.937296594880506,
+        "inclination_deg": 31.760836679535164,
+        "residuals": {
+          "s73": {
+            "position_residual_arcsec": [
+              -12.283222623110234,
+              -1385.7196618973858
+            ],
+            "rate_residual_deg_day": [
+              -0.00611000620841152,
+              -0.0010578891552328862
+            ]
+          },
+          "s59": {
+            "position_residual_arcsec": [
+              0.0,
+              -2.5579538487363607e-11
+            ],
+            "rate_residual_deg_day": [
+              -0.007017229426627842,
+              -0.0012033811044019527
+            ]
+          }
+        }
+      },
+      {
+        "distance_au": 50.0,
+        "chi2": 722.3213778183065,
+        "eccentricity": 0.9999989984888477,
+        "perihelion_au": 18.156573652585774,
+        "inclination_deg": 16.206763978548793,
+        "residuals": {
+          "s73": {
+            "position_residual_arcsec": [
+              26.198230243402676,
+              -2.4394228927036465
+            ],
+            "rate_residual_deg_day": [
+              -0.0015699901291450474,
+              0.0002556821225662572
+            ]
+          },
+          "s59": {
+            "position_residual_arcsec": [
+              0.0,
+              -2.5579538487363607e-11
+            ],
+            "rate_residual_deg_day": [
+              -0.0021494058761069978,
+              6.161168179272302e-05
+            ]
+          }
+        }
+      },
+      {
+        "distance_au": 60.0,
+        "chi2": 316.52743524800553,
+        "eccentricity": 0.42234512180436057,
+        "perihelion_au": 46.985738915143564,
+        "inclination_deg": 16.43206666771382,
+        "residuals": {
+          "s73": {
+            "position_residual_arcsec": [
+              -16.545936572392062,
+              -3.9607707819186544
+            ],
+            "rate_residual_deg_day": [
+              0.0013464426219365454,
+              0.00045943574570710653
+            ]
+          },
+          "s59": {
+            "position_residual_arcsec": [
+              0.0,
+              -2.5579538487363607e-11
+            ],
+            "rate_residual_deg_day": [
+              0.0010363873954212163,
+              0.00019555308298982834
+            ]
+          }
+        }
+      },
+      {
+        "distance_au": 70.0,
+        "chi2": 2363.1150010826204,
+        "eccentricity": 0.9999983992387715,
+        "perihelion_au": 56.180272012925116,
+        "inclination_deg": 16.611951077636387,
+        "residuals": {
+          "s73": {
+            "position_residual_arcsec": [
+              -55.34936040133684,
+              -6.09965892180071
+            ],
+            "rate_residual_deg_day": [
+              0.003457529898812402,
+              0.0006060199536451257
+            ]
+          },
+          "s59": {
+            "position_residual_arcsec": [
+              0.0,
+              -2.5579538487363607e-11
+            ],
+            "rate_residual_deg_day": [
+              0.00330376980551742,
+              0.000290527354994186
+            ]
+          }
+        }
+      },
+      {
+        "distance_au": 80.0,
+        "chi2": 41621.516145694106,
+        "eccentricity": 0.9999999999755593,
+        "perihelion_au": NaN,
+        "inclination_deg": 50.13224621415569,
+        "residuals": {
+          "s73": {
+            "position_residual_arcsec": [
+              -1132.34898602062,
+              -1576.2249191901305
+            ],
+            "rate_residual_deg_day": [
+              0.004524200641809733,
+              -0.0004607280474127648
+            ]
+          },
+          "s59": {
+            "position_residual_arcsec": [
+              0.0,
+              -2.5579538487363607e-11
+            ],
+            "rate_residual_deg_day": [
+              0.004265068852767513,
+              -0.000820831989680685
+            ]
+          }
+        }
+      },
+      {
+        "distance_au": 90.0,
+        "chi2": 41443.120251492925,
+        "eccentricity": 0.9999999999996624,
+        "perihelion_au": NaN,
+        "inclination_deg": 49.820195936377324,
+        "residuals": {
+          "s73": {
+            "position_residual_arcsec": [
+              -1275.9070992742966,
+              -1371.6572153232705
+            ],
+            "rate_residual_deg_day": [
+              0.005723053596111537,
+              -0.00022090946779277807
+            ]
+          },
+          "s59": {
+            "position_residual_arcsec": [
+              0.0,
+              -2.5579538487363607e-11
+            ],
+            "rate_residual_deg_day": [
+              0.005506358854741808,
+              -0.0006089556536532101
+            ]
+          }
+        }
+      },
+      {
+        "distance_au": 100.0,
+        "chi2": 34062.016166085756,
+        "eccentricity": 0.9999999999994685,
+        "perihelion_au": NaN,
+        "inclination_deg": 41.365501205187265,
+        "residuals": {
+          "s73": {
+            "position_residual_arcsec": [
+              -1305.9671379280524,
+              -902.2116215057338
+            ],
+            "rate_residual_deg_day": [
+              0.006746866969117254,
+              0.00020273208105885945
+            ]
+          },
+          "s59": {
+            "position_residual_arcsec": [
+              0.0,
+              -2.5579538487363607e-11
+            ],
+            "rate_residual_deg_day": [
+              0.006562038433678356,
+              -0.0002118998049322556
+            ]
+          }
+        }
+      },
+      {
+        "distance_au": 110.0,
+        "chi2": 25056.038038185117,
+        "eccentricity": 0.9999997733549447,
+        "perihelion_au": 110.60449963820888,
+        "inclination_deg": 17.117937350658124,
+        "residuals": {
+          "s73": {
+            "position_residual_arcsec": [
+              -1148.1170523700955,
+              38.5010124351993
+            ],
+            "rate_residual_deg_day": [
+              0.007756210652952362,
+              0.000975545068362486
+            ]
+          },
+          "s59": {
+            "position_residual_arcsec": [
+              0.0,
+              -2.5579538487363607e-11
+            ],
+            "rate_residual_deg_day": [
+              0.00756365000904404,
+              0.0005249549114047757
+            ]
+          }
+        }
+      }
+    ],
+    "best": {
+      "distance_au": 60.0,
+      "chi2": 316.52743524800553,
+      "eccentricity": 0.42234512180436057,
+      "perihelion_au": 46.985738915143564,
+      "inclination_deg": 16.43206666771382,
+      "residuals": {
+        "s73": {
+          "position_residual_arcsec": [
+            -16.545936572392062,
+            -3.9607707819186544
+          ],
+          "rate_residual_deg_day": [
+            0.0013464426219365454,
+            0.00045943574570710653
+          ]
+        },
+        "s59": {
+          "position_residual_arcsec": [
+            0.0,
+            -2.5579538487363607e-11
+          ],
+          "rate_residual_deg_day": [
+            0.0010363873954212163,
+            0.00019555308298982834
+          ]
+        }
+      }
+    }
+  },
+  "field008_pair": {
+    "model": "per-distance velocity fit with hard unbound-orbit penalty; positions and window-averaged rates scored jointly",
+    "epochs_separation_days": 729.5607806573094,
+    "rho_scan": [
+      {
+        "distance_au": 30.0,
+        "chi2": 107824.36333257561,
+        "eccentricity": 0.9999999935078456,
+        "perihelion_au": 1.5262715106710554,
+        "inclination_deg": 72.35594895557567,
+        "residuals": {
+          "s61": {
+            "position_residual_arcsec": [
+              -177.51721141107396,
+              39.25724223725524
+            ],
+            "rate_residual_deg_day": [
+              -0.021307281853358402,
+              0.005696844900954869
+            ]
+          },
+          "s88": {
+            "position_residual_arcsec": [
+              0.0,
+              0.0
+            ],
+            "rate_residual_deg_day": [
+              -0.023526223024519725,
+              0.005916148458312941
+            ]
+          }
+        }
+      },
+      {
+        "distance_au": 40.0,
+        "chi2": 50006.06444994031,
+        "eccentricity": 0.999999981367072,
+        "perihelion_au": 4.532372322332829,
+        "inclination_deg": 73.71046270207626,
+        "residuals": {
+          "s61": {
+            "position_residual_arcsec": [
+              -119.48933537931289,
+              25.975431904091195
+            ],
+            "rate_residual_deg_day": [
+              -0.014872042102897394,
+              0.004056396625791404
+            ]
+          },
+          "s88": {
+            "position_residual_arcsec": [
+              0.0,
+              0.0
+            ],
+            "rate_residual_deg_day": [
+              -0.015640106412639444,
+              0.0040398618257848525
+            ]
+          }
+        }
+      },
+      {
+        "distance_au": 50.0,
+        "chi2": 190292.88909755592,
+        "eccentricity": 0.9999999994185111,
+        "perihelion_au": 0.21729991419733516,
+        "inclination_deg": 32.77531646250071,
+        "residuals": {
+          "s61": {
+            "position_residual_arcsec": [
+              -202.13729649193436,
+              -4033.567251392051
+            ],
+            "rate_residual_deg_day": [
+              -0.010630426841401894,
+              0.004531782732980237
+            ]
+          },
+          "s88": {
+            "position_residual_arcsec": [
+              0.0,
+              0.0
+            ],
+            "rate_residual_deg_day": [
+              -0.010858471953556081,
+              0.004519626359170659
+            ]
+          }
+        }
+      },
+      {
+        "distance_au": 60.0,
+        "chi2": 205097.64387474707,
+        "eccentricity": 0.9999999974078689,
+        "perihelion_au": 0.1349609541021648,
+        "inclination_deg": 16.465200575633713,
+        "residuals": {
+          "s61": {
+            "position_residual_arcsec": [
+              -62.10020547081704,
+              -4357.537552311917
+            ],
+            "rate_residual_deg_day": [
+              -0.007825436437693907,
+              0.003939157735805484
+            ]
+          },
+          "s88": {
+            "position_residual_arcsec": [
+              0.0,
+              0.0
+            ],
+            "rate_residual_deg_day": [
+              -0.007748537421665038,
+              0.0038708128257225497
+            ]
+          }
+        }
+      },
+      {
+        "distance_au": 70.0,
+        "chi2": 198044.50698370876,
+        "eccentricity": 0.9999999969000443,
+        "perihelion_au": 0.22208729575957398,
+        "inclination_deg": 18.38054305853519,
+        "residuals": {
+          "s61": {
+            "position_residual_arcsec": [
+              -39.19571510866579,
+              -4352.515353352875
+            ],
+            "rate_residual_deg_day": [
+              -0.005746111985254799,
+              0.003413960928038532
+            ]
+          },
+          "s88": {
+            "position_residual_arcsec": [
+              0.0,
+              0.0
+            ],
+            "rate_residual_deg_day": [
+              -0.005495848903582538,
+              0.0033128782010930836
+            ]
+          }
+        }
+      },
+      {
+        "distance_au": 80.0,
+        "chi2": 195635.87138438172,
+        "eccentricity": 0.999999998385294,
+        "perihelion_au": 0.3428562361598583,
+        "inclination_deg": 18.141116488458326,
+        "residuals": {
+          "s61": {
+            "position_residual_arcsec": [
+              -26.692926159189923,
+              -4366.882633624471
+            ],
+            "rate_residual_deg_day": [
+              -0.004159994497580022,
+              0.0030207170167286922
+            ]
+          },
+          "s88": {
+            "position_residual_arcsec": [
+              0.0,
+              0.0
+            ],
+            "rate_residual_deg_day": [
+              -0.003804250115575749,
+              0.0029014590417779837
+            ]
+          }
+        }
+      },
+      {
+        "distance_au": 90.0,
+        "chi2": 9535.260076189144,
+        "eccentricity": 0.9999998341055304,
+        "perihelion_au": 67.3109220404348,
+        "inclination_deg": 74.91829161516327,
+        "residuals": {
+          "s61": {
+            "position_residual_arcsec": [
+              13.78949791371178,
+              -874.5479672100224
+            ],
+            "rate_residual_deg_day": [
+              -0.003025151664568403,
+              0.0013847097397710975
+            ]
+          },
+          "s88": {
+            "position_residual_arcsec": [
+              0.0,
+              0.0
+            ],
+            "rate_residual_deg_day": [
+              -0.0025016466807092526,
+              0.0012340872211235455
+            ]
+          }
+        }
+      },
+      {
+        "distance_au": 100.0,
+        "chi2": 116404.77038262872,
+        "eccentricity": 0.9999999999999978,
+        "perihelion_au": NaN,
+        "inclination_deg": 88.18913294227865,
+        "residuals": {
+          "s61": {
+            "position_residual_arcsec": [
+              468.9152967122156,
+              -3357.129403909374
+            ],
+            "rate_residual_deg_day": [
+              -0.0020963632631744054,
+              0.0020718050590835023
+            ]
+          },
+          "s88": {
+            "position_residual_arcsec": [
+              0.0,
+              0.0
+            ],
+            "rate_residual_deg_day": [
+              -0.0016212001125434847,
+              0.0019267485251021938
+            ]
+          }
+        }
+      },
+      {
+        "distance_au": 110.0,
+        "chi2": 33372.91242705049,
+        "eccentricity": 0.9999999994313031,
+        "perihelion_au": 79.83725489052239,
+        "inclination_deg": 74.88120125827065,
+        "residuals": {
+          "s61": {
+            "position_residual_arcsec": [
+              74.51009900447681,
+              -1811.4259153348264
+            ],
+            "rate_residual_deg_day": [
+              -0.0013043672439647996,
+              0.0012945515412193529
+            ]
+          },
+          "s88": {
+            "position_residual_arcsec": [
+              0.0,
+              0.0
+            ],
+            "rate_residual_deg_day": [
+              -0.0006062896737564962,
+              0.0011413760738566393
+            ]
+          }
+        }
+      },
+      {
+        "distance_au": 120.0,
+        "chi2": 178100.8425528114,
+        "eccentricity": 0.9999999791232621,
+        "perihelion_au": 5.339973422543663,
+        "inclination_deg": 24.16883684798235,
+        "residuals": {
+          "s61": {
+            "position_residual_arcsec": [
+              -216.65531719480333,
+              -4205.537749223379
+            ],
+            "rate_residual_deg_day": [
+              -0.00029991839092964167,
+              0.0020089833541430298
+            ]
+          },
+          "s88": {
+            "position_residual_arcsec": [
+              0.0,
+              0.0
+            ],
+            "rate_residual_deg_day": [
+              0.0002282486997949142,
+              0.0018659137813820186
+            ]
+          }
+        }
+      },
+      {
+        "distance_au": 130.0,
+        "chi2": 177326.52106331458,
+        "eccentricity": 0.9999999999881378,
+        "perihelion_au": NaN,
+        "inclination_deg": 21.49241958039128,
+        "residuals": {
+          "s61": {
+            "position_residual_arcsec": [
+              -329.1712612497329,
+              -4189.486147971191
+            ],
+            "rate_residual_deg_day": [
+              0.00033389365331167563,
+              0.0018544490198182024
+            ]
+          },
+          "s88": {
+            "position_residual_arcsec": [
+              0.0,
+              0.0
+            ],
+            "rate_residual_deg_day": [
+              0.0008806917755929495,
+              0.0017100690521728433
+            ]
+          }
+        }
+      },
+      {
+        "distance_au": 140.0,
+        "chi2": 74888.52498087137,
+        "eccentricity": 0.9999999884509769,
+        "perihelion_au": 91.58424416767022,
+        "inclination_deg": 75.59579885753575,
+        "residuals": {
+          "s61": {
+            "position_residual_arcsec": [
+              169.77819733054886,
+              -2723.574150860078
+            ],
+            "rate_residual_deg_day": [
+              0.0005411428283598821,
+              0.0011840132294311705
+            ]
+          },
+          "s88": {
+            "position_residual_arcsec": [
+              0.0,
+              0.0
+            ],
+            "rate_residual_deg_day": [
+              0.0012096006927596508,
+              0.0010292297763061598
+            ]
+          }
+        }
+      },
+      {
+        "distance_au": 150.0,
+        "chi2": 128715.172692636,
+        "eccentricity": 0.9999999879551207,
+        "perihelion_au": 34.554768033492095,
+        "inclination_deg": 69.130498609404,
+        "residuals": {
+          "s61": {
+            "position_residual_arcsec": [
+              115.42382230834751,
+              -3575.3478195739162
+            ],
+            "rate_residual_deg_day": [
+              0.0011112055290261836,
+              0.0013830760728711857
+            ]
+          },
+          "s88": {
+            "position_residual_arcsec": [
+              0.0,
+              0.0
+            ],
+            "rate_residual_deg_day": [
+              0.001683911013669155,
+              0.0012349188250627002
+            ]
+          }
+        }
+      },
+      {
+        "distance_au": 160.0,
+        "chi2": 188230.2794308569,
+        "eccentricity": 0.9999999950610231,
+        "perihelion_au": 4.166483236247951,
+        "inclination_deg": 30.732173518908464,
+        "residuals": {
+          "s61": {
+            "position_residual_arcsec": [
+              47.929454890465635,
+              -4325.524533409781
+            ],
+            "rate_residual_deg_day": [
+              0.0014305156937848614,
+              0.0015957977103599147
+            ]
+          },
+          "s88": {
+            "position_residual_arcsec": [
+              0.0,
+              0.0
+            ],
+            "rate_residual_deg_day": [
+              0.0021043969534999324,
+              0.0014266709888809596
+            ]
+          }
+        }
+      },
+      {
+        "distance_au": 170.0,
+        "chi2": 188802.5287143013,
+        "eccentricity": 0.9999999989874033,
+        "perihelion_au": 4.82033815713321,
+        "inclination_deg": 31.844555418052774,
+        "residuals": {
+          "s61": {
+            "position_residual_arcsec": [
+              64.24911095853993,
+              -4329.401398887775
+            ],
+            "rate_residual_deg_day": [
+              0.0017816467714830888,
+              0.0015078181619441343
+            ]
+          },
+          "s88": {
+            "position_residual_arcsec": [
+              0.0,
+              0.0
+            ],
+            "rate_residual_deg_day": [
+              0.0024477988676281405,
+              0.0013421419164113438
+            ]
+          }
+        }
+      },
+      {
+        "distance_au": 180.0,
+        "chi2": 131449.0728959561,
+        "eccentricity": 0.9999999891342526,
+        "perihelion_au": 69.14496343221415,
+        "inclination_deg": 65.03577237179229,
+        "residuals": {
+          "s61": {
+            "position_residual_arcsec": [
+              52.54105930942085,
+              -3604.9949192050926
+            ],
+            "rate_residual_deg_day": [
+              0.0021709695411115558,
+              0.0011345324369228683
+            ]
+          },
+          "s88": {
+            "position_residual_arcsec": [
+              0.0,
+              0.0
+            ],
+            "rate_residual_deg_day": [
+              0.002764141108488132,
+              0.0009874650638245796
+            ]
+          }
+        }
+      },
+      {
+        "distance_au": 190.0,
+        "chi2": 124542.67161814962,
+        "eccentricity": 0.9999999999998648,
+        "perihelion_au": NaN,
+        "inclination_deg": 69.1419215172722,
+        "residuals": {
+          "s61": {
+            "position_residual_arcsec": [
+              102.79065392037253,
+              -3503.8984811734845
+            ],
+            "rate_residual_deg_day": [
+              0.0023773741703910344,
+              0.001035726758430537
+            ]
+          },
+          "s88": {
+            "position_residual_arcsec": [
+              0.0,
+              0.0
+            ],
+            "rate_residual_deg_day": [
+              0.0030220754855740705,
+              0.0008843582907929156
+            ]
+          }
+        }
+      },
+      {
+        "distance_au": 200.0,
+        "chi2": 105901.70337854553,
+        "eccentricity": 0.9999999985769631,
+        "perihelion_au": 200.85675074953394,
+        "inclination_deg": 77.17315499142825,
+        "residuals": {
+          "s61": {
+            "position_residual_arcsec": [
+              244.0472817187556,
+              -3216.7017830986933
+            ],
+            "rate_residual_deg_day": [
+              0.0025960582818182806,
+              0.0008589363462098158
+            ]
+          },
+          "s88": {
+            "position_residual_arcsec": [
+              0.0,
+              0.0
+            ],
+            "rate_residual_deg_day": [
+              0.0032187185653033976,
+              0.0007117939469581845
+            ]
+          }
+        }
+      },
+      {
+        "distance_au": 210.0,
+        "chi2": 112097.75011355086,
+        "eccentricity": 0.9999999631682577,
+        "perihelion_au": 210.81392520152107,
+        "inclination_deg": 75.92244800159631,
+        "residuals": {
+          "s61": {
+            "position_residual_arcsec": [
+              220.36676052947865,
+              -3309.064466247901
+            ],
+            "rate_residual_deg_day": [
+              0.0028319512125437553,
+              0.0008377917493997194
+            ]
+          },
+          "s88": {
+            "position_residual_arcsec": [
+              0.0,
+              -3.197442310920451e-12
+            ],
+            "rate_residual_deg_day": [
+              0.0034541067319122593,
+              0.0006912959144973449
+            ]
+          }
+        }
+      },
+      {
+        "distance_au": 220.0,
+        "chi2": 118825.73922589827,
+        "eccentricity": 0.9999999999919192,
+        "perihelion_au": NaN,
+        "inclination_deg": 73.53707057948296,
+        "residuals": {
+          "s61": {
+            "position_residual_arcsec": [
+              178.26035057847386,
+              -3407.5173827383946
+            ],
+            "rate_residual_deg_day": [
+              0.0030511776164414608,
+              0.0008245540784392671
+            ]
+          },
+          "s88": {
+            "position_residual_arcsec": [
+              0.0,
+              0.0
+            ],
+            "rate_residual_deg_day": [
+              0.0036759128490028523,
+              0.0006784807181536721
+            ]
+          }
+        }
+      },
+      {
+        "distance_au": 230.0,
+        "chi2": 124976.50327071983,
+        "eccentricity": 0.9999999983043943,
+        "perihelion_au": 219.39089765290544,
+        "inclination_deg": 77.66310679100751,
+        "residuals": {
+          "s61": {
+            "position_residual_arcsec": [
+              263.41058803637867,
+              -3488.1505617422913
+            ],
+            "rate_residual_deg_day": [
+              0.003215168294401564,
+              0.0008073633766151074
+            ]
+          },
+          "s88": {
+            "position_residual_arcsec": [
+              0.0,
+              3.197442310920451e-12
+            ],
+            "rate_residual_deg_day": [
+              0.0038313808678654866,
+              0.000662165116911687
+            ]
+          }
+        }
+      },
+      {
+        "distance_au": 240.0,
+        "chi2": 146837.06163420065,
+        "eccentricity": 0.9999999999968375,
+        "perihelion_au": NaN,
+        "inclination_deg": 58.03277117225138,
+        "residuals": {
+          "s61": {
+            "position_residual_arcsec": [
+              1.9377385140865988,
+              -3792.0998163217087
+            ],
+            "rate_residual_deg_day": [
+              0.0034949464959518114,
+              0.0008791417464458342
+            ]
+          },
+          "s88": {
+            "position_residual_arcsec": [
+              0.0,
+              0.0
+            ],
+            "rate_residual_deg_day": [
+              0.004103673368361142,
+              0.0007351617714025678
+            ]
+          }
+        }
+      }
+    ],
+    "best": {
+      "distance_au": 90.0,
+      "chi2": 9535.260076189144,
+      "eccentricity": 0.9999998341055304,
+      "perihelion_au": 67.3109220404348,
+      "inclination_deg": 74.91829161516327,
+      "residuals": {
+        "s61": {
+          "position_residual_arcsec": [
+            13.78949791371178,
+            -874.5479672100224
+          ],
+          "rate_residual_deg_day": [
+            -0.003025151664568403,
+            0.0013847097397710975
+          ]
+        },
+        "s88": {
+          "position_residual_arcsec": [
+            0.0,
+            0.0
+          ],
+          "rate_residual_deg_day": [
+            -0.0025016466807092526,
+            0.0012340872211235455
+          ]
+        }
+      }
+    }
+  },
+  "verdict": {
+    "oracle_control": {
+      "validated": true,
+      "best_distance_au": 60.0,
+      "best_eccentricity": 0.42234512180436057,
+      "best_chi2": 316.52743524800553,
+      "best_max_position_residual_arcsec": 16.545936572392062,
+      "note": "the oracle must show a clear bound minimum near the true distance before the field-008 scan means anything"
+    },
+    "field008_pair": {
+      "best_distance_au": 90.0,
+      "best_chi2": 9535.260076189144,
+      "best_max_position_residual_arcsec": 874.5479672100224,
+      "separation_days": 729.5607806573094,
+      "geometry_note": "the 729.56-day separation is within one day of exactly two Earth years, so the observer geometry nearly repeats and the measured displacement is almost pure heliocentric motion; covering it requires angular rates only bound orbits inside ~55 AU can reach, while the measured apparent rates are far too small for so near a distance"
+    },
+    "pair_falsified": true,
+    "interpretation": "no bound orbit anywhere on the distance grid fits the s88/s61 positions and rates, while the oracle produces a clear bound minimum near the true distance under the identical scan; the pair is not one orbiting body and archival validation has no physically consistent target to search for"
+  }
+}

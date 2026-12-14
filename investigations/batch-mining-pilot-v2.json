@@ -9,6 +9,6 @@
   "kind": "investigation",
   "order": 4,
   "outcome": null,
-  "status": "pending",
+  "status": "in_progress",
   "title": "Bounded batch mining pilot with mosaic followup"
 }

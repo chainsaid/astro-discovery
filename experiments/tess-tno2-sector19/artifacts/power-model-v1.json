@@ -15,7 +15,7 @@
   "The luminosity-function anchor (Sigma(<r23)=2/deg2) is a literature order-of-magnitude with factor-3 band.",
   "Confirmation efficiency above flux 1.5 is capped at 10% (conservative, unmeasured improvement for bright objects)."
  ],
- "decision_guidance": "The dominant uncertainty is not the LF or the area \u2014 it is whether the measured detection depth transfers to crowded ecliptic fields. The cheapest decisive next measurement is an injection recovery test in one actual ecliptic pilot field. If depth transfers, 25-100 deg2 at current efficiency yields tens of objects (nominal); if it does not, no amount of area fixes it. This measurement precedes any powered campaign design.",
+ "decision_guidance": "Measured, not assumed: depth transfer is field-dependent. Sparse ecliptic fields keep full depth; crowded ones lose the TNO-2 regime. The powered campaign design must therefore (a) select fields by measured crowding/depth, not geometry alone, and (b) re-derive per-field expected yields. At nominal depth in sparse fields, ~25 deg2 yields order 10 objects (band ~4-34); the area lever is real but only after depth-aware selection.",
  "flux_scale_sensitivity": {
   "tno2flux_hi": 15.825,
   "tno2flux_lo": 6.47,
@@ -48,6 +48,56 @@
    "nominal": 23.0,
    "optimistic_depth": 23.5,
    "pessimistic_depth": 22.5
+  }
+ },
+ "measured_depth_transfer": {
+  "artifacts": [
+   "experiments/tess-tno2-sector19/artifacts/injection-ecliptic-field001/injection-metrics.json",
+   "experiments/tess-tno2-sector19/artifacts/injection-ecliptic-field-001-lowflux/injection-metrics.json",
+   "experiments/tess-tno2-sector19/artifacts/injection-ecliptic-field-002/injection-metrics.json",
+   "experiments/tess-tno2-sector19/artifacts/injection-ecliptic-field-005/injection-metrics.json"
+  ],
+  "conclusion": "Depth transfer is field-dependent, not a binary pipeline property. Sparse ecliptic fields (Gaia rows <~3000) retain full depth; crowded fields lose the TNO-2-brightness regime entirely. Since crowding varies ~5x across the v2 pilot, the pilot's effective depth was heterogeneous \u2014 another reason the zero-lead null result is uninformative. Design consequence: depth-aware field selection (sparse fields) is required, and the crowding-depth relation must be measured per field before inclusion.",
+  "experiment": "injection recovery in three actual ecliptic pilot fields, same protocol as s19",
+  "results": {
+   "field-001": {
+    "gaia_rows": 1538,
+    "recovery": {
+     "0.2": 0.0,
+     "0.4": 0.44,
+     "0.8": 1.0,
+     "1.5": 1.0,
+     "3.0": 1.0
+    },
+    "verdict": "depth fully transfers; matches or beats s19"
+   },
+   "field-002": {
+    "gaia_rows": 8754,
+    "recovery": {
+     "0.8": 0.0,
+     "1.5": 0.22,
+     "3.0": 1.0
+    },
+    "verdict": "catastrophic depth loss \u2014 flux 0.8 entirely undetectable, 1.5 mostly lost"
+   },
+   "field-005": {
+    "gaia_rows": 2856,
+    "recovery": {
+     "0.8": 1.0,
+     "1.5": 1.0,
+     "3.0": 1.0
+    },
+    "verdict": "depth fully transfers"
+   },
+   "s19_reference": {
+    "gaia_rows": 15549,
+    "note": "s19 is itself crowded yet performs better than field-002 at lower row count \u2014 depth depends on crowding structure, not row count alone",
+    "recovery": {
+     "0.8": 0.67,
+     "1.5": 1.0,
+     "3.0": 1.0
+    }
+   }
   }
  },
  "scenarios": {

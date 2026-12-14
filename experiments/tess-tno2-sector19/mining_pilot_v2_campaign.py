@@ -39,13 +39,13 @@ def epoch_campaign(field, discovery, targets, config):
     target_metrics = {t["label"]: scan_metrics_for(field_dir, t["label"]) for t in targets}
     missing = [t["label"] for t, m in zip(targets, target_metrics.values()) if m is None]
     if discovery_metrics is None or missing:
-        return {"label": label, "status": "scans_incomplete", "missing": missing + ([] if discovery_metrics else [discovery["label"]])}
+        return {"label": label, "discovery_epoch": discovery["label"], "status": "scans_incomplete", "missing": missing + ([] if discovery_metrics else [discovery["label"]])}
 
     scan = json.loads(discovery_metrics.read_text())
     filtered = scan.get("post_selection_consistency_filtered_candidates") or []
     ranks = sorted({int(r["rank"]) for r in filtered})[:MAX_CANDIDATES]
     if not ranks:
-        return {"label": label, "status": "no_viable_discovery_candidate", "candidate_outcomes": []}
+        return {"label": label, "discovery_epoch": discovery["label"], "status": "no_viable_discovery_candidate", "candidate_outcomes": []}
 
     target_specs = []
     for t in targets:
@@ -75,7 +75,7 @@ def epoch_campaign(field, discovery, targets, config):
         with open(log_path, "w") as log:
             proc = subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT, timeout=86400)
         if proc.returncode != 0:
-            return {"label": label, "status": "batch_error", "log": str(log_path)}
+            return {"label": label, "discovery_epoch": discovery["label"], "status": "batch_error", "log": str(log_path)}
 
     candidate_outcomes = []
     status_counts = {}

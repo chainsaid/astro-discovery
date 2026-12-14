@@ -181,6 +181,19 @@ def query_radius_deg(size, pixel_arcsec=21.0, halo=MODEL_CATALOG_HALO):
     return float((half_diagonal_px + np.sqrt(2.0) * halo) * pixel_arcsec / 3600.0)
 
 
+def query_gaia_mast_mirror(center, radius_deg):
+    """Query the MAST Gaia DR3 mirror and reshape to the ESA cone-result schema."""
+    from astroquery.mast import Catalogs  # noqa: PLC0415
+
+    raw = Catalogs.query_region(center, radius=radius_deg * u.deg, catalog="GaiaDR3")
+    lower = {name.lower(): name for name in raw.colnames}
+    columns = {}
+    for col in GAIA_COLUMNS:
+        src = lower.get(col.lower())
+        columns[col] = raw[src] if src is not None else np.full(len(raw), np.nan)
+    return Table(columns)
+
+
 def gaia_cache_matches(table, center, size):
     """Return whether cached ECSV metadata describes this exact cone query."""
     radius = query_radius_deg(size)
@@ -202,9 +215,14 @@ def query_gaia(center, size, cache_path=None):
         cached = Table.read(cache_path, format="ascii.ecsv")
         if gaia_cache_matches(cached, center, size):
             return cached
-    Gaia.ROW_LIMIT = -1
-    Gaia.MAIN_GAIA_TABLE = "gaiadr3.gaia_source"
-    result = Gaia.cone_search_async(center, radius=radius * u.deg, columns=GAIA_COLUMNS).get_results()
+    try:
+        Gaia.ROW_LIMIT = -1
+        Gaia.MAIN_GAIA_TABLE = "gaiadr3.gaia_source"
+        result = Gaia.cone_search_async(center, radius=radius * u.deg, columns=GAIA_COLUMNS).get_results()
+    except Exception:
+        # ESA archive outages (e.g. maintenance windows) must not halt scans:
+        # fall back to the MAST Gaia DR3 mirror, which serves the same catalog.
+        result = query_gaia_mast_mirror(center, radius)
     result.meta["query_center_ra_deg"] = float(center.ra.deg)
     result.meta["query_center_dec_deg"] = float(center.dec.deg)
     result.meta["query_radius_deg"] = float(radius)

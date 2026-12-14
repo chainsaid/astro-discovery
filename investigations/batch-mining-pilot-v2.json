@@ -3,12 +3,16 @@
     "chain-quality-false-alarm-calibration"
   ],
   "done_criteria": "Every field in the pre-registered field list has an explicit outcome (linked, no-chain, cost-skipped, or rejected); every resulting lead is cataloged as a hypothesis record.",
-  "evidence": [],
+  "evidence": [
+    "experiments/tess-tno2-sector19/artifacts/mining-pilot-v2-final-report.json",
+    "experiments/tess-tno2-sector19/mining-runs/ecliptic-multiepoch-pilot-v2/campaign/"
+  ],
   "goal": "Run the mosaic/moving-followup architecture on a fixed set of 10-20 new ecliptic fields; every candidate receives an explicit outcome.",
   "id": "batch-mining-pilot-v2",
   "kind": "investigation",
   "order": 4,
-  "outcome": null,
-  "status": "pending",
+  "outcome": "completed",
+  "outcome_summary": "All ten pre-registered ecliptic fields have explicit outcomes. Four fields produced no consistency-filtered candidates at any epoch; nine candidates across six fields entered mosaic moving-followup. Zero reviewable leads. Three noise chains linked and were correctly rejected by the calibrated gates (scores 65.9-512.5 with weak alternative margins and followup consistency failures). Two fast candidates (3.8 px/day) are architecturally unchainable at multi-year baselines because followup windows leave the target sector footprint. Two candidates cost-skipped (fans up to 152 windows), one resource-limited (largest mosaic exceeds 16 GB T4 memory), one acquisition-incomplete (persistent MAST 502). No leads required hypothesis cataloging.",
+  "status": "done",
   "title": "Bounded batch mining pilot with mosaic followup"
 }

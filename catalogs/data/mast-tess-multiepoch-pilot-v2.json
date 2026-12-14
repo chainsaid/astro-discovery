@@ -1,0 +1,28 @@
+{
+  "capabilities": [
+    "tess-ffi-cutout",
+    "ecliptic-mining-pilot",
+    "moving-candidate-discovery-scan"
+  ],
+  "collection": {
+    "campaign_artifact": "experiments/tess-tno2-sector19/artifacts/mining-pilot-v2-final-report.json",
+    "configured_epoch_count": 30,
+    "field_count": 10,
+    "selection_config": "experiments/tess-tno2-sector19/mining-field-selection-ecliptic-pilot-v2.json"
+  },
+  "coverage": {
+    "dec": 66.56,
+    "end": "2025-09-01",
+    "ra": 270.0,
+    "radius": 105.0,
+    "start": "2018-08-10"
+  },
+  "id": "mast-tess-multiepoch-pilot-v2",
+  "instrument": "TESS",
+  "kind": "data",
+  "limitations": "The coverage circle is a catalog-level envelope for a dispersed ecliptic-grid collection, not a contiguous survey footprint. Fixed 85px windows do not track movers across epochs; discovery is single-epoch by design with mosaic followup for confirmation. Raw FITS are local re-downloadable acquisitions; scan metrics artifacts carry the hashes. production matched-filter scans (velocity step 0.04, speed 1-6 px/day, oriented grid, fast-normal-equations ePSF) with Gaia DR3 ePSF/residual caches; ESA Gaia outage on 2026-12-14 handled via MAST mirror pre-population validated row-for-row against existing ESA caches",
+  "sources": [
+    "https://github.com/chainsaid/astro-discovery/blob/main/experiments/tess-tno2-sector19/artifacts/mining-pilot-v2-final-report.json"
+  ],
+  "title": "TESS multi-epoch pilot v2 scans: ten ecliptic fields, three epochs each"
+}

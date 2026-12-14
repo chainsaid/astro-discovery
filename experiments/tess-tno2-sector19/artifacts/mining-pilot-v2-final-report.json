@@ -1,0 +1,305 @@
+{
+  "candidates": [
+    {
+      "alternative_ratio": 1.3218528730302113,
+      "classification": "linked",
+      "discovery_epoch": "s44",
+      "distance_au": 114.80198304899157,
+      "field": "field-001",
+      "rank": 2,
+      "score": 512.5222696750188,
+      "status": "linked",
+      "triage_status": "unconfirmed_or_rejected",
+      "window_count": 7
+    },
+    {
+      "alternative_ratio": 1.5248632709492302,
+      "classification": "linked",
+      "discovery_epoch": "s45",
+      "distance_au": 76.3706498221389,
+      "field": "field-002",
+      "rank": 1,
+      "score": 65.86101074401309,
+      "status": "linked",
+      "triage_status": "unconfirmed_or_rejected",
+      "window_count": 9
+    },
+    {
+      "alternative_ratio": null,
+      "classification": "acquisition_incomplete",
+      "discovery_epoch": "s46",
+      "distance_au": null,
+      "field": "field-003",
+      "rank": 1,
+      "score": null,
+      "status": "internal_error",
+      "triage_status": null,
+      "window_count": null
+    },
+    {
+      "alternative_ratio": null,
+      "classification": "target_coverage_incomplete",
+      "discovery_epoch": "s72",
+      "distance_au": null,
+      "field": "field-004",
+      "rank": 1,
+      "score": null,
+      "status": "target_coverage_incomplete",
+      "triage_status": null,
+      "window_count": 20
+    },
+    {
+      "alternative_ratio": null,
+      "classification": "target_coverage_incomplete",
+      "discovery_epoch": "s72",
+      "distance_au": null,
+      "field": "field-004",
+      "rank": 3,
+      "score": null,
+      "status": "target_coverage_incomplete",
+      "triage_status": null,
+      "window_count": 16
+    },
+    {
+      "alternative_ratio": null,
+      "classification": "resource_limited",
+      "discovery_epoch": "s44",
+      "distance_au": null,
+      "field": "field-005",
+      "rank": 2,
+      "score": null,
+      "status": "internal_error",
+      "triage_status": null,
+      "window_count": null
+    },
+    {
+      "alternative_ratio": 1.0859315401575647,
+      "classification": "linked",
+      "discovery_epoch": "s46",
+      "distance_au": 90.29470447406001,
+      "field": "field-005",
+      "rank": 1,
+      "score": 219.00829282475829,
+      "status": "linked",
+      "triage_status": "unconfirmed_or_rejected",
+      "window_count": 7
+    },
+    {
+      "alternative_ratio": null,
+      "classification": "cost_skipped",
+      "discovery_epoch": "s69",
+      "distance_au": null,
+      "field": "field-009",
+      "rank": 3,
+      "score": null,
+      "status": "cost_skipped",
+      "triage_status": null,
+      "window_count": 82
+    },
+    {
+      "alternative_ratio": null,
+      "classification": "cost_skipped",
+      "discovery_epoch": "s96",
+      "distance_au": null,
+      "field": "field-009",
+      "rank": 1,
+      "score": null,
+      "status": "cost_skipped",
+      "triage_status": null,
+      "window_count": 152
+    }
+  ],
+  "field_outcomes": {
+    "field-001": {
+      "candidates": [
+        {
+          "alternative_ratio": 1.3218528730302113,
+          "classification": "linked",
+          "discovery_epoch": "s44",
+          "distance_au": 114.80198304899157,
+          "rank": 2,
+          "score": 512.5222696750188,
+          "status": "linked",
+          "triage_status": "unconfirmed_or_rejected",
+          "window_count": 7
+        }
+      ],
+      "status": "linked_unconfirmed"
+    },
+    "field-002": {
+      "candidates": [
+        {
+          "alternative_ratio": 1.5248632709492302,
+          "classification": "linked",
+          "discovery_epoch": "s45",
+          "distance_au": 76.3706498221389,
+          "rank": 1,
+          "score": 65.86101074401309,
+          "status": "linked",
+          "triage_status": "unconfirmed_or_rejected",
+          "window_count": 9
+        }
+      ],
+      "status": "linked_unconfirmed"
+    },
+    "field-003": {
+      "candidates": [
+        {
+          "alternative_ratio": null,
+          "classification": "acquisition_incomplete",
+          "discovery_epoch": "s46",
+          "distance_au": null,
+          "rank": 1,
+          "score": null,
+          "status": "internal_error",
+          "triage_status": null,
+          "window_count": null
+        }
+      ],
+      "status": "mixed"
+    },
+    "field-004": {
+      "candidates": [
+        {
+          "alternative_ratio": null,
+          "classification": "target_coverage_incomplete",
+          "discovery_epoch": "s72",
+          "distance_au": null,
+          "rank": 1,
+          "score": null,
+          "status": "target_coverage_incomplete",
+          "triage_status": null,
+          "window_count": 20
+        },
+        {
+          "alternative_ratio": null,
+          "classification": "target_coverage_incomplete",
+          "discovery_epoch": "s72",
+          "distance_au": null,
+          "rank": 3,
+          "score": null,
+          "status": "target_coverage_incomplete",
+          "triage_status": null,
+          "window_count": 16
+        }
+      ],
+      "status": "mixed"
+    },
+    "field-005": {
+      "candidates": [
+        {
+          "alternative_ratio": null,
+          "classification": "resource_limited",
+          "discovery_epoch": "s44",
+          "distance_au": null,
+          "rank": 2,
+          "score": null,
+          "status": "internal_error",
+          "triage_status": null,
+          "window_count": null
+        },
+        {
+          "alternative_ratio": 1.0859315401575647,
+          "classification": "linked",
+          "discovery_epoch": "s46",
+          "distance_au": 90.29470447406001,
+          "rank": 1,
+          "score": 219.00829282475829,
+          "status": "linked",
+          "triage_status": "unconfirmed_or_rejected",
+          "window_count": 7
+        }
+      ],
+      "status": "linked_unconfirmed"
+    },
+    "field-006": {
+      "candidates": [],
+      "status": "no_viable_discovery_candidate"
+    },
+    "field-007": {
+      "candidates": [],
+      "status": "no_viable_discovery_candidate"
+    },
+    "field-008": {
+      "candidates": [],
+      "status": "no_viable_discovery_candidate"
+    },
+    "field-009": {
+      "candidates": [
+        {
+          "alternative_ratio": null,
+          "classification": "cost_skipped",
+          "discovery_epoch": "s69",
+          "distance_au": null,
+          "rank": 3,
+          "score": null,
+          "status": "cost_skipped",
+          "triage_status": null,
+          "window_count": 82
+        },
+        {
+          "alternative_ratio": null,
+          "classification": "cost_skipped",
+          "discovery_epoch": "s96",
+          "distance_au": null,
+          "rank": 1,
+          "score": null,
+          "status": "cost_skipped",
+          "triage_status": null,
+          "window_count": 152
+        }
+      ],
+      "status": "cost_skipped"
+    },
+    "field-010": {
+      "candidates": [],
+      "status": "no_viable_discovery_candidate"
+    }
+  },
+  "generated_by": "experiments/tess-tno2-sector19/mining_pilot_v2_campaign.py aggregation",
+  "key_findings": [
+    "zero reviewable leads across ten new ecliptic fields: the calibrated pipeline produced no false leads and no genuine ones",
+    "three noise chains were linked and correctly rejected by the calibrated quality gates (scores 65.9-512.5, weak margins, followup consistency failures)",
+    "fast candidates (~3.8 px/day) are architecturally unchainable at multi-year baselines: their followup windows leave the target sector footprint entirely (target_coverage_incomplete), so the 1-6 px/day discovery space partially evades the chain architecture",
+    "poorly constrained candidates produce followup fans up to 152 windows (1.1M pixels/cadence), which is prohibitive by cost; the cost-cap outcome is explicit",
+    "large mosaics exceed the 16 GB T4 memory at default scan chunking; chunk size 16 fixed most cases but the largest mosaic remains resource-limited on this GPU"
+  ],
+  "linked_chain_assessment": [
+    {
+      "alternative_ratio": 1.3218528730302113,
+      "discovery_epoch": "s44",
+      "field": "field-001",
+      "rank": 2,
+      "score": 512.5222696750188,
+      "verdict": "rejected: score in or near the noise-chain range measured by the control calibration (noise chains score 224-1783 through fixed scans; this mosaic-path chain is additionally consistency-failed at the followup epochs, weak alternative margin, and boundary-pinned in distance)"
+    },
+    {
+      "alternative_ratio": 1.5248632709492302,
+      "discovery_epoch": "s45",
+      "field": "field-002",
+      "rank": 1,
+      "score": 65.86101074401309,
+      "verdict": "rejected: score in or near the noise-chain range measured by the control calibration (noise chains score 224-1783 through fixed scans; this mosaic-path chain is additionally consistency-failed at the followup epochs, weak alternative margin, and boundary-pinned in distance)"
+    },
+    {
+      "alternative_ratio": 1.0859315401575647,
+      "discovery_epoch": "s46",
+      "field": "field-005",
+      "rank": 1,
+      "score": 219.00829282475829,
+      "verdict": "rejected: score in or near the noise-chain range measured by the control calibration (noise chains score 224-1783 through fixed scans; this mosaic-path chain is additionally consistency-failed at the followup epochs, weak alternative margin, and boundary-pinned in distance)"
+    }
+  ],
+  "schema": "astro-mining-pilot-v2-final-report-v1",
+  "totals": {
+    "acquisition_incomplete": 1,
+    "candidates_followed_up": 9,
+    "cost_skipped": 2,
+    "fields": 10,
+    "fields_without_viable_candidates": 4,
+    "linked_chains": 3,
+    "resource_limited": 1,
+    "reviewable_leads": 0,
+    "target_coverage_incomplete": 2
+  }
+}

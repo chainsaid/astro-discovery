@@ -1,12 +1,16 @@
 {
   "depends_on": [],
   "done_criteria": "Each reviewable_lead threshold has a measured false-alarm rate from control chains and a measured efficiency from injections, recorded as a method catalog update.",
-  "evidence": [],
+  "evidence": [
+    "experiments/tess-tno2-sector19/artifacts/chain-quality-false-alarm-calibration.json",
+    "experiments/tess-tno2-sector19/chain-control-calibration/"
+  ],
   "goal": "Convert the heuristic chain-quality gates into quantitative false-alarm criteria using injection and control ensembles.",
   "id": "chain-quality-false-alarm-calibration",
   "kind": "investigation",
   "order": 3,
-  "outcome": null,
-  "status": "pending",
+  "outcome": "completed",
+  "outcome_summary": "Control ensemble (9 noise-only pilot fields, rank-1 scan-state candidates through the identical linker): all chains score 224-1783, never reaching the reviewable_lead strong-score threshold 25 (0/9 false alarms on the fixed-scan path), alternative ratios stay 1.0-1.16 vs the 2.0 gate, while the TNO-2 positive control scores 5.7 (~40x separation). Injection efficiency at flux 1.5: discovery detection 20/20, end-to-end recovery 2/20 (10%). Critical gap identified: the field-008 false lead (score 19.6, ratio 3.44) passed these gates because mosaic followup scans have far denser noise-candidate populations; fixed-scan controls do not calibrate the mosaic path. The calibrated discriminator there is oracle-controlled orbital consistency validation, which falsified field-008 at 14.7x oracle chi2 while passing TNO-2. Recommendation recorded in the method catalog: reviewable_lead on the mosaic path requires orbital consistency validation.",
+  "status": "done",
   "title": "Quantitative chain-quality gate calibration"
 }

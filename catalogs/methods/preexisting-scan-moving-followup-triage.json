@@ -4,23 +4,26 @@
     "zero-acquisition-candidate-triage",
     "preexisting-scan-reuse",
     "heuristic-chain-quality-gates",
-    "batch-false-lead-rejection"
+    "batch-false-lead-rejection",
+    "scan-state-candidate-population-fallback"
   ],
   "controls": [
     "scan and FITS byte hashes must match exactly",
     "target sectors may not duplicate the discovery sector or each other",
     "all production top candidates are linked with paper-consistency status carried rather than silently dropped",
     "quality flags report fewer than two followup epochs, consistency failures, rho-grid boundary hits, weak nearest-alternative margins, and scores above the positive-control triage threshold",
-    "validation artifacts record immutable tracklet-response identity, target scan/FITS hashes, rho grid, candidate counts, chain metrics, and limitations"
+    "validation artifacts record immutable tracklet-response identity, target scan/FITS hashes, rho grid, candidate counts, chain metrics, and limitations",
+    "control calibration ensemble: nine noise-only pilot fields linked through the identical scan-reuse pipeline (0/9 false alarms at the reviewable_lead gates on the fixed-scan path; mosaic path requires orbital consistency validation)"
   ],
   "entrypoint": "experiments/tess-tno2-sector19/moving_followup_scan_reuse.py",
   "id": "preexisting-scan-moving-followup-triage",
   "kind": "methods",
-  "limitations": "Fixed-center target scans are geometrically incomplete for movers, so no-chain reuse outcomes are not evidence of physical absence. Linking currently uses linear heliocentric-rate extrapolation and scan-state inversion rather than a full orbital posterior; long baselines can inflate residuals. Quality gates are heuristic triage informed by the TNO-2 positive control and non-rank-1 false-chain separation, not calibrated global false-alarm probabilities.",
+  "limitations": "Fixed-center target scans are geometrically incomplete for movers, so no-chain reuse outcomes are not evidence of physical absence. Linking currently uses linear heliocentric-rate extrapolation and scan-state inversion rather than a full orbital posterior; long baselines can inflate residuals. Calibration status: the heuristic quality gates are measured on the fixed-scan path only -- nine noise-only control fields produce chain scores 224-1783 (none below the strong-score threshold 25) and alternative ratios 1.0-1.16 (none above the 2.0 gate), while the TNO-2 positive control scores 5.7; the field-008 noise coincidence nevertheless passed both gates at score 19.6 and ratio 3.44 through mosaic followup scans, whose larger windows concentrate far more noise candidates. Mosaic-path chains therefore require oracle-controlled orbital consistency validation before reviewable_lead status; scan-level gates alone do not reject velocity-aligned noise coincidences there.",
   "sources": [
     "https://github.com/chainsaid/astro-discovery/blob/main/experiments/tess-tno2-sector19/moving_followup_scan_reuse.py",
     "https://github.com/chainsaid/astro-discovery/blob/main/experiments/tess-tno2-sector19/moving_followup_batch.py",
-    "https://github.com/chainsaid/astro-discovery/blob/main/docs/mining-architecture.md"
+    "https://github.com/chainsaid/astro-discovery/blob/main/docs/mining-architecture.md",
+    "https://github.com/chainsaid/astro-discovery/blob/main/experiments/tess-tno2-sector19/artifacts/chain-quality-false-alarm-calibration.json"
   ],
   "speed_px_day": [
     1.0,

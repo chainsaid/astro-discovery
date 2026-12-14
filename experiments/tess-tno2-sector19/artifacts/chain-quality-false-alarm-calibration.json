@@ -1,0 +1,161 @@
+{
+  "calibrated_findings": [
+    "the fixed-scan noise ensemble never reaches the reviewable_lead gate: all 9 control chains score 224-1783 (best 9x above the strong_score_max 25 threshold) and alternative ratios stay at 1.0-1.16, far below the 2.0 gate; the heuristic gates have 0/9 false alarms on this path",
+    "genuine chains are cleanly separated on this path: TNO-2 scores 5.7, a ~40x margin below the best noise chain (224)",
+    "the field-008 false lead (score 19.6, ratio 3.44) passed the same gates because it was built from mosaic followup scans with much larger windows and denser noise-candidate populations; fixed-scan controls do not probe that path, so the gate's false-alarm rate for mosaic-path chains is NOT controlled by this ensemble",
+    "the calibrated discriminator for the mosaic path is orbital consistency validation: the field-008 chain fails it at 14.7x oracle chi2 with an unphysical inclination-75-degree boundary orbit while the TNO-2 oracle passes at 1 sigma rates"
+  ],
+  "control_ensemble": {
+    "count_below_reviewable_threshold_25": 0,
+    "description": "rank-1 scan-state candidates in nine noise-only pilot fields linked through the identical scan-reuse linker against the field's two other epochs",
+    "fields": {
+      "field-001": {
+        "alternative_ratio": 1.1084042854628036,
+        "chain_status": "linked",
+        "distance_au": 134.66343491764738,
+        "followup_epoch_count": 2,
+        "max_position_sigma": 11.646698875889978,
+        "max_rate_sigma": 12.392273000121701,
+        "score": 488.16604628090374,
+        "triage_status": "unconfirmed_or_rejected"
+      },
+      "field-002": {
+        "alternative_ratio": 1.0244265744945433,
+        "chain_status": "linked",
+        "distance_au": 169.40290792943827,
+        "followup_epoch_count": 2,
+        "max_position_sigma": 7.541925579959786,
+        "max_rate_sigma": 17.59942594155174,
+        "score": 502.9477084804086,
+        "triage_status": "unconfirmed_or_rejected"
+      },
+      "field-003": {
+        "alternative_ratio": 1.158349868229224,
+        "chain_status": "linked",
+        "distance_au": 80.43571142053321,
+        "followup_epoch_count": 2,
+        "max_position_sigma": 7.933125842042526,
+        "max_rate_sigma": 18.336582662311635,
+        "score": 755.7775424846088,
+        "triage_status": "unconfirmed_or_rejected"
+      },
+      "field-004": {
+        "alternative_ratio": 1.0293634111349677,
+        "chain_status": "linked",
+        "distance_au": 31.894598930304156,
+        "followup_epoch_count": 2,
+        "max_position_sigma": 11.617375334254852,
+        "max_rate_sigma": 39.12535730950399,
+        "score": 1783.196575013331,
+        "triage_status": "unconfirmed_or_rejected"
+      },
+      "field-005": {
+        "alternative_ratio": 1.0298887931574567,
+        "chain_status": "linked",
+        "distance_au": 91.79585399932277,
+        "followup_epoch_count": 2,
+        "max_position_sigma": 2.2714780664137377,
+        "max_rate_sigma": 16.2197925281382,
+        "score": 283.48029968774864,
+        "triage_status": "unconfirmed_or_rejected"
+      },
+      "field-006": {
+        "alternative_ratio": 1.0244883672515332,
+        "chain_status": "linked",
+        "distance_au": 158.68246399288134,
+        "followup_epoch_count": 2,
+        "max_position_sigma": 3.438558447840127,
+        "max_rate_sigma": 11.305853389337386,
+        "score": 224.3543102657034,
+        "triage_status": "unconfirmed_or_rejected"
+      },
+      "field-007": {
+        "alternative_ratio": 1.0046852006110103,
+        "chain_status": "linked",
+        "distance_au": 88.29833677903856,
+        "followup_epoch_count": 2,
+        "max_position_sigma": 39.846677710029226,
+        "max_rate_sigma": 5.339110951191088,
+        "score": 1777.3340516351868,
+        "triage_status": "unconfirmed_or_rejected"
+      },
+      "field-009": {
+        "alternative_ratio": 1.0283984236397106,
+        "chain_status": "linked",
+        "distance_au": 195.44405257372313,
+        "followup_epoch_count": 2,
+        "max_position_sigma": 24.917066476359818,
+        "max_rate_sigma": 5.403998978742782,
+        "score": 716.5008912790147,
+        "triage_status": "unconfirmed_or_rejected"
+      },
+      "field-010": {
+        "alternative_ratio": 1.016209039637962,
+        "chain_status": "linked",
+        "distance_au": 108.99400307833405,
+        "followup_epoch_count": 2,
+        "max_position_sigma": 17.50382454702264,
+        "max_rate_sigma": 5.7289864398518136,
+        "score": 407.94764336747676,
+        "triage_status": "unconfirmed_or_rejected"
+      }
+    },
+    "max_alternative_ratio": 1.158349868229224,
+    "max_score": 1783.196575013331,
+    "min_score": 224.3543102657034,
+    "score_distribution": [
+      224.3543102657034,
+      283.48029968774864,
+      407.94764336747676,
+      488.16604628090374,
+      502.9477084804086,
+      716.5008912790147,
+      755.7775424846088,
+      1777.3340516351868,
+      1783.196575013331
+    ],
+    "triage_outcomes": [
+      "unconfirmed_or_rejected"
+    ]
+  },
+  "field008_false_lead": {
+    "alternative_ratio": 3.4403745700594066,
+    "mechanism": "chance velocity alignment of independent noise peaks across epochs (s88 vx1.373/vy0.309 vs s61 vx1.293/vy0.312 px/day); scan-level S/N cannot reject velocity-aligned noise coincidences",
+    "score": 19.60505329848513,
+    "triage_status": "reviewable_lead"
+  },
+  "gate_recommendation": {
+    "min_alternative_ratio_2p0": "noise chains never exceed 1.16 in controls; the field-008 false lead passed at 3.44, so this gate does not separate mosaic-path noise coincidences and cannot substitute for orbital validation",
+    "rationale": "scan-level quality gates alone admit velocity-aligned noise coincidences on the mosaic path; orbital consistency validation is oracle-calibrated and falsified the only observed false lead while passing the positive control",
+    "reviewable_lead_requires_orbital_consistency": true,
+    "strong_score_max_25": "validated on the fixed-scan path (0/9 false alarms, 40x separation margin) but uncalibrated for mosaic-path chains"
+  },
+  "generated_by": "experiments/tess-tno2-sector19/chain_control_calibration_analysis.py",
+  "injection_efficiency": {
+    "flux_0p8": {
+      "count": 20,
+      "discovery_detected_fraction": 0.15,
+      "end_to_end_recovery_fraction": 0.0
+    },
+    "flux_1p5": {
+      "count": 20,
+      "discovery_detected_fraction": 1.0,
+      "end_to_end_recovery_fraction": 0.1
+    },
+    "note": "TNO-2-neighborhood conditional injection population, not a full TNO population posterior"
+  },
+  "limitations": [
+    "control fields use fixed-center pilot scans with scan-state candidate populations; mosaic-path false-alarm rates require mosaic-scan control ensembles not yet available",
+    "9 fields is a small ensemble; the 0/9 false-alarm rate is an upper bound of roughly 1/3 per field at fixed-scan path confidence, not a precise rate",
+    "injection efficiency numbers are conditional on the TNO-2-neighborhood injection configuration"
+  ],
+  "positive_control": {
+    "note": "TNO-2 regression chain score from the production closed loop; non-rank-1 same-field noise chains from the control validation",
+    "tno2_chain_score": 5.7454,
+    "tno2_nonrank1_control_chain_scores": [
+      1380.02,
+      5732.0
+    ]
+  },
+  "schema": "astro-chain-quality-calibration-v1"
+}

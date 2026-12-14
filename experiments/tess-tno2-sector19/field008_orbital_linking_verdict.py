@@ -170,9 +170,14 @@ def main():
         oracle_orbital["parameters"]["geocentric_distance_au"] < 80.0
         and max_abs_position_residual(oracle_orbital) < 60.0
     )
-    chain_falsified = (
-        field_linear["chi2"] / max(1, field_linear["dof"]) > 10.0 * oracle_linear["chi2"] / max(1, oracle_linear["dof"])
+    chain_falsified = bool(
+        oracle_validated
+        and field_linear["chi2"] / max(1, field_linear["dof"]) > 10.0 * oracle_linear["chi2"] / max(1, oracle_linear["dof"])
         and max_abs_position_residual(field_linear) > 4.0 * max_abs_position_residual(oracle_linear)
+        and (
+            field_orbital["elements"].get("eccentricity", 0.0) >= 1.0
+            or field_orbital["chi2_per_dof"] > 10.0 * oracle_orbital["chi2_per_dof"]
+        )
     )
     verdict = {
         "oracle_control": {
@@ -190,14 +195,25 @@ def main():
             "linear_max_position_residual_arcsec": max_abs_position_residual(field_linear),
             "linear_distance_at_boundary": bool(abs(field_linear["parameters"]["distance_au"]) >= 599.0),
         },
-        "chain_falsified": bool(chain_falsified),
-        "interpretation": (
+        "chain_falsified": chain_falsified,
+    }
+    if not oracle_validated:
+        verdict["interpretation"] = (
+            "the oracle control failed, so no verdict can be issued: the tests are not "
+            "calibrated and the field-008 numbers must not be interpreted"
+        )
+    elif chain_falsified:
+        verdict["interpretation"] = (
             "the s88/s61/s34 positions cannot be fitted by linear motion plus parallax at any "
             "distance (residuals many times the pixel-quantization scale validated on the oracle), "
             "and the full orbital fit only reaches unphysical hyperbolic solutions while still "
             "missing positions; the three-epoch chain is not one orbiting body"
-        ),
-    }
+        )
+    else:
+        verdict["interpretation"] = (
+            "the automated falsification criteria are not met; the chain is neither falsified "
+            "nor supported by this test and the lead requires manual review of the fit details"
+        )
     artifact = {
         "schema": "field008-orbital-linking-verdict-v1",
         "generated_by": "field008_orbital_linking_verdict.py",

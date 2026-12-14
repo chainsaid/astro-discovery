@@ -100,7 +100,9 @@ def ephemeris_for_observations(specs, cache_dir="tess-ephemeris-cache", rate_hal
         metrics = json.loads(Path(spec["scan_metrics_path"]).read_text(encoding="utf-8"))
         jd = float(metrics["reference_epoch_btjd"]) + 2457000.0
         half = float(rate_half_step_day)
-        windows.append((jd - half - 0.5, jd + half + 0.5))
+        offsets = metrics.get("time_offset_range_days") or [-half, half]
+        span = max(abs(float(x)) for x in offsets)
+        windows.append((jd - max(half, span) - 0.5, jd + max(half, span) + 0.5))
     return TessEphemeris.load_windows(windows, cache_dir=cache_dir)
 
 
@@ -244,10 +246,11 @@ def measured_apparent(scan_metrics_path, fits_path, rank):
         "east_rate_deg_day": float(east_rate),
         "north_rate_deg_day": float(north_rate),
         "reference_epoch_btjd": float(metrics["reference_epoch_btjd"]),
+        "time_offset_range_days": [float(x) for x in metrics["time_offset_range_days"]],
     }
 
 
-def predict_orbital_apparent(position0, velocity0, reference_epoch_btjd, target_epoch_btjd, ephemeris, half_step_day=1.0):
+def predict_orbital_apparent(position0, velocity0, reference_epoch_btjd, target_epoch_btjd, ephemeris, half_step_day=1.0, window_offsets_days=None):
     """Apparent ra/dec and east/north rates under two-body propagation.
 
     Positions come from the heliocentric-propagated state minus the observer
@@ -266,15 +269,19 @@ def predict_orbital_apparent(position0, velocity0, reference_epoch_btjd, target_
         return ra, dec
 
     ra, dec = sky_at(target_epoch_btjd)
-    ra_m, dec_m = sky_at(float(target_epoch_btjd) - float(half_step_day))
-    ra_p, dec_p = sky_at(float(target_epoch_btjd) + float(half_step_day))
-    span = 2.0 * float(half_step_day)
+    # scan velocity coefficients are best-fit constant velocities over the
+    # scan window, i.e. mean apparent rates; compare against the mean predicted
+    # rate over the same window rather than an instantaneous rate.
+    if window_offsets_days is not None:
+        off_lo, off_hi = (float(x) for x in window_offsets_days)
+    else:
+        off_lo, off_hi = -float(half_step_day), float(half_step_day)
+    ra_m, dec_m = sky_at(float(target_epoch_btjd) + off_lo)
+    ra_p, dec_p = sky_at(float(target_epoch_btjd) + off_hi)
+    span = off_hi - off_lo
     cos_dec = np.cos(np.radians(dec))
-    dra_minus = (ra - ra_m + 180.0) % 360.0 - 180.0
-    dra_plus = (ra_p - ra + 180.0) % 360.0 - 180.0
-    # symmetric difference over the full 2*half_step interval
-    east_rate = ((dra_minus + dra_plus) * cos_dec) / span
-    north_rate = ((dec - dec_m) + (dec_p - dec)) / span
+    east_rate = (((ra_p - ra_m + 180.0) % 360.0 - 180.0) * cos_dec) / span
+    north_rate = (dec_p - dec_m) / span
     return {
         "ra_deg": ra,
         "dec_deg": dec,
@@ -400,6 +407,7 @@ def orbital_chi2(params, discovery, targets, ephemeris, position_sigma_arcsec, r
             prediction = predict_orbital_apparent(
                 position0, velocity0, discovery["reference_epoch_btjd"],
                 measured["reference_epoch_btjd"], ephemeris, half_step_day=half_step_day,
+                window_offsets_days=measured.get("time_offset_range_days"),
             )
         except Exception:
             return 1e12
@@ -462,6 +470,7 @@ def fit_orbital_chain(discovery, targets, ephemeris, rho_grid=None,
         prediction = predict_orbital_apparent(
             position0, velocity0, discovery["reference_epoch_btjd"],
             measured["reference_epoch_btjd"], ephemeris, half_step_day=half_step_day,
+            window_offsets_days=measured.get("time_offset_range_days"),
         )
         cos_dec = np.cos(np.radians(measured["dec_deg"]))
         east_arcsec = ((prediction["ra_deg"] - measured["ra_deg"] + 180.0) % 360.0 - 180.0) * cos_dec * 3600.0
@@ -492,15 +501,24 @@ def fit_orbital_chain(discovery, targets, ephemeris, rho_grid=None,
     )
     return {
         "model": "least-squares two-body fit over geocentric distance, radial velocity, and tangential angular rates at the discovery epoch; all epoch positions and rates fitted simultaneously",
+        # the discovery position is exactly reproduced by construction (the
+        # direction is anchored to it), so its two residuals carry no constraint
         "chi2": float(best.fun),
-        "dof": int(len(normalized) - 4),
-        "chi2_per_dof": float(best.fun) / max(1, len(normalized) - 4),
+        "dof": int(len(normalized) - 4 - 2),
+        "chi2_per_dof": float(best.fun) / max(1, len(normalized) - 4 - 2),
         "parameters": {
             "geocentric_distance_au": rho,
-            "geocentric_radial_velocity_au_day": rho_dot,
-            "east_rate_deg_day": east_rate,
-            "north_rate_deg_day": north_rate,
+            "heliocentric_radial_velocity_along_los_au_day": rho_dot,
+            "heliocentric_east_angular_coefficient_deg_day": east_rate,
+            "heliocentric_north_angular_coefficient_deg_day": north_rate,
         },
+        "parameters_note": (
+            "velocity coefficients parametrize the object's heliocentric velocity in the "
+            "(line-of-sight, east, north) basis at the discovery epoch; because the basis is "
+            "complete the fit explores the full velocity space, but the coefficients are not "
+            "observer-relative rates: the geocentric distance rate is rho_dot minus the "
+            "observer velocity projected on the line of sight"
+        ),
         "elements": elements_ecliptic,
         "epochs": epoch_rows,
         "normalized_residuals": [float(x) for x in normalized],

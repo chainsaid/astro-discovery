@@ -1,10 +1,10 @@
 {
  "answers": {
-  "area_for_one_expected_object_nominal": 1.5,
-  "expected_yield_v2pilot_area2p5_nominal": 1.335,
+  "area_for_one_expected_object_nominal": 2.2,
+  "expected_yield_v2pilot_area2p5_nominal": 0.908,
   "expected_yield_v2pilot_band": {
-   "hi": 4.006,
-   "lo": 0.148,
+   "hi": 2.724,
+   "lo": 0.101,
    "note": "lo corner combines factor-3 LF uncertainty downward with factor-3 efficiency uncertainty (small-number end-to-end measurement: 2/20 has large Poisson error); hi is LF upward only."
   },
   "interpretation": "At v2-pilot scale (2.5 deg2) the expected yield is far below one even at optimistic depth: zero leads was the statistically expected outcome. To make a null result exclude the nominal luminosity function at 90% CL requires roughly area ~1/yield-per-deg2 x 2.3 deg2 \u2014 order 25-100 deg2 depending on the depth scenario, before any efficiency improvement. Efficiency improvement at fixed area is the cheaper lever: doubling end-to-end efficiency halves the required area."
@@ -16,6 +16,11 @@
   "Confirmation efficiency above flux 1.5 is capped at 10% (conservative, unmeasured improvement for bright objects)."
  ],
  "decision_guidance": "The dominant uncertainty is not the LF or the area \u2014 it is whether the measured detection depth transfers to crowded ecliptic fields. The cheapest decisive next measurement is an injection recovery test in one actual ecliptic pilot field. If depth transfers, 25-100 deg2 at current efficiency yields tens of objects (nominal); if it does not, no amount of area fixes it. This measurement precedes any powered campaign design.",
+ "flux_scale_sensitivity": {
+  "tno2flux_hi": 15.825,
+  "tno2flux_lo": 6.47,
+  "tno2flux_mid": 11.193
+ },
  "inputs": {
   "chainability": 1.0,
   "chainability_range": [
@@ -23,15 +28,19 @@
    0.85
   ],
   "detection_vs_flux": {
-   "0.8": 0.67,
+   "0.2": 0.0,
+   "0.4": 0.44,
+   "0.8": 0.89,
    "1.5": 1.0,
    "3.0": 1.0
   },
   "end_to_end_at_flux1p5": 0.1,
   "luminosity_function": {
-   "alpha": 0.8,
+   "alpha_bright": 0.8,
+   "alpha_faint": 0.4,
    "note": "literature-order-of-magnitude anchor, Fraser+2014/Kavelaars+2021 class; factor-3 band",
    "r0": 23.0,
+   "r_break": 23.5,
    "sigma0_per_deg2": 2.0,
    "uncertainty_factor": 3.0
   },
@@ -43,58 +52,58 @@
  },
  "scenarios": {
   "area100.0_nominal": {
-   "null_excludes_density_per_deg2_at_90cl": 0.45,
-   "yield_hi": 197.537,
-   "yield_lo": 21.949,
-   "yield_nominal": 65.846
+   "null_excludes_density_per_deg2_at_90cl": 0.1,
+   "yield_hi": 134.316,
+   "yield_lo": 14.924,
+   "yield_nominal": 44.772
   },
   "area100.0_optimistic_depth": {
-   "null_excludes_density_per_deg2_at_90cl": 0.45,
-   "yield_hi": 505.584,
-   "yield_lo": 56.176,
-   "yield_nominal": 168.528
+   "null_excludes_density_per_deg2_at_90cl": 0.06,
+   "yield_hi": 239.628,
+   "yield_lo": 26.625,
+   "yield_nominal": 79.876
   },
   "area100.0_pessimistic_depth": {
-   "null_excludes_density_per_deg2_at_90cl": 0.45,
-   "yield_hi": 75.062,
-   "yield_lo": 8.34,
-   "yield_nominal": 25.021
+   "null_excludes_density_per_deg2_at_90cl": 0.21,
+   "yield_hi": 65.988,
+   "yield_lo": 7.332,
+   "yield_nominal": 21.996
   },
   "area2.5_nominal": {
-   "null_excludes_density_per_deg2_at_90cl": 18.06,
-   "yield_hi": 4.938,
-   "yield_lo": 0.549,
-   "yield_nominal": 1.646
+   "null_excludes_density_per_deg2_at_90cl": 4.11,
+   "yield_hi": 3.358,
+   "yield_lo": 0.373,
+   "yield_nominal": 1.119
   },
   "area2.5_optimistic_depth": {
-   "null_excludes_density_per_deg2_at_90cl": 18.06,
-   "yield_hi": 12.64,
-   "yield_lo": 1.404,
-   "yield_nominal": 4.213
+   "null_excludes_density_per_deg2_at_90cl": 2.3,
+   "yield_hi": 5.991,
+   "yield_lo": 0.666,
+   "yield_nominal": 1.997
   },
   "area2.5_pessimistic_depth": {
-   "null_excludes_density_per_deg2_at_90cl": 18.06,
-   "yield_hi": 1.877,
-   "yield_lo": 0.209,
-   "yield_nominal": 0.626
+   "null_excludes_density_per_deg2_at_90cl": 8.37,
+   "yield_hi": 1.65,
+   "yield_lo": 0.183,
+   "yield_nominal": 0.55
   },
   "area25.0_nominal": {
-   "null_excludes_density_per_deg2_at_90cl": 1.81,
-   "yield_hi": 49.384,
-   "yield_lo": 5.487,
-   "yield_nominal": 16.461
+   "null_excludes_density_per_deg2_at_90cl": 0.41,
+   "yield_hi": 33.579,
+   "yield_lo": 3.731,
+   "yield_nominal": 11.193
   },
   "area25.0_optimistic_depth": {
-   "null_excludes_density_per_deg2_at_90cl": 1.81,
-   "yield_hi": 126.396,
-   "yield_lo": 14.044,
-   "yield_nominal": 42.132
+   "null_excludes_density_per_deg2_at_90cl": 0.23,
+   "yield_hi": 59.907,
+   "yield_lo": 6.656,
+   "yield_nominal": 19.969
   },
   "area25.0_pessimistic_depth": {
-   "null_excludes_density_per_deg2_at_90cl": 1.81,
-   "yield_hi": 18.766,
-   "yield_lo": 2.085,
-   "yield_nominal": 6.255
+   "null_excludes_density_per_deg2_at_90cl": 0.84,
+   "yield_hi": 16.497,
+   "yield_lo": 1.833,
+   "yield_nominal": 5.499
   }
  },
  "schema": "power-model-v1"

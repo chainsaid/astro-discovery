@@ -20,7 +20,13 @@ import math
 # Anchored at r0=23, Sigma0=2/deg2 nominal (Fraser+2014/Kavelaars+2021 class
 # luminosity functions at the ecliptic), bright-end slope alpha=0.8.
 # Density uncertainty is a factor 3 either way at the anchor.
-LF_ALPHA = 0.8
+# Broken power law: hot-population bright slope ~0.8 rolling over to the
+# well-documented faint-end slope ~0.4 beyond the knee near r ~ 23.5
+# (Fraser+2014, Kavelaars+2021). A single power law would massively
+# overestimate the faint end where the yield integrand peaks.
+LF_ALPHA_BRIGHT = 0.8
+LF_ALPHA_FAINT = 0.4
+LF_R_BREAK = 23.5
 LF_R0 = 23.0
 LF_SIGMA0 = 2.0          # per deg^2, nominal at r0, |lat| <= 5 deg
 LF_UNCERTAINTY_FACTOR = 3.0
@@ -30,7 +36,11 @@ LAT_FALLOFF_PER_DEG = 0.75
 # ---- pipeline inputs (measured in this repo) ----
 # Discovery detection efficiency vs injected flux ratio f (flux relative to
 # TNO-2's measured flux), from injection-metrics-s19.json:
-DETECTION = {0.8: 0.67, 1.5: 1.0, 3.0: 1.0}
+# Detection curve measured in an actual ecliptic pilot field (field-001):
+# flux 0.2 -> 0/9, 0.4 -> 4/9, 0.8 -> 9/9 — a real threshold collapse, so the
+# faint-end integrand converges instead of offsetting the luminosity function.
+# (s19 points at 0.8-3.0 confirm the bright end of the same curve.)
+DETECTION = {0.2: 0.0, 0.4: 0.44, 0.8: 0.89, 1.5: 1.0, 3.0: 1.0}
 # End-to-end recovery at flux 1.5 from the cross-epoch injection campaign:
 E2E_AT_F15 = 0.10
 # confirmation efficiency scales roughly with detection efficiency below 1.5
@@ -50,15 +60,26 @@ CHAINABILITY_UNCERTAINTY = (0.5, 0.85)
 KNOWN_COMPLETE_R = 20.5
 UNKNOWN_FULL_R = 22.5
 
-# TNO-2 flux anchor: objects brighter than TNO-2 by dm magnitudes have flux
-# ratio f = 10^(0.4 dm). TNO-2's own r magnitude is uncertain (~22.5-23.5 at
-# ~56 AU for a few-hundred-km body); propagate as scenarios.
+# TNO-2 flux anchor: the injection flux scale is electrons/second, and TNO-2's
+# own flux on that scale is not yet measured in this repo (order 1 e/s; the
+# injected grid brackets it). Propagated as scenarios.
+TNO2_FLUX_SCENARIOS = {"tno2flux_lo": 0.8, "tno2flux_mid": 1.15, "tno2flux_hi": 1.5}
+# TNO-2's own r magnitude is uncertain (~22.5-23.5 at ~56 AU for a
+# few-hundred-km body); propagate as scenarios.
 TNO2_R_SCENARIOS = {"pessimistic_depth": 22.5, "nominal": 23.0, "optimistic_depth": 23.5}
+
+
+def lf_cumulative(r):
+    """Cumulative density at ecliptic for a broken-power-law LF."""
+    if r <= LF_R_BREAK:
+        return LF_SIGMA0 * 10 ** (LF_ALPHA_BRIGHT * (r - LF_R0))
+    sigma_break = LF_SIGMA0 * 10 ** (LF_ALPHA_BRIGHT * (LF_R_BREAK - LF_R0))
+    return sigma_break * 10 ** (LF_ALPHA_FAINT * (r - LF_R_BREAK))
 
 
 def sky_density_per_deg2(r_lim, abs_lat=0.0, factor=1.0):
     """Cumulative TNO density brighter than r_lim near the ecliptic."""
-    sigma = LF_SIGMA0 * 10 ** (LF_ALPHA * (r_lim - LF_R0))
+    sigma = lf_cumulative(r_lim)
     if abs_lat > 5.0:
         sigma *= LAT_FALLOFF_PER_DEG ** (abs_lat - 5.0)
     return sigma * factor
@@ -68,7 +89,7 @@ def detection_efficiency(f):
     """Interpolated discovery detection efficiency vs flux ratio."""
     pts = sorted(DETECTION.items())
     if f <= pts[0][0]:
-        return pts[0][1] * f / pts[0][0]
+        return 0.0  # measured: recovery is zero at/below flux 0.2 e/s
     for (f0, e0), (f1, e1) in zip(pts, pts[1:]):
         if f0 <= f <= f1:
             return e0 + (e1 - e0) * (f - f0) / (f1 - f0)
@@ -83,9 +104,9 @@ def unknown_fraction(r):
     return (r - KNOWN_COMPLETE_R) / (UNKNOWN_FULL_R - KNOWN_COMPLETE_R)
 
 
-def end_to_end_efficiency(r, tno2_r, chainability=CHAINABILITY):
+def end_to_end_efficiency(r, tno2_r, chainability=CHAINABILITY, tno2_flux=1.15):
     """End-to-end efficiency for an object of magnitude r."""
-    f = 10 ** (0.4 * (tno2_r - r))  # brighter (smaller r) -> larger f
+    f = tno2_flux * 10 ** (0.4 * (tno2_r - r))  # object flux in e/s
     det = detection_efficiency(f)
     conf = CONFIRMATION_AT_F15 * min(1.0, f / 1.5)
     # NOTE chainability is not applied as a separate factor: the end-to-end
@@ -94,7 +115,7 @@ def end_to_end_efficiency(r, tno2_r, chainability=CHAINABILITY):
     return det * conf * chainability * (1.0 if chainability == 1.0 else 1.0)
 
 
-def expected_yield(area_deg2, abs_lat, tno2_r, chainability=CHAINABILITY, density_factor=1.0, n_steps=60):
+def expected_yield(area_deg2, abs_lat, tno2_r, chainability=CHAINABILITY, density_factor=1.0, n_steps=60, tno2_flux=1.15):
     """Expected yield: integrate density x efficiency over magnitude."""
     total = 0.0
     # integrate r from 18 (essentially none undiscovered that bright, but cheap)
@@ -108,23 +129,26 @@ def expected_yield(area_deg2, abs_lat, tno2_r, chainability=CHAINABILITY, densit
         d0 = sky_density_per_deg2(r0, abs_lat, density_factor)
         d1 = sky_density_per_deg2(r1, abs_lat, density_factor)
         n_diff = max(d1 - d0, 0.0) * area_deg2
-        eps = end_to_end_efficiency((r0 + r1) / 2, tno2_r, chainability)
+        eps = end_to_end_efficiency((r0 + r1) / 2, tno2_r, chainability, tno2_flux)
         total += n_diff * eps * unknown_fraction((r0 + r1) / 2)
     return total
 
 
-def null_exclusion_density(area_deg2, abs_lat, tno2_r, chainability=CHAINABILITY, cl=2.3):
-    """If a survey over area_deg2 finds zero objects, the 95%-CL excluded
-    cumulative density at magnitude tno2_r (where efficiency is best) —
-    Poisson upper limit 'cl' (2.3 ~ 90%, 3.0 ~ 95%) divided by effective area."""
-    eps = end_to_end_efficiency(tno2_r, tno2_r, chainability)  # efficiency at anchor mag
-    eff_area = area_deg2 * eps
-    return cl / eff_area if eff_area > 0 else float("inf")
+def null_exclusion_density(area_deg2, abs_lat, tno2_r, chainability=CHAINABILITY, cl=2.3, tno2_flux=1.15):
+    """If a survey finds zero objects, the excluded cumulative density at the
+    LF anchor magnitude r0=23: the LF normalization for which the expected
+    yield equals the Poisson upper limit cl. Since yield scales linearly with
+    density_factor, the excluded factor is cl / yield(density_factor=1), and
+    the excluded density at r0 is LF_SIGMA0 times that factor."""
+    unit = expected_yield(area_deg2, abs_lat, tno2_r, chainability, density_factor=1.0, tno2_flux=tno2_flux)
+    if unit <= 0:
+        return float("inf")
+    return LF_SIGMA0 * cl / unit
 
 
 def main():
     out = {"schema": "power-model-v1", "inputs": {
-        "luminosity_function": {"alpha": LF_ALPHA, "r0": LF_R0, "sigma0_per_deg2": LF_SIGMA0,
+        "luminosity_function": {"alpha_bright": LF_ALPHA_BRIGHT, "alpha_faint": LF_ALPHA_FAINT, "r_break": LF_R_BREAK, "r0": LF_R0, "sigma0_per_deg2": LF_SIGMA0,
                                  "uncertainty_factor": LF_UNCERTAINTY_FACTOR,
                                  "note": "literature-order-of-magnitude anchor, Fraser+2014/Kavelaars+2021 class; factor-3 band"},
         "detection_vs_flux": DETECTION,
@@ -141,6 +165,11 @@ def main():
                 row[f"yield_{ctag}"] = round(expected_yield(area, 5.0, tno2_r, density_factor=cf), 3)
             row["null_excludes_density_per_deg2_at_90cl"] = round(null_exclusion_density(area, 5.0, tno2_r), 2)
             out["scenarios"][f"area{area}_{label}"] = row
+    # TNO-2 flux-scale sensitivity at nominal depth
+    out["flux_scale_sensitivity"] = {
+        flabel: round(expected_yield(25.0, 5.0, TNO2_R_SCENARIOS["nominal"], tno2_flux=fv), 3)
+        for flabel, fv in TNO2_FLUX_SCENARIOS.items()
+    }
 
     # headline answers at nominal depth
     lat_mix = [-15.0, -5.0, 0.0, 5.0, 15.0]  # actual v2 field latitudes, 2 fields each

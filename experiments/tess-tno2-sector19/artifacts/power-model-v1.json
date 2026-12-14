@@ -15,7 +15,7 @@
   "The luminosity-function anchor (Sigma(<r23)=2/deg2) is a literature order-of-magnitude with factor-3 band.",
   "Confirmation efficiency above flux 1.5 is capped at 10% (conservative, unmeasured improvement for bright objects)."
  ],
- "decision_guidance": "Measured, not assumed: depth transfer is field-dependent. Sparse ecliptic fields keep full depth; crowded ones lose the TNO-2 regime. The powered campaign design must therefore (a) select fields by measured crowding/depth, not geometry alone, and (b) re-derive per-field expected yields. At nominal depth in sparse fields, ~25 deg2 yields order 10 objects (band ~4-34); the area lever is real but only after depth-aware selection.",
+ "decision_guidance": "Measured ten-field depth map: 9/10 ecliptic fields retain full depth. Per-field injection validation is cheap and mandatory preflight. The pilot bottleneck is confirmed to be the confirmation chain, not detection depth \u2014 reinforcing that velocity precision (item 3) is the highest-leverage improvement. At nominal depth ~25 deg2 yields order 10 objects (band ~4-34); area scaling is justified once velocity-precision work raises confirmation efficiency.",
  "flux_scale_sensitivity": {
   "tno2flux_hi": 15.825,
   "tno2flux_lo": 6.47,
@@ -57,8 +57,90 @@
    "experiments/tess-tno2-sector19/artifacts/injection-ecliptic-field-002/injection-metrics.json",
    "experiments/tess-tno2-sector19/artifacts/injection-ecliptic-field-005/injection-metrics.json"
   ],
-  "conclusion": "Depth transfer is field-dependent, not a binary pipeline property. Sparse ecliptic fields (Gaia rows <~3000) retain full depth; crowded fields lose the TNO-2-brightness regime entirely. Since crowding varies ~5x across the v2 pilot, the pilot's effective depth was heterogeneous \u2014 another reason the zero-lead null result is uninformative. Design consequence: depth-aware field selection (sparse fields) is required, and the crowding-depth relation must be measured per field before inclusion.",
+  "conclusion": "Full ten-field map: 9/10 ecliptic pilot fields retain depth at the TNO-2-brightness regime (flux 0.8 recovery 0.89-1.0); only field-002 collapses (0/9). CRITICAL CAVEAT: s19 at 15549 Gaia rows performs better than field-002 at 8754 rows \u2014 row count alone does not predict depth. Depth must be measured per field by injection; it cannot be inferred from crowding proxies. Consequence for the v2 pilot interpretation: effective depth was mostly intact, so the zero-lead outcome is dominated by the confirmation chain, not detection \u2014 consistent with the injection end-to-end measurements. Consequence for powered campaign design: per-field injection validation is a cheap (~2-10 min per epoch) mandatory preflight step; fields failing it are excluded before any followup compute is spent.",
   "experiment": "injection recovery in three actual ecliptic pilot fields, same protocol as s19",
+  "full_ten_field_map": {
+   "field-001": {
+    "gaia_rows": 1538,
+    "recovery": {
+     "0.2": 0.0,
+     "0.4": 0.4444444444444444,
+     "0.8": 1.0
+    }
+   },
+   "field-002": {
+    "gaia_rows": 8754,
+    "recovery": {
+     "0.8": 0.0,
+     "1.5": 0.2222222222222222,
+     "3.0": 1.0
+    }
+   },
+   "field-003": {
+    "gaia_rows": 4031,
+    "recovery": {
+     "0.8": 1.0,
+     "1.5": 1.0,
+     "3.0": 1.0
+    }
+   },
+   "field-004": {
+    "gaia_rows": 4216,
+    "recovery": {
+     "0.8": 1.0,
+     "1.5": 1.0,
+     "3.0": 1.0
+    }
+   },
+   "field-005": {
+    "gaia_rows": 2856,
+    "recovery": {
+     "0.8": 1.0,
+     "1.5": 1.0,
+     "3.0": 1.0
+    }
+   },
+   "field-006": {
+    "gaia_rows": 3429,
+    "recovery": {
+     "0.8": 0.8888888888888888,
+     "1.5": 1.0,
+     "3.0": 1.0
+    }
+   },
+   "field-007": {
+    "gaia_rows": 2087,
+    "recovery": {
+     "0.8": 0.8888888888888888,
+     "1.5": 1.0,
+     "3.0": 1.0
+    }
+   },
+   "field-008": {
+    "gaia_rows": 1264,
+    "recovery": {
+     "0.8": 0.8888888888888888,
+     "1.5": 0.8888888888888888,
+     "3.0": 1.0
+    }
+   },
+   "field-009": {
+    "gaia_rows": 961,
+    "recovery": {
+     "0.8": 1.0,
+     "1.5": 1.0,
+     "3.0": 1.0
+    }
+   },
+   "field-010": {
+    "gaia_rows": 3092,
+    "recovery": {
+     "0.8": 1.0,
+     "1.5": 1.0,
+     "3.0": 1.0
+    }
+   }
+  },
   "results": {
    "field-001": {
     "gaia_rows": 1538,

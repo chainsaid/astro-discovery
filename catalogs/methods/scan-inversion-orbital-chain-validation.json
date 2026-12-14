@@ -1,0 +1,29 @@
+{
+  "id": "scan-inversion-orbital-chain-validation",
+  "kind": "methods",
+  "title": "Oracle-controlled orbital chain validation for multi-epoch scan candidates",
+  "algorithm": "Validate multi-epoch scan candidate chains with two oracle-controlled orbital tests. (1) Least-squares two-body fit over geocentric distance, radial velocity, and tangential angular rates at the discovery epoch, scored simultaneously against all epoch apparent positions and finite-difference rates propagated under exact two-body dynamics. (2) Linear heliocentric motion plus exact observer reflex parallax fitted to positions only, isolating whether positions are consistent with a single distant object at any distance. Both tests must first pass on the real TNO-2 oracle chain before any production verdict is interpreted. Measured positions and rates are direct scan observables (raw scan velocity coefficients are apparent plane-of-sky rates); the observer-path inversion is used only for heliocentric interpretation, never for measurement.",
+  "capabilities": [
+    "orbital-chain-validation",
+    "oracle-controlled-falsification",
+    "linear-extrapolation-replacement"
+  ],
+  "controls": [
+    "TNO-2 oracle chain must recover distance within ~25 percent and position residuals within pixel quantization before production verdicts are interpreted",
+    "verdicts must be robust to the assumed measurement sigma (tested at 10/21/30 arcsec)",
+    "unphysical best-fit orbits (hyperbolic, boundary-pinned distance) count as falsification evidence, never as support"
+  ],
+  "limitations": [
+    "scan positions are integer-pixel quantized and rates are velocity-grid quantized, so chi2 absolute calibration is approximate; verdicts rest on oracle-relative comparisons",
+    "two-epoch chains cannot be orbitally confirmed or falsified; the method needs three or more epochs"
+  ],
+  "implementation": "experiments/tess-tno2-sector19/moving_followup_orbital_linking.py and experiments/tess-tno2-sector19/field008_orbital_linking_verdict.py",
+  "sources": [
+    "https://github.com/chainsaid/astro-discovery/blob/main/experiments/tess-tno2-sector19/artifacts/field008-orbital-linking-verdict.json"
+  ],
+  "speed_px_day": [
+    0.5,
+    3.0
+  ],
+  "entrypoint": "experiments/tess-tno2-sector19/field008_orbital_linking_verdict.py"
+}

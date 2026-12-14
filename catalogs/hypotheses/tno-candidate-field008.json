@@ -115,6 +115,12 @@
         "max_uncontrolled_peak_z": null,
         "predicted_positions_in_footprints": 1
       }
+    },
+    "orbital_linking_verdict": {
+      "artifact": "experiments/tess-tno2-sector19/artifacts/field008-orbital-linking-verdict.json",
+      "outcome": "rejected",
+      "summary": "Oracle-controlled orbital tests falsify the s88/s61/s34 chain as one orbiting body: linear+parallax positions fit fails at all distances (chi2 7735/1dof, residuals 176-625 arcsec versus oracle <=36 arcsec) and the orbital least-squares fit reaches only unphysical hyperbolic solutions while still missing positions by hundreds of arcsec. The marginal sector-34 link dominates the inconsistency; the s88/s61 pair alone is neither confirmed nor refuted and requires independent archival data.",
+      "validated_on": "tno2-sector19-guided oracle chain (distance 55.5 AU recovered, positions within pixel quantization)"
     }
   },
   "id": "tno-candidate-field008",

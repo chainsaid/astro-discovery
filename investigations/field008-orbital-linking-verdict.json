@@ -1,12 +1,17 @@
 {
   "depends_on": [],
   "done_criteria": "The lead is assigned exactly one terminal state with recorded evidence: supported (orbital link holds all epochs), rejected (orbital link falsifies the chain), or inconclusive (evidence insufficient either way).",
-  "evidence": [],
+  "evidence": [
+    "experiments/tess-tno2-sector19/artifacts/field008-orbital-linking-verdict.json",
+    "experiments/tess-tno2-sector19/field008_orbital_linking_verdict.py",
+    "experiments/tess-tno2-sector19/moving_followup_orbital_linking.py"
+  ],
   "goal": "Replace linear scan-state extrapolation with curved/orbital linking and test whether the s88/s61/s34 chain is physically self-consistent and whether the s7 consistency failure is a true rejection or a linear-linking artifact.",
   "id": "field008-orbital-linking-verdict",
   "kind": "investigation",
   "order": 1,
-  "outcome": null,
-  "status": "pending",
-  "title": "field-008 lead orbital-linking verdict"
+  "outcome": "rejected",
+  "status": "done",
+  "title": "field-008 lead orbital-linking verdict",
+  "outcome_summary": "The s88/s61/s34 chain is falsified as one orbiting body. Oracle control on the real TNO-2 chain passes both tests (orbital-fit distance 55.5 AU vs expected ~56, position residuals <=39 arcsec, linear+parallax chi2 21). The field-008 positions cannot be fitted by linear heliocentric motion plus exact reflex parallax at any distance (chi2 7735/1dof, residuals 176-625 arcsec = 8-60x pixel quantization, distance pinned at the 600 AU boundary; robust even at sigma=30 arcsec where chi2 stays 860). The full orbital least-squares fit only reaches unphysical hyperbolic solutions (e=56) while still missing positions by 134-376 arcsec. The misfit is dominated by the marginal s34 link (rank 9, S/N 8.42, already grid-sensitive in the shifted rescan), so the s7 non-confirmation is moot: it is not a linear-linking artifact, the three-epoch chain itself is inconsistent. The s88/s61 pair remains mutually consistent but two epochs cannot orbitally confirm or refute it; that residual question belongs to archive validation (field008-archive-validation)."
 }

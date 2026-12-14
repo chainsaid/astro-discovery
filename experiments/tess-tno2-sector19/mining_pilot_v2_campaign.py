@@ -66,6 +66,7 @@ def epoch_campaign(field, discovery, targets, config):
             "--ephemeris-cache", str(EXPERIMENT_DIR / "tess-ephemeris-cache"),
             "--max-candidates", str(MAX_CANDIDATES),
             "--max-windows", str(MAX_WINDOWS),
+            "--gpu-chunk-size", "16",
         ]
         for spec in target_specs:
             cmd += ["--target-epoch", spec]

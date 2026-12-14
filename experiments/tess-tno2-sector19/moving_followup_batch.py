@@ -347,6 +347,8 @@ def main(argv=None):
     parser.add_argument("--target-epoch", action="append", default=[], help="label=sector:reference_btjd[:pixel_scale_deg]; repeatable")
     parser.add_argument("--target-scan", action="append", default=[], help="label=scan_metrics_path,fits_path; repeatable")
     parser.add_argument("--scan-reuse-only", action="store_true", help="link only against existing target scans; do not acquire followup windows")
+    parser.add_argument("--gpu-chunk-size", type=int, default=None,
+                        help="matched-filter scan GPU velocity-chunk size override for large mosaic scans")
     parser.add_argument("--stop-on-error", action="store_true")
     args = parser.parse_args(argv)
     target_epochs = dict(parse_target_epoch_spec(value) for value in args.target_epoch) or None
@@ -367,6 +369,7 @@ def main(argv=None):
         max_pixels_per_cadence=args.max_pixels_per_cadence,
         acquire_workers=args.acquire_workers,
         scan_workers=args.scan_workers,
+        scan_args=None if args.gpu_chunk_size is None else [*BATCH_DEFAULT_SCAN_ARGS, "--gpu-chunk-size", str(args.gpu_chunk_size)],
         continue_on_error=not args.stop_on_error,
     )
     print(json.dumps({"candidate_ranks": payload["inputs"]["candidate_ranks"], "status_counts": payload["status_counts"]}, sort_keys=True))

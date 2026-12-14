@@ -24,7 +24,7 @@ CONFIG_PATH = EXPERIMENT_DIR / "mining-pilot-ecliptic-multiepoch-v2.json"
 CAMPAIGN_ROOT = V2_ROOT / "campaign"
 PYTHON = EXPERIMENT_DIR.parent.parent / ".venv/bin/python"
 MAX_CANDIDATES = 3
-MAX_WINDOWS = 8
+MAX_WINDOWS = 24
 
 
 def scan_metrics_for(field_dir, label):
@@ -32,12 +32,9 @@ def scan_metrics_for(field_dir, label):
     return path if path.is_file() else None
 
 
-def field_campaign(field, config):
+def epoch_campaign(field, discovery, targets, config):
     label = field["label"]
-    epochs = field["epochs"]
     field_dir = V2_ROOT / "fields" / label
-    discovery = epochs[-1]
-    targets = epochs[:-1]
     discovery_metrics = scan_metrics_for(field_dir, discovery["label"])
     target_metrics = {t["label"]: scan_metrics_for(field_dir, t["label"]) for t in targets}
     missing = [t["label"] for t, m in zip(targets, target_metrics.values()) if m is None]
@@ -56,7 +53,7 @@ def field_campaign(field, config):
         ref = float(tscan["reference_epoch_btjd"])
         target_specs.append(f"{t['label']}={t['sector']}:{ref}")
 
-    output_root = CAMPAIGN_ROOT / label / "followup-batch"
+    output_root = CAMPAIGN_ROOT / label / f"followup-batch-{discovery['label']}"
     batch_summary = output_root / "moving-followup-candidate-batch.json"
     if not batch_summary.is_file():
         cmd = [
@@ -72,7 +69,7 @@ def field_campaign(field, config):
         ]
         for spec in target_specs:
             cmd += ["--target-epoch", spec]
-        log_path = CAMPAIGN_ROOT / label / "batch.log"
+        log_path = CAMPAIGN_ROOT / label / f"batch-{discovery['label']}.log"
         log_path.parent.mkdir(parents=True, exist_ok=True)
         with open(log_path, "w") as log:
             proc = subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT, timeout=86400)
@@ -121,11 +118,31 @@ def field_campaign(field, config):
         field_status = "mixed"
     return {
         "label": label,
-        "status": field_status,
         "discovery_epoch": discovery["label"],
+        "status": field_status,
         "candidate_outcomes": candidate_outcomes,
         "status_counts": status_counts,
     }
+
+
+def field_campaign(field, config):
+    """Run every epoch as a discovery scan: a mover is in the fixed window at
+    whichever epoch it passes through, so restricting to the latest epoch
+    misses movers present at earlier epochs."""
+    epochs = field["epochs"]
+    epoch_results = []
+    for i, discovery in enumerate(epochs):
+        targets = epochs[:i] + epochs[i + 1:]
+        ep = epoch_campaign(field, discovery, targets, config)
+        epoch_results.append(ep)
+    order = {"reviewable_lead": 0, "linked_unconfirmed": 1, "mixed": 2, "cost_skipped": 3, "no_chain": 4, "no_viable_discovery_candidate": 5}
+    merged = {
+        "label": field["label"],
+        "status": min((ep["status"] for ep in epoch_results), key=lambda st: order.get(st, 9)),
+        "epoch_campaigns": epoch_results,
+        "candidate_outcomes": [dict(c, discovery_epoch=ep["discovery_epoch"]) for ep in epoch_results for c in ep.get("candidate_outcomes", [])],
+    }
+    return merged
 
 
 def main():

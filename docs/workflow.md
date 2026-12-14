@@ -24,6 +24,10 @@ python -m astro_discovery record-outcome MATCH_KEY RUN_ID inconclusive "Weak pea
 
 Keep durable run metrics and evidence in an experiment directory, as in the [Sector 19 pilot](../experiments/tess-tno2-sector19/). Use its feedback to propose the next catalog revision. The database can rebuild the catalog index and current matches, but local outcomes and transition history are not reconstructed automatically and should be backed up separately if needed.
 
+## Investigation tracking
+
+Investigation items are structured records at `investigations/<id>.json`, one file per item, edited in place with git carrying the history. Each record has a stable id, a goal, explicit done criteria, a status (`pending`, `in_progress`, `done`, `blocked`), a terminal outcome once done (`supported`, `rejected`, `inconclusive`, `completed`, `not_applicable`), evidence links, dependencies, and a unique ordering. An item may only become `done` with a terminal outcome and evidence links. The schema is enforced by `tests/test_investigations.py`. Work proceeds one item at a time in dependency order; the scope of the investigation program is exactly the registered items, nothing more.
+
 ## Scope of this milestone
 
 The framework implements manual ingestion, conservative metadata matching, deduplication and outcome recording. It does not crawl the web, schedule itself, dispatch arbitrary methods, assess novelty automatically, or validate astronomical claims. The initial case is a guided local baseline; an independent blind search and cross-instrument validation are still open.

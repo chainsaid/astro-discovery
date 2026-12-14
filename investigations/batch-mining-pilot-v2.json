@@ -1,0 +1,14 @@
+{
+  "depends_on": [
+    "chain-quality-false-alarm-calibration"
+  ],
+  "done_criteria": "Every field in the pre-registered field list has an explicit outcome (linked, no-chain, cost-skipped, or rejected); every resulting lead is cataloged as a hypothesis record.",
+  "evidence": [],
+  "goal": "Run the mosaic/moving-followup architecture on a fixed set of 10-20 new ecliptic fields; every candidate receives an explicit outcome.",
+  "id": "batch-mining-pilot-v2",
+  "kind": "investigation",
+  "order": 4,
+  "outcome": null,
+  "status": "pending",
+  "title": "Bounded batch mining pilot with mosaic followup"
+}

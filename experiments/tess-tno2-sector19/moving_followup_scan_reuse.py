@@ -83,7 +83,8 @@ def evaluate_preexisting_scan_link(discovery_scan_path, discovery_fits_path, tar
     discovery_fits_hash = validate_scan_fits_lineage(discovery_scan, discovery_fits_path)
     discovery_wcs = load_wcs(discovery_fits_path)
     discovery = production_detection(
-        discovery_scan, candidate_rank=candidate_rank, candidate_population=candidate_population,
+        discovery_scan, candidate_rank=candidate_rank,
+        candidate_population=candidate_population,
     )
     tangent_reference = {"ra_deg": float(discovery_scan["center_ra"]), "dec_deg": float(discovery_scan["center_dec"])}
 
@@ -215,6 +216,9 @@ def main(argv=None):
     parser.add_argument("--residual-cache", type=Path, required=True)
     parser.add_argument("--ephemeris-cache", type=Path, required=True)
     parser.add_argument("--candidate-rank", type=int, default=1)
+    parser.add_argument("--candidate-population", default="consistency_filtered",
+                        choices=["consistency_filtered", "scan_state"],
+                        help="discovery candidate population; consistency_filtered falls back to scan_state when empty")
     parser.add_argument("--target-scan", action="append", required=True,
                         help="label=scan_metrics_path,fits_path; repeatable")
     parser.add_argument("--out", type=Path, required=True)
@@ -224,12 +228,14 @@ def main(argv=None):
     _, rho_grid = infer_response_rho_grid(
         args.discovery_scan, args.discovery_fits, args.gaia_cache, args.residual_cache,
         args.ephemeris_cache, response_path, candidate_rank=args.candidate_rank,
+        candidate_population=args.candidate_population,
     )
     immutable_response_path = content_addressed_copy(response_path, "tracklet-response")
     payload = evaluate_preexisting_scan_link(
         args.discovery_scan, args.discovery_fits, target_specs, args.ephemeris_cache,
         rho_grid, candidate_rank=args.candidate_rank, out_path=args.out,
         tracklet_response_path=immutable_response_path,
+        candidate_population=args.candidate_population,
     )
     print(json.dumps({
         "chain_status": payload["chain_outcome"]["status"],

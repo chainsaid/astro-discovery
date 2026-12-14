@@ -993,6 +993,6 @@
       "geometry_note": "the 729.56-day separation is within one day of exactly two Earth years, so the observer geometry nearly repeats and the measured displacement is almost pure heliocentric motion; covering it requires angular rates only bound orbits inside ~55 AU can reach, while the measured apparent rates are far too small for so near a distance"
     },
     "pair_falsified": true,
-    "interpretation": "the best strictly-bound (e<0.9) fit to the s88/s61 pair anywhere on the distance grid scores ~28x the oracle chi2, requires an implausible near-perpendicular (inclination ~75 deg) eccentric orbit, and still misfits the measured rates at ~6 oracle-calibrated sigma, while the oracle fits its rates at ~1 sigma with a normal low-inclination orbit under the identical scan; positions carry no constraint for two-epoch fits, so the rates decide: the pair is not one bound object and archival validation has no physically consistent target to search for"
+    "interpretation": "the best strictly-bound (e<0.9) fit to the s88/s61 pair anywhere on the distance grid scores 14.7x the oracle chi2, requires an implausible near-perpendicular (inclination ~75 deg) eccentric orbit, and still misfits the measured rates at ~4 oracle-calibrated sigma, while the oracle fits its rates at ~1 sigma with a normal low-inclination orbit under the identical scan; positions carry no constraint for two-epoch fits, so the rates decide: the pair is not one bound object and archival validation has no physically consistent target to search for"
   }
 }

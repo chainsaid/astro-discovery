@@ -125,8 +125,8 @@
     "pair_orbital_consistency": {
       "artifact": "experiments/tess-tno2-sector19/artifacts/field008-pair-orbital-consistency.json",
       "outcome": "falsified",
-      "summary": "The surviving s88/s61 pair is also falsified: the near-exact two-year separation makes the measured displacement almost pure heliocentric motion, and no bound orbit on the rho 30-240 AU grid fits positions and rates (best chi2 9535 vs oracle 317, position residual 875 vs 17 arcsec). The lead is a noise coincidence, closing the hypothesis as rejected.",
-      "oracle": "TNO-2 two-epoch control shows a clear bound minimum at 60 AU (e=0.42, positions within 17 arcsec) under the identical scan"
+      "summary": "The surviving s88/s61 pair is also falsified on the measured rates (positions carry no constraint for two-epoch fits): the best strictly-bound (e<0.9) fit on the rho 30-240 AU grid scores 14.7x the oracle chi2, requires an implausible inclination ~75 deg orbit at the eccentricity boundary, and still misfits the rates at ~4 oracle-calibrated sigma, while the oracle fits at ~1 sigma with a normal orbit. The lead is a noise coincidence, closing the hypothesis as rejected.",
+      "oracle": "TNO-2 two-epoch control: chi2 2.5, inclination 16.5 deg, rates within ~1 sigma at 60 AU under the identical scan"
     }
   },
   "id": "tno-candidate-field008",

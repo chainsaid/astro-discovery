@@ -4,12 +4,20 @@
     "batch-mining-pilot-v2"
   ],
   "done_criteria": "A one-page committed report listing each lead's verdict and evidence links; the project pause point is explicit.",
-  "evidence": [],
+  "evidence": [
+    "docs/mining-pilot-closing-report.md",
+    "investigations/field008-orbital-linking-verdict.json",
+    "investigations/field008-archive-validation.json",
+    "investigations/chain-quality-false-alarm-calibration.json",
+    "investigations/batch-mining-pilot-v2.json",
+    "experiments/tess-tno2-sector19/artifacts/mining-pilot-v2-final-report.json"
+  ],
   "goal": "Summarize which leads merit human or telescope follow-up and which are excluded.",
   "id": "mining-pilot-closing-report",
   "kind": "investigation",
   "order": 5,
-  "outcome": null,
-  "status": "pending",
-  "title": "Closing report and stopping point"
+  "outcome": "completed",
+  "status": "done",
+  "title": "Closing report and stopping point",
+  "outcome_summary": "Closing report committed at docs/mining-pilot-closing-report.md. No leads merit human or telescope follow-up: the field-008 lead was fully falsified as a noise coincidence (oracle-controlled orbital validation), the chain-quality gates are quantitatively calibrated (0/9 control false alarms, ~40x score separation), and the ten-field v2 pilot produced zero reviewable leads with explicit outcomes for every candidate. The pause point is explicit: resume priorities are discovery-epoch velocity precision, fast-mover chaining architecture, and mosaic memory tiling."
 }

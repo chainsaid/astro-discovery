@@ -1,0 +1,32 @@
+# Experience log
+
+Durable lessons accumulated while building and running this project. The VM and
+session state are ephemeral — this file is the canonical store. Every significant
+task ends by checking whether it taught something that belongs here.
+
+Entries are dated, one line each, with the context that taught them. Entries that
+later prove wrong are struck through with the evidence, not silently deleted.
+
+## Survey/science methodology
+
+- 2026-12-15 — **Power model before launch.** No mining campaign starts without a written expected-yield calculation (area x density at depth x end-to-end efficiency), including what the null result would mean. The v2 pilot's expected yield was 0.1-0.25 objects; zero leads was the most likely outcome and is nearly uninformative. (taught by: `docs/mining-pilot-retrospective.md`)
+- 2026-12-15 — **Detection is not confirmation.** TNO-2-like injections: discovery detection 20/20, end-to-end recovery 2/20. Investment belongs at the leak — discovery-epoch velocity precision, which sets followup fan cost. (injection + v2 campaign)
+- 2026-12-15 — **Architecture bias is science bias.** Multi-year same-sector geometry systematically excludes fast/nearby movers (they exit the sector footprint). Any survey geometry must document which population it cannot see. (v2 target_coverage_incomplete outcomes)
+- 2026-12-15 — **The real discovery filter is global orbital consistency, not detection significance.** Scan S/N cannot reject chance velocity alignments of noise peaks (the field-008 false lead passed every scan-level gate at score 19.6). Mosaic-path leads must pass oracle-controlled orbital validation before being reported. (PRs #44/#45/#46)
+- 2026-12-15 — **n=1 is not calibration.** Synthetic injection is not a substitute for blind recovery of multiple known real objects. A positive control ensemble is required before efficiency numbers mean anything. (retrospective)
+
+## Validation practice
+
+- 2026-12-15 — **Oracle-first falsification.** Every falsification test must pass on a known-positive control before its verdicts on real data mean anything. Chi2 minima seeking parabolic e≈1 boundaries is generic optimizer behavior, not evidence — even the oracle does it. (PR #45 review rounds)
+- 2026-12-15 — **Calibrate precision parameters, never assume them.** The rate noise was initially assumed 1e-4 deg/day; oracle calibration measured ~1e-3, a 10x difference that inverts verdicts. (PR #45)
+- 2026-12-15 — **Local consistency is not global consistency.** Segment-wise linear linking passed the field-008 chain; global orbital physics falsified it. A chain has no standing until the global physical test passes. (PR #44)
+- 2026-12-15 — **Validate architecture on one sample before batch.** The v0 fixed-window design was fundamentally wrong for movers; 10 fields of compute ran before the mosaic pivot. Batch only after a single-field end-to-end proof. (v0 pilot)
+
+## Engineering practice
+
+- 2026-12-15 — **No silent fallbacks that re-admit rejected data.** A scan-candidate fallback silently re-included consistency-rejected candidates. Candidate populations must be explicit. (PR #46 review)
+- 2026-12-15 — **Transient states never enter caches.** Caching `scans_incomplete` made resumed runs skip followup forever. Only terminal outcomes are cacheable. (PR #47 review)
+- 2026-12-15 — **Stage files explicitly, never `git add -A`.** An immature config file was swept into a calibration PR. (PR #46)
+- 2026-12-15 — **Structure beats discipline.** Rules enforced by tests/schemas/state machines (investigation closure, catalog validation) actually hold; rules that rely on the operator remembering do not. Prefer encoding a lesson into infrastructure over writing it down. (investigation tracker, catalog validation)
+- 2026-12-15 — **External archives have maintenance windows.** ESA Gaia went down mid-campaign; the MAST mirror (row-identical, validated) is now the permanent fallback. Prepopulate caches for long campaigns. (v2 campaign)
+- 2026-12-15 — **Plan disk lifecycle for regenerable data.** 44 GB of re-downloadable FITS filled the disk mid-run. Raw acquisitions are regenerable; artifacts are not — delete the former freely. (v2 campaign)

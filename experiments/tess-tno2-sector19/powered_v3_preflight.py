@@ -34,6 +34,32 @@ def field_preflight(field):
     epoch = field["epochs"][-1]
     scan_dir = field_dir / "scans" / epoch["label"]
     fits = field_dir / "raw" / f"{epoch['label']}.fits"
+    gz = field_dir / "raw" / f"{epoch['label']}.fits.gz"
+    extracted = None
+    result_path = PREFLIGHT_ROOT / label / "injection-preflight.json"
+    if result_path.is_file():
+        payload = json.loads(result_path.read_text())
+        recovery = payload.get("flux_summary") or {}
+        row = recovery.get("0.8") or {}
+        rate08 = row.get("recovery_fraction")
+        return {
+            "label": label,
+            "status": "depth_validated" if rate08 is not None and float(rate08) >= DEPTH_PASS_RECOVERY else "depth_degraded",
+            "flux08_recovery": rate08,
+            "epoch": epoch["label"],
+            "artifact": str(result_path),
+        }
+    if not fits.is_file() and gz.is_file():
+        import gzip as _gz, shutil as _sh, tempfile as _tf
+        # decompress to a temporary copy: never recreate the raw file beside its gz,
+        # or the duplicate permanently double-stores the epoch
+        fd, tmpname = _tf.mkstemp(suffix=".fits", dir=str(field_dir / "raw"))
+        import os as _os
+        _os.close(fd)
+        with _gz.open(gz, "rb") as src, open(tmpname, "wb") as dst:
+            _sh.copyfileobj(src, dst)
+        fits = Path(tmpname)
+        extracted = fits
     metrics = scan_dir / f"matched-filter-scan-metrics-{epoch['label']}.json"
     if not fits.is_file() or not metrics.is_file():
         return {"label": label, "status": "scan_missing"}
@@ -50,8 +76,12 @@ def field_preflight(field):
         ]
         log_path = out_dir / "preflight.log"
         started = time.time()
-        with open(log_path, "w") as log:
-            proc = subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT, timeout=7200)
+        try:
+            with open(log_path, "w") as log:
+                proc = subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT, timeout=7200)
+        finally:
+            if extracted is not None:
+                extracted.unlink(missing_ok=True)
         if proc.returncode != 0:
             return {"label": label, "status": "preflight_error", "log": str(log_path)}
         produced = sorted(out_dir.glob("injection-metrics*.json")) or sorted(out_dir.glob("*.json"))

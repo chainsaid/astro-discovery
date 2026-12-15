@@ -46,6 +46,7 @@ def field_preflight(field):
             "--gaia-cache", str(scan_dir / "gaia-dr3-cache.ecsv"),
             "--residual-cache", str(scan_dir / "gaia-residual-cache.npz"),
             "--out", str(out_dir),
+            "--fluxes", "0.8",
         ]
         log_path = out_dir / "preflight.log"
         started = time.time()

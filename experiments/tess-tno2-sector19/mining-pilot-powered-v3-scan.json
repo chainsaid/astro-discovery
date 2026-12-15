@@ -1,0 +1,1191 @@
+{
+ "name": "powered-pilot-v3-scan",
+ "paths": {
+  "experiment_dir": ".",
+  "work_root": "mining-runs/powered-pilot-v3",
+  "ephemeris_cache": "tess-ephemeris-cache"
+ },
+ "stages": {
+  "acquire": false,
+  "scan": true,
+  "injection": false,
+  "truth_score": false,
+  "chain": false,
+  "triage": false,
+  "screen": false,
+  "measurement": false,
+  "archive": false
+ },
+ "scan_options": {
+  "velocity_step": 0.04,
+  "min_speed": 1.0,
+  "max_speed": 6.0,
+  "parallactic_cone_deg": 30.0,
+  "epsf_solver": "fast-normal-equations-v1",
+  "max_flux_chi2_per_dof": 4.0,
+  "gpu_chunk_size": 16
+ },
+ "scan_flags": {
+  "oriented_velocity_grid": true
+ },
+ "screening": {
+  "known_object_radius_arcsec": 30.0,
+  "known_object_min_epoch_matches": 2,
+  "known_object_observer": "C57"
+ },
+ "archive": {
+  "ztf_physical_chain_ranks": [
+   1
+  ],
+  "ztf_window_pad_days": 2.0,
+  "ztf_max_exposures_per_group": 20,
+  "ztf_min_exposures_per_group": 3
+ },
+ "schema": "astro-mining-pilot-config-v1",
+ "fields": [
+  {
+   "label": "field-001",
+   "epochs": [
+    {
+     "label": "s42",
+     "sector": 42,
+     "ra_deg": 36.789197866889495,
+     "dec_deg": 9.279973745773756,
+     "size": 85
+    },
+    {
+     "label": "s43",
+     "sector": 43,
+     "ra_deg": 36.789197866889495,
+     "dec_deg": 9.279973745773756,
+     "size": 85
+    },
+    {
+     "label": "s71",
+     "sector": 71,
+     "ra_deg": 36.789197866889495,
+     "dec_deg": 9.279973745773756,
+     "size": 85
+    }
+   ]
+  },
+  {
+   "label": "field-002",
+   "epochs": [
+    {
+     "label": "s42",
+     "sector": 42,
+     "ra_deg": 35.14331134405793,
+     "dec_deg": 14.012693166848264,
+     "size": 85
+    },
+    {
+     "label": "s43",
+     "sector": 43,
+     "ra_deg": 35.14331134405793,
+     "dec_deg": 14.012693166848264,
+     "size": 85
+    },
+    {
+     "label": "s71",
+     "sector": 71,
+     "ra_deg": 35.14331134405793,
+     "dec_deg": 14.012693166848264,
+     "size": 85
+    }
+   ]
+  },
+  {
+   "label": "field-003",
+   "epochs": [
+    {
+     "label": "s42",
+     "sector": 42,
+     "ra_deg": 33.428054849024306,
+     "dec_deg": 18.73383087548497,
+     "size": 85
+    },
+    {
+     "label": "s43",
+     "sector": 43,
+     "ra_deg": 33.428054849024306,
+     "dec_deg": 18.73383087548497,
+     "size": 85
+    },
+    {
+     "label": "s71",
+     "sector": 71,
+     "ra_deg": 33.428054849024306,
+     "dec_deg": 18.73383087548497,
+     "size": 85
+    }
+   ]
+  },
+  {
+   "label": "field-004",
+   "epochs": [
+    {
+     "label": "s43",
+     "sector": 43,
+     "ra_deg": 66.55034448685146,
+     "dec_deg": 16.62625046638119,
+     "size": 85
+    },
+    {
+     "label": "s44",
+     "sector": 44,
+     "ra_deg": 66.55034448685146,
+     "dec_deg": 16.62625046638119,
+     "size": 85
+    },
+    {
+     "label": "s71",
+     "sector": 71,
+     "ra_deg": 66.55034448685146,
+     "dec_deg": 16.62625046638119,
+     "size": 85
+    }
+   ]
+  },
+  {
+   "label": "field-005",
+   "epochs": [
+    {
+     "label": "s43",
+     "sector": 43,
+     "ra_deg": 65.69720463280095,
+     "dec_deg": 21.560603338100407,
+     "size": 85
+    },
+    {
+     "label": "s44",
+     "sector": 44,
+     "ra_deg": 65.69720463280095,
+     "dec_deg": 21.560603338100407,
+     "size": 85
+    },
+    {
+     "label": "s71",
+     "sector": 71,
+     "ra_deg": 65.69720463280095,
+     "dec_deg": 21.560603338100407,
+     "size": 85
+    }
+   ]
+  },
+  {
+   "label": "field-006",
+   "epochs": [
+    {
+     "label": "s43",
+     "sector": 43,
+     "ra_deg": 64.78379312081587,
+     "dec_deg": 26.49030177588319,
+     "size": 85
+    },
+    {
+     "label": "s44",
+     "sector": 44,
+     "ra_deg": 64.78379312081587,
+     "dec_deg": 26.49030177588319,
+     "size": 85
+    },
+    {
+     "label": "s71",
+     "sector": 71,
+     "ra_deg": 64.78379312081587,
+     "dec_deg": 26.49030177588319,
+     "size": 85
+    }
+   ]
+  },
+  {
+   "label": "field-007",
+   "epochs": [
+    {
+     "label": "s43",
+     "sector": 43,
+     "ra_deg": 82.12544039989753,
+     "dec_deg": 18.234507541810565,
+     "size": 85
+    },
+    {
+     "label": "s45",
+     "sector": 45,
+     "ra_deg": 82.12544039989753,
+     "dec_deg": 18.234507541810565,
+     "size": 85
+    },
+    {
+     "label": "s71",
+     "sector": 71,
+     "ra_deg": 82.12544039989753,
+     "dec_deg": 18.234507541810565,
+     "size": 85
+    }
+   ]
+  },
+  {
+   "label": "field-008",
+   "epochs": [
+    {
+     "label": "s44",
+     "sector": 44,
+     "ra_deg": 128.59091270690752,
+     "dec_deg": 13.558082470933558,
+     "size": 85
+    },
+    {
+     "label": "s46",
+     "sector": 46,
+     "ra_deg": 128.59091270690752,
+     "dec_deg": 13.558082470933558,
+     "size": 85
+    },
+    {
+     "label": "s72",
+     "sector": 72,
+     "ra_deg": 128.59091270690752,
+     "dec_deg": 13.558082470933558,
+     "size": 85
+    }
+   ]
+  },
+  {
+   "label": "field-009",
+   "epochs": [
+    {
+     "label": "s44",
+     "sector": 44,
+     "ra_deg": 129.9018329872529,
+     "dec_deg": 18.397005371000944,
+     "size": 85
+    },
+    {
+     "label": "s46",
+     "sector": 46,
+     "ra_deg": 129.9018329872529,
+     "dec_deg": 18.397005371000944,
+     "size": 85
+    },
+    {
+     "label": "s72",
+     "sector": 72,
+     "ra_deg": 129.9018329872529,
+     "dec_deg": 18.397005371000944,
+     "size": 85
+    }
+   ]
+  },
+  {
+   "label": "field-010",
+   "epochs": [
+    {
+     "label": "s44",
+     "sector": 44,
+     "ra_deg": 131.2885885808644,
+     "dec_deg": 23.226436678473274,
+     "size": 85
+    },
+    {
+     "label": "s46",
+     "sector": 46,
+     "ra_deg": 131.2885885808644,
+     "dec_deg": 23.226436678473274,
+     "size": 85
+    },
+    {
+     "label": "s72",
+     "sector": 72,
+     "ra_deg": 131.2885885808644,
+     "dec_deg": 23.226436678473274,
+     "size": 85
+    }
+   ]
+  },
+  {
+   "label": "field-011",
+   "epochs": [
+    {
+     "label": "s8",
+     "sector": 8,
+     "ra_deg": 153.64281298582742,
+     "dec_deg": -5.18812956089897,
+     "size": 85
+    },
+    {
+     "label": "s35",
+     "sector": 35,
+     "ra_deg": 153.64281298582742,
+     "dec_deg": -5.18812956089897,
+     "size": 85
+    },
+    {
+     "label": "s89",
+     "sector": 89,
+     "ra_deg": 153.64281298582742,
+     "dec_deg": -5.18812956089897,
+     "size": 85
+    }
+   ]
+  },
+  {
+   "label": "field-012",
+   "epochs": [
+    {
+     "label": "s10",
+     "sector": 10,
+     "ra_deg": 180.76020647163227,
+     "dec_deg": -16.71635182297252,
+     "size": 85
+    },
+    {
+     "label": "s63",
+     "sector": 63,
+     "ra_deg": 180.76020647163227,
+     "dec_deg": -16.71635182297252,
+     "size": 85
+    },
+    {
+     "label": "s90",
+     "sector": 90,
+     "ra_deg": 180.76020647163227,
+     "dec_deg": -16.71635182297252,
+     "size": 85
+    }
+   ]
+  },
+  {
+   "label": "field-013",
+   "epochs": [
+    {
+     "label": "s42",
+     "sector": 42,
+     "ra_deg": 8.860595911340681,
+     "dec_deg": -1.617726861397,
+     "size": 85
+    },
+    {
+     "label": "s43",
+     "sector": 43,
+     "ra_deg": 8.860595911340681,
+     "dec_deg": -1.617726861397,
+     "size": 85
+    },
+    {
+     "label": "s70",
+     "sector": 70,
+     "ra_deg": 8.860595911340681,
+     "dec_deg": -1.617726861397,
+     "size": 85
+    }
+   ]
+  },
+  {
+   "label": "field-014",
+   "epochs": [
+    {
+     "label": "s42",
+     "sector": 42,
+     "ra_deg": 6.887590306926309,
+     "dec_deg": 2.976274099920011,
+     "size": 85
+    },
+    {
+     "label": "s43",
+     "sector": 43,
+     "ra_deg": 6.887590306926309,
+     "dec_deg": 2.976274099920011,
+     "size": 85
+    },
+    {
+     "label": "s70",
+     "sector": 70,
+     "ra_deg": 6.887590306926309,
+     "dec_deg": 2.976274099920011,
+     "size": 85
+    }
+   ]
+  },
+  {
+   "label": "field-015",
+   "epochs": [
+    {
+     "label": "s42",
+     "sector": 42,
+     "ra_deg": 4.898041962770914,
+     "dec_deg": 7.566723839738393,
+     "size": 85
+    },
+    {
+     "label": "s43",
+     "sector": 43,
+     "ra_deg": 4.898041962770914,
+     "dec_deg": 7.566723839738393,
+     "size": 85
+    },
+    {
+     "label": "s70",
+     "sector": 70,
+     "ra_deg": 4.898041962770914,
+     "dec_deg": 7.566723839738393,
+     "size": 85
+    }
+   ]
+  },
+  {
+   "label": "field-016",
+   "epochs": [
+    {
+     "label": "s42",
+     "sector": 42,
+     "ra_deg": 22.669068906946773,
+     "dec_deg": 4.110478843701637,
+     "size": 85
+    },
+    {
+     "label": "s43",
+     "sector": 43,
+     "ra_deg": 22.669068906946773,
+     "dec_deg": 4.110478843701637,
+     "size": 85
+    },
+    {
+     "label": "s70",
+     "sector": 70,
+     "ra_deg": 22.669068906946773,
+     "dec_deg": 4.110478843701637,
+     "size": 85
+    }
+   ]
+  },
+  {
+   "label": "field-017",
+   "epochs": [
+    {
+     "label": "s42",
+     "sector": 42,
+     "ra_deg": 20.807328783192943,
+     "dec_deg": 8.755309338470168,
+     "size": 85
+    },
+    {
+     "label": "s43",
+     "sector": 43,
+     "ra_deg": 20.807328783192943,
+     "dec_deg": 8.755309338470168,
+     "size": 85
+    },
+    {
+     "label": "s70",
+     "sector": 70,
+     "ra_deg": 20.807328783192943,
+     "dec_deg": 8.755309338470168,
+     "size": 85
+    }
+   ]
+  },
+  {
+   "label": "field-018",
+   "epochs": [
+    {
+     "label": "s42",
+     "sector": 42,
+     "ra_deg": 18.898455892303033,
+     "dec_deg": 13.390805854726414,
+     "size": 85
+    },
+    {
+     "label": "s43",
+     "sector": 43,
+     "ra_deg": 18.898455892303033,
+     "dec_deg": 13.390805854726414,
+     "size": 85
+    },
+    {
+     "label": "s70",
+     "sector": 70,
+     "ra_deg": 18.898455892303033,
+     "dec_deg": 13.390805854726414,
+     "size": 85
+    }
+   ]
+  },
+  {
+   "label": "field-019",
+   "epochs": [
+    {
+     "label": "s17",
+     "sector": 17,
+     "ra_deg": 14.823866557249115,
+     "dec_deg": 22.61073609109969,
+     "size": 85
+    },
+    {
+     "label": "s57",
+     "sector": 57,
+     "ra_deg": 14.823866557249115,
+     "dec_deg": 22.61073609109969,
+     "size": 85
+    },
+    {
+     "label": "s84",
+     "sector": 84,
+     "ra_deg": 14.823866557249115,
+     "dec_deg": 22.61073609109969,
+     "size": 85
+    }
+   ]
+  },
+  {
+   "label": "field-020",
+   "epochs": [
+    {
+     "label": "s17",
+     "sector": 17,
+     "ra_deg": 29.666294742845377,
+     "dec_deg": 28.120561505519117,
+     "size": 85
+    },
+    {
+     "label": "s58",
+     "sector": 58,
+     "ra_deg": 29.666294742845377,
+     "dec_deg": 28.120561505519117,
+     "size": 85
+    },
+    {
+     "label": "s85",
+     "sector": 85,
+     "ra_deg": 29.666294742845377,
+     "dec_deg": 28.120561505519117,
+     "size": 85
+    }
+   ]
+  },
+  {
+   "label": "field-021",
+   "epochs": [
+    {
+     "label": "s18",
+     "sector": 18,
+     "ra_deg": 45.580141282829224,
+     "dec_deg": 32.83724816891487,
+     "size": 85
+    },
+    {
+     "label": "s58",
+     "sector": 58,
+     "ra_deg": 45.580141282829224,
+     "dec_deg": 32.83724816891487,
+     "size": 85
+    },
+    {
+     "label": "s85",
+     "sector": 85,
+     "ra_deg": 45.580141282829224,
+     "dec_deg": 32.83724816891487,
+     "size": 85
+    }
+   ]
+  },
+  {
+   "label": "field-022",
+   "epochs": [
+    {
+     "label": "s19",
+     "sector": 19,
+     "ra_deg": 62.6824011513221,
+     "dec_deg": 36.32846970450354,
+     "size": 85
+    },
+    {
+     "label": "s59",
+     "sector": 59,
+     "ra_deg": 62.6824011513221,
+     "dec_deg": 36.32846970450354,
+     "size": 85
+    },
+    {
+     "label": "s86",
+     "sector": 86,
+     "ra_deg": 62.6824011513221,
+     "dec_deg": 36.32846970450354,
+     "size": 85
+    }
+   ]
+  },
+  {
+   "label": "field-023",
+   "epochs": [
+    {
+     "label": "s20",
+     "sector": 20,
+     "ra_deg": 99.22467679582911,
+     "dec_deg": 38.199535418430315,
+     "size": 85
+    },
+    {
+     "label": "s60",
+     "sector": 60,
+     "ra_deg": 99.22467679582911,
+     "dec_deg": 38.199535418430315,
+     "size": 85
+    },
+    {
+     "label": "s73",
+     "sector": 73,
+     "ra_deg": 99.22467679582911,
+     "dec_deg": 38.199535418430315,
+     "size": 85
+    }
+   ]
+  },
+  {
+   "label": "field-024",
+   "epochs": [
+    {
+     "label": "s20",
+     "sector": 20,
+     "ra_deg": 117.30504008496153,
+     "dec_deg": 36.33156019077549,
+     "size": 85
+    },
+    {
+     "label": "s47",
+     "sector": 47,
+     "ra_deg": 117.30504008496153,
+     "dec_deg": 36.33156019077549,
+     "size": 85
+    },
+    {
+     "label": "s60",
+     "sector": 60,
+     "ra_deg": 117.30504008496153,
+     "dec_deg": 36.33156019077549,
+     "size": 85
+    }
+   ]
+  },
+  {
+   "label": "field-025",
+   "epochs": [
+    {
+     "label": "s8",
+     "sector": 8,
+     "ra_deg": 140.02064715505153,
+     "dec_deg": -0.2036688517760954,
+     "size": 85
+    },
+    {
+     "label": "s35",
+     "sector": 35,
+     "ra_deg": 140.02064715505153,
+     "dec_deg": -0.2036688517760954,
+     "size": 85
+    },
+    {
+     "label": "s61",
+     "sector": 61,
+     "ra_deg": 140.02064715505153,
+     "dec_deg": -0.2036688517760954,
+     "size": 85
+    }
+   ]
+  },
+  {
+   "label": "field-026",
+   "epochs": [
+    {
+     "label": "s45",
+     "sector": 45,
+     "ra_deg": 143.20388568375822,
+     "dec_deg": 9.281436722332511,
+     "size": 85
+    },
+    {
+     "label": "s46",
+     "sector": 46,
+     "ra_deg": 143.20388568375822,
+     "dec_deg": 9.281436722332511,
+     "size": 85
+    },
+    {
+     "label": "s72",
+     "sector": 72,
+     "ra_deg": 143.20388568375822,
+     "dec_deg": 9.281436722332511,
+     "size": 85
+    }
+   ]
+  },
+  {
+   "label": "field-027",
+   "epochs": [
+    {
+     "label": "s45",
+     "sector": 45,
+     "ra_deg": 144.8499267130384,
+     "dec_deg": 14.014939947688967,
+     "size": 85
+    },
+    {
+     "label": "s46",
+     "sector": 46,
+     "ra_deg": 144.8499267130384,
+     "dec_deg": 14.014939947688967,
+     "size": 85
+    },
+    {
+     "label": "s72",
+     "sector": 72,
+     "ra_deg": 144.8499267130384,
+     "dec_deg": 14.014939947688967,
+     "size": 85
+    }
+   ]
+  },
+  {
+   "label": "field-028",
+   "epochs": [
+    {
+     "label": "s45",
+     "sector": 45,
+     "ra_deg": 146.56531529356437,
+     "dec_deg": 18.736875000030242,
+     "size": 85
+    },
+    {
+     "label": "s46",
+     "sector": 46,
+     "ra_deg": 146.56531529356437,
+     "dec_deg": 18.736875000030242,
+     "size": 85
+    },
+    {
+     "label": "s72",
+     "sector": 72,
+     "ra_deg": 146.56531529356437,
+     "dec_deg": 18.736875000030242,
+     "size": 85
+    }
+   ]
+  },
+  {
+   "label": "field-029",
+   "epochs": [
+    {
+     "label": "s45",
+     "sector": 45,
+     "ra_deg": 157.3265234954537,
+     "dec_deg": 4.11122346116968,
+     "size": 85
+    },
+    {
+     "label": "s46",
+     "sector": 46,
+     "ra_deg": 157.3265234954537,
+     "dec_deg": 4.11122346116968,
+     "size": 85
+    },
+    {
+     "label": "s72",
+     "sector": 72,
+     "ra_deg": 157.3265234954537,
+     "dec_deg": 4.11122346116968,
+     "size": 85
+    }
+   ]
+  },
+  {
+   "label": "field-030",
+   "epochs": [
+    {
+     "label": "s45",
+     "sector": 45,
+     "ra_deg": 159.18857113384698,
+     "dec_deg": 8.756920836780287,
+     "size": 85
+    },
+    {
+     "label": "s46",
+     "sector": 46,
+     "ra_deg": 159.18857113384698,
+     "dec_deg": 8.756920836780287,
+     "size": 85
+    },
+    {
+     "label": "s72",
+     "sector": 72,
+     "ra_deg": 159.18857113384698,
+     "dec_deg": 8.756920836780287,
+     "size": 85
+    }
+   ]
+  },
+  {
+   "label": "field-031",
+   "epochs": [
+    {
+     "label": "s45",
+     "sector": 45,
+     "ra_deg": 161.09774561279679,
+     "dec_deg": 13.393291927576033,
+     "size": 85
+    },
+    {
+     "label": "s46",
+     "sector": 46,
+     "ra_deg": 161.09774561279679,
+     "dec_deg": 13.393291927576033,
+     "size": 85
+    },
+    {
+     "label": "s72",
+     "sector": 72,
+     "ra_deg": 161.09774561279679,
+     "dec_deg": 13.393291927576033,
+     "size": 85
+    }
+   ]
+  },
+  {
+   "label": "field-032",
+   "epochs": [
+    {
+     "label": "s9",
+     "sector": 9,
+     "ra_deg": 167.1379371993594,
+     "dec_deg": -10.796474588115007,
+     "size": 85
+    },
+    {
+     "label": "s36",
+     "sector": 36,
+     "ra_deg": 167.1379371993594,
+     "dec_deg": -10.796474588115007,
+     "size": 85
+    },
+    {
+     "label": "s63",
+     "sector": 63,
+     "ra_deg": 167.1379371993594,
+     "dec_deg": -10.796474588115007,
+     "size": 85
+    }
+   ]
+  },
+  {
+   "label": "field-033",
+   "epochs": [
+    {
+     "label": "s45",
+     "sector": 45,
+     "ra_deg": 171.13764118299287,
+     "dec_deg": -1.6180535053173808,
+     "size": 85
+    },
+    {
+     "label": "s46",
+     "sector": 46,
+     "ra_deg": 171.13764118299287,
+     "dec_deg": -1.6180535053173808,
+     "size": 85
+    },
+    {
+     "label": "s72",
+     "sector": 72,
+     "ra_deg": 171.13764118299287,
+     "dec_deg": -1.6180535053173808,
+     "size": 85
+    }
+   ]
+  },
+  {
+   "label": "field-034",
+   "epochs": [
+    {
+     "label": "s45",
+     "sector": 45,
+     "ra_deg": 173.11103411606348,
+     "dec_deg": 2.976851961736021,
+     "size": 85
+    },
+    {
+     "label": "s46",
+     "sector": 46,
+     "ra_deg": 173.11103411606348,
+     "dec_deg": 2.976851961736021,
+     "size": 85
+    },
+    {
+     "label": "s72",
+     "sector": 72,
+     "ra_deg": 173.11103411606348,
+     "dec_deg": 2.976851961736021,
+     "size": 85
+    }
+   ]
+  },
+  {
+   "label": "field-035",
+   "epochs": [
+    {
+     "label": "s45",
+     "sector": 45,
+     "ra_deg": 175.10096908087746,
+     "dec_deg": 7.568208614465856,
+     "size": 85
+    },
+    {
+     "label": "s46",
+     "sector": 46,
+     "ra_deg": 175.10096908087746,
+     "dec_deg": 7.568208614465856,
+     "size": 85
+    },
+    {
+     "label": "s72",
+     "sector": 72,
+     "ra_deg": 175.10096908087746,
+     "dec_deg": 7.568208614465856,
+     "size": 85
+    }
+   ]
+  },
+  {
+   "label": "field-036",
+   "epochs": [
+    {
+     "label": "s10",
+     "sector": 10,
+     "ra_deg": 194.82501110183782,
+     "dec_deg": -22.61438835175334,
+     "size": 85
+    },
+    {
+     "label": "s37",
+     "sector": 37,
+     "ra_deg": 194.82501110183782,
+     "dec_deg": -22.61438835175334,
+     "size": 85
+    },
+    {
+     "label": "s64",
+     "sector": 64,
+     "ra_deg": 194.82501110183782,
+     "dec_deg": -22.61438835175334,
+     "size": 85
+    }
+   ]
+  },
+  {
+   "label": "field-037",
+   "epochs": [
+    {
+     "label": "s11",
+     "sector": 11,
+     "ra_deg": 209.6707931107367,
+     "dec_deg": -28.124938433542873,
+     "size": 85
+    },
+    {
+     "label": "s37",
+     "sector": 37,
+     "ra_deg": 209.6707931107367,
+     "dec_deg": -28.124938433542873,
+     "size": 85
+    },
+    {
+     "label": "s64",
+     "sector": 64,
+     "ra_deg": 209.6707931107367,
+     "dec_deg": -28.124938433542873,
+     "size": 85
+    }
+   ]
+  },
+  {
+   "label": "field-038",
+   "epochs": [
+    {
+     "label": "s11",
+     "sector": 11,
+     "ra_deg": 225.58822214194868,
+     "dec_deg": -32.841613577600945,
+     "size": 85
+    },
+    {
+     "label": "s38",
+     "sector": 38,
+     "ra_deg": 225.58822214194868,
+     "dec_deg": -32.841613577600945,
+     "size": 85
+    },
+    {
+     "label": "s65",
+     "sector": 65,
+     "ra_deg": 225.58822214194868,
+     "dec_deg": -32.841613577600945,
+     "size": 85
+    }
+   ]
+  },
+  {
+   "label": "field-039",
+   "epochs": [
+    {
+     "label": "s12",
+     "sector": 12,
+     "ra_deg": 242.69386747481724,
+     "dec_deg": -36.331904238797435,
+     "size": 85
+    },
+    {
+     "label": "s39",
+     "sector": 39,
+     "ra_deg": 242.69386747481724,
+     "dec_deg": -36.331904238797435,
+     "size": 85
+    },
+    {
+     "label": "s65",
+     "sector": 65,
+     "ra_deg": 242.69386747481724,
+     "dec_deg": -36.331904238797435,
+     "size": 85
+    }
+   ]
+  },
+  {
+   "label": "field-040",
+   "epochs": [
+    {
+     "label": "s13",
+     "sector": 13,
+     "ra_deg": 279.2393700912011,
+     "dec_deg": -38.19891570774406,
+     "size": 85
+    },
+    {
+     "label": "s66",
+     "sector": 66,
+     "ra_deg": 279.2393700912011,
+     "dec_deg": -38.19891570774406,
+     "size": 85
+    },
+    {
+     "label": "s93",
+     "sector": 93,
+     "ra_deg": 279.2393700912011,
+     "dec_deg": -38.19891570774406,
+     "size": 85
+    }
+   ]
+  },
+  {
+   "label": "field-041",
+   "epochs": [
+    {
+     "label": "s13",
+     "sector": 13,
+     "ra_deg": 297.3186848610812,
+     "dec_deg": -36.328801515963406,
+     "size": 85
+    },
+    {
+     "label": "s27",
+     "sector": 27,
+     "ra_deg": 297.3186848610812,
+     "dec_deg": -36.328801515963406,
+     "size": 85
+    },
+    {
+     "label": "s94",
+     "sector": 94,
+     "ra_deg": 297.3186848610812,
+     "dec_deg": -36.328801515963406,
+     "size": 85
+    }
+   ]
+  },
+  {
+   "label": "field-042",
+   "epochs": [
+    {
+     "label": "s42",
+     "sector": 42,
+     "ra_deg": 355.1038797025178,
+     "dec_deg": -7.565911102872491,
+     "size": 85
+    },
+    {
+     "label": "s70",
+     "sector": 70,
+     "ra_deg": 355.1038797025178,
+     "dec_deg": -7.565911102872491,
+     "size": 85
+    },
+    {
+     "label": "s92",
+     "sector": 92,
+     "ra_deg": 355.1038797025178,
+     "dec_deg": -7.565911102872491,
+     "size": 85
+    }
+   ]
+  },
+  {
+   "label": "field-043",
+   "epochs": [
+    {
+     "label": "s42",
+     "sector": 42,
+     "ra_deg": 353.1143102397974,
+     "dec_deg": -2.975445648536086,
+     "size": 85
+    },
+    {
+     "label": "s70",
+     "sector": 70,
+     "ra_deg": 353.1143102397974,
+     "dec_deg": -2.975445648536086,
+     "size": 85
+    },
+    {
+     "label": "s92",
+     "sector": 92,
+     "ra_deg": 353.1143102397974,
+     "dec_deg": -2.975445648536086,
+     "size": 85
+    }
+   ]
+  },
+  {
+   "label": "field-044",
+   "epochs": [
+    {
+     "label": "s42",
+     "sector": 42,
+     "ra_deg": 351.1412936704329,
+     "dec_deg": 1.6185763565209865,
+     "size": 85
+    },
+    {
+     "label": "s70",
+     "sector": 70,
+     "ra_deg": 351.1412936704329,
+     "dec_deg": 1.6185763565209865,
+     "size": 85
+    },
+    {
+     "label": "s92",
+     "sector": 92,
+     "ra_deg": 351.1412936704329,
+     "dec_deg": 1.6185763565209865,
+     "size": 85
+    }
+   ]
+  }
+ ]
+}

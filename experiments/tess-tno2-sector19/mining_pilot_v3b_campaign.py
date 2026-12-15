@@ -25,6 +25,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 
 EXPERIMENT_DIR = Path(__file__).parent
+REPO_ROOT = EXPERIMENT_DIR.parent.parent
 V2_ROOT = EXPERIMENT_DIR / "mining-runs/powered-pilot-v3"
 CONFIG_PATH = EXPERIMENT_DIR / "mining-pilot-powered-v3.json"
 CAMPAIGN_ROOT = EXPERIMENT_DIR / "mining-runs" / "powered-pilot-v3" / "campaign-newfields"
@@ -99,6 +100,19 @@ def v2_completed_ranks(field_label, discovery_label):
     return done
 
 
+def ensure_fits(field_dir, epoch):
+    fits = field_dir / "raw" / f"{epoch['label']}.fits"
+    if fits.is_file():
+        return fits
+    # disk watchdog may have deleted it after scan+preflight; reacquire on demand
+    if str(REPO_ROOT) not in sys.path:
+        sys.path.insert(0, str(REPO_ROOT))
+    from astro_discovery.mining.tesscut import acquire_tess_cutout
+    fits.parent.mkdir(parents=True, exist_ok=True)
+    acquire_tess_cutout(epoch["ra_deg"], epoch["dec_deg"], int(epoch["size"]), int(epoch["sector"]), fits)
+    return fits if fits.is_file() else None
+
+
 def epoch_campaign(field, discovery, targets, config):
     label = field["label"]
     field_dir = V2_ROOT / "fields" / label
@@ -138,7 +152,7 @@ def epoch_campaign(field, discovery, targets, config):
         str(PYTHON), str(EXPERIMENT_DIR / "moving_followup_batch.py"),
         "--output-root", str(output_root),
         "--discovery-scan", str(patched),
-        "--discovery-fits", str(field_dir / "raw" / f"{discovery['label']}.fits"),
+        "--discovery-fits", str(ensure_fits(field_dir, discovery)),
         "--gaia-cache", str(discovery_metrics.parent / "gaia-dr3-cache.ecsv"),
         "--residual-cache", str(discovery_metrics.parent / "gaia-residual-cache.npz"),
         "--ephemeris-cache", str(EXPERIMENT_DIR / "tess-ephemeris-cache"),

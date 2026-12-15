@@ -22,18 +22,24 @@ def main():
         todo=pending()
         if not todo:
             time.sleep(120); continue
-        field,ep,fits,scan_dir,metrics=todo[0]
-        scan_dir.mkdir(parents=True,exist_ok=True)
-        log=scan_dir/"scan.log"
-        cmd=[PY,str(EXP/"matched_filter_scan.py"),str(fits),
-             "--gaia-cache",str(scan_dir/"gaia-dr3-cache.ecsv"),
-             "--residual-cache",str(scan_dir/"gaia-residual-cache.npz"),
-             "--ephemeris-cache",str(EXP/"tess-ephemeris-cache"),
-             "--out",str(scan_dir),"--metrics-name",metrics.name]+SCAN_ARGS
-        t0=time.time()
-        with open(log,"w") as lh:
-            rc=subprocess.run(cmd,stdout=lh,stderr=subprocess.STDOUT,timeout=14400).returncode
-        print(f"{field}/{ep}: rc={rc} {time.time()-t0:.0f}s",flush=True)
+        # scan every pending epoch once per cycle: a persistently failing epoch
+        # must not block the queue behind it
+        for field,ep,fits,scan_dir,metrics in todo:
+            if metrics.exists():
+                continue
+            scan_dir.mkdir(parents=True,exist_ok=True)
+            log=scan_dir/"scan.log"
+            cmd=[PY,str(EXP/"matched_filter_scan.py"),str(fits),
+                 "--gaia-cache",str(scan_dir/"gaia-dr3-cache.ecsv"),
+                 "--residual-cache",str(scan_dir/"gaia-residual-cache.npz"),
+                 "--ephemeris-cache",str(EXP/"tess-ephemeris-cache"),
+                 "--out",str(scan_dir),"--metrics-name",metrics.name]+SCAN_ARGS
+            t0=time.time()
+            with open(log,"w") as lh:
+                rc=subprocess.run(cmd,stdout=lh,stderr=subprocess.STDOUT,timeout=14400).returncode
+            print(f"{field}/{ep}: rc={rc} {time.time()-t0:.0f}s",flush=True)
+            if rc == 0 and not metrics.exists():
+                print(f"{field}/{ep}: scan exited 0 without metrics, skipping",flush=True)
 
 if __name__=="__main__":
     main()

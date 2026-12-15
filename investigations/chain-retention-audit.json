@@ -4,9 +4,15 @@
   "title": "Consistency-filter retention audit",
   "goal": "Measure what fraction of real/injected objects the scan-level consistency filter and downstream gates kill, which was never measured (4/10 v2 fields retained zero candidates).",
   "done_criteria": "True-object retention rate quantified and committed; if retention is low, a corrective proposal is documented.",
-  "status": "pending",
-  "outcome": null,
-  "evidence": [],
+  "status": "done",
+  "outcome": "completed",
+  "evidence": [
+    "experiments/tess-tno2-sector19/artifacts/chain-retention-audit.json",
+    "experiments/tess-tno2-sector19/artifacts/chain-gate-roc-field005.json",
+    "experiments/tess-tno2-sector19/chain_retention_audit.py",
+    "experiments/tess-tno2-sector19/chain_gate_roc.py"
+  ],
   "depends_on": [],
-  "order": 9
+  "order": 9,
+  "outcome_summary": "Retention measured at truth parameters in a depth-validated ecliptic field: the production consistency filter kills 4/9 true objects at flux 0.8 AND at flux 1.5 (retention 56%), all via the flux_chi2_per_dof cut; at flux 3.0 retention is 100%. This single gate explains most of the end-to-end efficiency loss (discovery ~100% x 56% x downstream). ROC analysis against same-field null-scan noise candidates shows the current threshold 2.5 is strictly dominated: at threshold 4.0 signal retention rises to 78% at ZERO measured noise-pass cost (12% both), and at 10.0 retention reaches 89% at 25% noise pass. Corrective proposal: raise flux_chi2_per_dof threshold to ~4.0 pending control-ensemble validation of the full chain (noise-pass here is scan-level only, n=8); the chi2 cut as designed systematically over-rejects moderate-S/N true objects because noise inflation pushes chi2 above 2.5 \u2014 a flaw invisible from the noise side alone, exactly why the audit was needed. Implement+revalidate as part of powered-pilot-v3 design."
 }

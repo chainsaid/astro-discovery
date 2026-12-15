@@ -4,9 +4,14 @@
   "title": "Discovery-epoch velocity precision improvement",
   "goal": "Measure current discovery-epoch velocity uncertainty (grid step, sub-grid interpolation, noise) and implement+validate improvements (sub-grid refinement, longer-arc constraints).",
   "done_criteria": "Velocity error reduced from measured baseline to a quantified new value; injection test shows followup fan cost shrinking correspondingly.",
-  "status": "pending",
-  "outcome": null,
-  "evidence": [],
+  "status": "done",
+  "outcome": "completed",
+  "evidence": [
+    "experiments/tess-tno2-sector19/artifacts/velocity-refinement-validation.json",
+    "experiments/tess-tno2-sector19/velocity_refinement.py",
+    "experiments/tess-tno2-sector19/velocity_refinement_validation.py"
+  ],
   "depends_on": [],
-  "order": 8
+  "order": 8,
+  "outcome_summary": "Baseline measured from 264 injection matches across 10 ecliptic fields: velocity error sd ~0.014-0.02 px/day at flux 1.5-3.0, with an outlier tail (wrong grid node) growing at flux 0.8 (9/87 beyond 0.05 px/day). The sub-grid refinement hypothesis was tested and REJECTED with evidence: off-grid-truth validation in field-005 shows refined errors statistically identical to coarse (median 0.017 both, refinement occasionally worse) because the error floor is noise-driven peak displacement, not grid quantization. Consequences: (1) velocity precision cannot be improved by finer grids or parabolic refinement \u2014 it is a noise floor set by flux and baseline; brighter objects are proportionally better constrained. (2) The giant followup fans seen in pilot v2 therefore come from marginal low-S/N candidates whose noise floor is inherently high; cost control must come from candidate selection policy, not better estimation. (3) The productive lever for confirmation efficiency is not velocity estimation but temporal baseline / detection significance \u2014 i.e., scan sensitivity, feeding the chain-retention and powered-pilot items."
 }

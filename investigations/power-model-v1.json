@@ -4,9 +4,13 @@
   "title": "Expected-yield power model v1",
   "goal": "Build a quantitative expected-yield model for the TESS mining pipeline: detection depth x ecliptic TNO luminosity function x end-to-end efficiency chain x area, with explicit uncertainty propagation.",
   "done_criteria": "A committed model artifact answers: given area N deg2 and efficiency E, expected yield with uncertainty, and whether a null result at that scale is informative. Model inputs traceable to measured pipeline numbers.",
-  "status": "pending",
-  "outcome": null,
-  "evidence": [],
+  "status": "done",
+  "outcome": "completed",
+  "evidence": [
+    "experiments/tess-tno2-sector19/power_model_v1.py",
+    "experiments/tess-tno2-sector19/artifacts/power-model-v1.json"
+  ],
   "depends_on": [],
-  "order": 6
+  "order": 6,
+  "outcome_summary": "Power model v1 committed (power_model_v1.py + artifacts/power-model-v1.json). Expected yield at v2-pilot scale is 1.3 nominal but the honest band spans 0.15-4.0 \u2014 zero leads is consistent with everything except the most optimistic corner, confirming the retrospective. The decisive model output is not a number but a measurement priority: the dominant uncertainty is whether the detection depth measured in the low-crowding sector-19 field transfers to crowded ecliptic fields. If it transfers, 25-100 deg2 at current efficiency yields tens of objects nominally; if it does not, no amount of area helps. An injection recovery test in one actual ecliptic field is the cheapest decisive next measurement and precedes powered campaign design. Additional weak links documented: end-to-end efficiency 2/20 carries factor-3 Poisson uncertainty, LF anchor factor-3 band, confirmation efficiency capped conservatively at flux 1.5. MEASURED FOLLOWUP: the decisive depth-transfer question is now answered with injections in three real ecliptic fields \u2014 sparse fields retain full depth (flux 0.8 -> 9/9), crowded fields collapse (0.8 -> 0/9). Depth-aware field selection is a hard requirement for the powered campaign."
 }

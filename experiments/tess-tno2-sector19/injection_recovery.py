@@ -83,6 +83,7 @@ def main():
     parser.add_argument("--out", type=Path, default=Path("injection-results"))
     parser.add_argument("--margin", type=int, default=8)
     parser.add_argument("--seed", type=int, default=7)
+    parser.add_argument("--fluxes", type=float, nargs="+", default=[0.8, 1.5, 3.0])
     args = parser.parse_args()
 
     started = time.time()
@@ -104,7 +105,7 @@ def main():
     null_candidates = scan_injection(residuals, tm, vxs, vys, args.margin, reference_epoch)
     positions = [(48, 42), (52, 36), (45, 55)]
     velocities = [(-2.70, 0.0), (-2.10, -0.06), (-1.50, 0.12)]
-    fluxes = [0.8, 1.5, 3.0]
+    fluxes = list(args.fluxes)
     rows = []
     for x0, y0 in positions:
         for vx, vy in velocities:

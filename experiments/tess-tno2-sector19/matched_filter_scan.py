@@ -844,9 +844,9 @@ def paper_consistency_verdict(calibration, min_calibrated_snr=7.0, max_flux_chi2
     }
 
 
-def annotate_consistency(calibrations):
+def annotate_consistency(calibrations, max_flux_chi2_per_dof=2.5):
     for row in calibrations:
-        row["paper_consistency"] = paper_consistency_verdict(row)
+        row["paper_consistency"] = paper_consistency_verdict(row, max_flux_chi2_per_dof=max_flux_chi2_per_dof)
     return calibrations
 
 
@@ -1113,7 +1113,7 @@ def scan_file(args):
                  noise_scale_factor=noise_scale_factor, use_gpu=not args.cpu,
              ))
         for row in summary["clustered_candidates"][:args.calibrate_candidates]
-    ])
+    ], max_flux_chi2_per_dof=args.max_flux_chi2_per_dof)
     consistent_candidates = [row for row in calibrations if row["paper_consistency"]["passed"]]
     result = blind_search.json_ready({
         "schema": "tno2-matched-filter-scan-v2-truthfree",
@@ -1184,6 +1184,7 @@ def main():
     parser.add_argument("--min-speed", type=float, default=1.0)
     parser.add_argument("--max-speed", type=float, default=6.0)
     parser.add_argument("--parallactic-cone-deg", type=float, default=30.0)
+    parser.add_argument("--max-flux-chi2-per-dof", type=float, default=2.5, help="consistency gate threshold; production default 2.5, powered-pilot-v3 uses 4.0 per chain-retention-audit")
     parser.add_argument("--margin", type=int, default=8)
     parser.add_argument("--calibrate-candidates", type=int, default=10)
     parser.add_argument("--noise-grid-count", type=int, default=5)

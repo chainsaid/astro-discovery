@@ -285,6 +285,15 @@ def run_candidate_batch(output_root=DEFAULT_BATCH_OUTPUT_ROOT, discovery_scan_pa
                 raise
             if isinstance(exc, PlannedWindowCoverageError):
                 outcomes.append(target_coverage_incomplete_outcome(rank, exc))
+            elif isinstance(exc, ValueError) and (
+                "not a positive quadratic peak" in str(exc)
+                or "outside the distance grid" in str(exc)
+            ):
+                # terminal candidate property: the response cannot support chaining at any
+                # distance, so retrying would redownload the same windows and refail forever
+                row = internal_error_outcome(rank, exc)
+                row["status"] = "unchainable_response"
+                outcomes.append(row)
             else:
                 outcomes.append(internal_error_outcome(rank, exc))
     payload = blind_search.json_ready({

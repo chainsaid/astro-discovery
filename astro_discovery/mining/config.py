@@ -24,6 +24,7 @@ SCAN_OPTION_TYPES = {
     "min_speed": float,
     "max_speed": float,
     "parallactic_cone_deg": float,
+    "max_flux_chi2_per_dof": float,
     "margin": int,
     "calibrate_candidates": int,
     "noise_grid_count": int,

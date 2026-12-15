@@ -84,11 +84,12 @@ def main():
     parser.add_argument("--margin", type=int, default=8)
     parser.add_argument("--seed", type=int, default=7)
     parser.add_argument("--fluxes", type=float, nargs="+", default=[0.8, 1.5, 3.0])
+    parser.add_argument("--epsf-solver", default="fast-normal-equations-v1")
     args = parser.parse_args()
 
     started = time.time()
     source, wcs, meta, residuals, coefficients = load_residuals(
-        args.fits, args.gaia_cache, args.residual_cache
+        args.fits, args.gaia_cache, args.residual_cache, epsf_solver=args.epsf_solver
     )
     use_bins, rejection_meta = quality_bins(residuals, coefficients)
     residuals = residuals[use_bins]

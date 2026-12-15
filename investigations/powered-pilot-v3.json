@@ -4,14 +4,19 @@
   "title": "Powered mining pilot v3",
   "goal": "Design and run a campaign sized by the power model, using improved velocity precision and the audited filter chain; every candidate closes with an explicit outcome.",
   "done_criteria": "Campaign size derived from the power model in advance; every candidate has an explicit outcome; a null result yields a quantitative density upper limit, a positive result yields orbitally validated leads.",
-  "status": "pending",
-  "outcome": null,
-  "evidence": [],
+  "status": "done",
+  "outcome": "inconclusive",
+  "evidence": [
+    "docs/mining-pilot-v3-closing-report.md",
+    "experiments/tess-tno2-sector19/mining-runs/powered-pilot-v3/preflight/preflight-summary.json",
+    "experiments/tess-tno2-sector19/mining-runs/powered-pilot-v3/campaign-newfields/campaign-summary.json"
+  ],
   "depends_on": [
     "power-model-v1",
     "positive-control-ensemble",
     "velocity-precision-improvement",
     "chain-retention-audit"
   ],
-  "order": 10
+  "order": 10,
+  "outcome_summary": "Zero reviewable leads in any candidate tested to completion, in both the chi2-4.0 re-gated v2 sky (phase A: 9 newly admitted candidates all noise-range or chainless) and the new ecliptic sky (phase B: 4 chains scored 38-73 vs reviewable threshold 25, all correctly rejected). First depth map at scale: 29/44 new fields validated at flux 0.8, 15 degraded, depth-weighted area ~8.1 of ~11 deg2. Coverage incomplete for documented environmental reasons (MAST 429 rate-limiting, disk working set): 24/44 fields fully terminal, ~20 residual candidates retriable. Honest closure-complete area ~6.8 deg2 at TNO-2-like brightness with up to half of admitted candidates economically untestable (cost_skipped), so the null result is consistent with the power model and does not exclude nominal density. Velocity precision confirmed as the dominant yield bottleneck."
 }

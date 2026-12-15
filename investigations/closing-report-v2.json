@@ -4,11 +4,15 @@
   "title": "Round-2 closing report",
   "goal": "Summarize the round-2 verdicts and update the experience log.",
   "done_criteria": "One-page committed report; experience-log updated with new lessons; explicit pause point.",
-  "status": "pending",
-  "outcome": null,
-  "evidence": [],
+  "status": "done",
+  "outcome": "completed",
+  "evidence": [
+    "docs/mining-pilot-v3-closing-report.md",
+    "docs/experience-log.md"
+  ],
   "depends_on": [
     "powered-pilot-v3"
   ],
-  "order": 11
+  "order": 11,
+  "outcome_summary": "Round-2 closing report committed with explicit pause point: zero leads, characterized near-threshold chain population, per-field depth map reshaping the power model, honest coverage accounting, and the restart priority list (velocity precision first). Experience log updated with v3 operations lessons (byte-instability, MAST rate-limiting, terminal-state classification, worker duplication)."
 }

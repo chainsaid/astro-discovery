@@ -103,6 +103,7 @@ def v2_completed_ranks(field_label, discovery_label):
 def ensure_fits(field_dir, epoch):
     fits = field_dir / "raw" / f"{epoch['label']}.fits"
     if fits.is_file():
+        rescan_if_provenance_broken(field_dir, epoch, fits)
         return fits
     gz = fits.parent / (fits.name + ".gz")
     if gz.is_file():
@@ -177,6 +178,8 @@ def epoch_campaign(field, discovery, targets, config):
             "candidate_outcomes": [{"rank": r, "status": "see_v2_campaign"} for r in inherited],
         }
 
+    for ep in [discovery] + list(targets):
+        ensure_fits(field_dir, ep)
     target_specs = []
     for t in targets:
         tscan = json.loads(target_metrics[t["label"]].read_text())

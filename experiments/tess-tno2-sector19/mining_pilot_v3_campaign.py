@@ -219,12 +219,23 @@ def main():
     config = json.loads(CONFIG_PATH.read_text())
     CAMPAIGN_ROOT.mkdir(parents=True, exist_ok=True)
     results = []
+    retriable = {"internal_error", "batch_error"}
     for field in config["fields"]:
         out_path = CAMPAIGN_ROOT / field["label"] / "campaign-outcome.json"
         if out_path.is_file():
-            results.append(json.loads(out_path.read_text()))
-            print(f"{field['label']}: cached", flush=True)
-            continue
+            try:
+                cached = json.loads(out_path.read_text())
+            except (json.JSONDecodeError, ValueError):
+                cached = None
+            if cached is not None:
+                ep_statuses = {ep.get("status") for ep in cached.get("epoch_campaigns", [])}
+                co_statuses = {c.get("status") for c in cached.get("candidate_outcomes", [])}
+                if not ((ep_statuses | co_statuses) & retriable):
+                    results.append(cached)
+                    print(f"{field['label']}: cached", flush=True)
+                    continue
+            out_path.unlink(missing_ok=True)
+            print(f"{field['label']}: retrying transient errors", flush=True)
         started = time.time()
         result = field_campaign(field, config)
         result["runtime_seconds"] = round(time.time() - started, 1)

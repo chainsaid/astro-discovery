@@ -349,7 +349,8 @@ def main():
     for outcome_path in sorted(CAMPAIGN_ROOT.glob("field-*/campaign-outcome.json")):
         try:
             row = json.loads(outcome_path.read_text())
-        except (json.JSONDecodeError, ValueError):
+        except (json.JSONDecodeError, ValueError, OSError):
+            # another shard may delete a retriable outcome between enumeration and read
             continue
         merged.setdefault(row.get("label") or outcome_path.parent.name, row)
     all_rows = [merged[k] for k in sorted(merged)]

@@ -272,7 +272,11 @@ def main():
     CAMPAIGN_ROOT.mkdir(parents=True, exist_ok=True)
     results = []
     retriable = {"internal_error", "batch_error"}
-    for field in config["fields"]:
+    import os
+    shard_count = int(os.environ.get("V3B_SHARDS", "1"))
+    shard_index = int(os.environ.get("V3B_SHARD_INDEX", "0"))
+    fields = [f for i, f in enumerate(config["fields"]) if i % shard_count == shard_index]
+    for field in fields:
         out_path = CAMPAIGN_ROOT / field["label"] / "campaign-outcome.json"
         if out_path.is_file():
             try:

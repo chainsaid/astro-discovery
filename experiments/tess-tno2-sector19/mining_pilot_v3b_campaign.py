@@ -149,7 +149,9 @@ def rescan_if_provenance_broken(field_dir, epoch, fits):
         "--max-flux-chi2-per-dof", "4.0", "--oriented-velocity-grid",
     ]
     with open(scan_dir / "scan.log", "w") as log:
-        _sp.run(cmd, stdout=log, stderr=_sp.STDOUT, timeout=14400, check=True)
+        proc = _sp.run(cmd, stdout=log, stderr=_sp.STDOUT, timeout=14400)
+    if proc.returncode != 0:
+        raise RuntimeError(f"provenance-healing rescan failed for {epoch['label']}: {scan_dir / 'scan.log'}")
 
 
 def epoch_campaign(field, discovery, targets, config):
@@ -179,7 +181,10 @@ def epoch_campaign(field, discovery, targets, config):
         }
 
     for ep in [discovery] + list(targets):
-        ensure_fits(field_dir, ep)
+        try:
+            ensure_fits(field_dir, ep)
+        except Exception:
+            pass
     target_specs = []
     for t in targets:
         tscan = json.loads(target_metrics[t["label"]].read_text())

@@ -93,7 +93,8 @@ def v2_completed_ranks(field_label, discovery_label):
     done = set()
     for outcome in summary.get("outcomes") or []:
         status = outcome.get("chain_status") or outcome.get("status")
-        if status and status != "internal_error":
+        # internal_error is transient (e.g. disk-full download failure), never a completed outcome
+        if status and "error" not in str(status):
             done.add(int(outcome.get("candidate_rank")))
     return done
 
@@ -152,7 +153,11 @@ def epoch_campaign(field, discovery, targets, config):
     rerun = True
     if batch_summary.is_file():
         summary = json.loads(batch_summary.read_text())
-        covered = {int(o.get("candidate_rank")) for o in summary.get("outcomes") or []}
+        covered = {
+            int(o.get("candidate_rank"))
+            for o in summary.get("outcomes") or []
+            if "error" not in str(o.get("chain_status") or o.get("status") or "")
+        }
         rerun = not set(pending) <= covered
     if rerun:
         with open(log_path, "a") as log:

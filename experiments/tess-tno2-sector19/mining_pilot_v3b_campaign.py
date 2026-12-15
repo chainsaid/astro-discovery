@@ -136,27 +136,53 @@ def rescan_if_provenance_broken(field_dir, epoch, fits):
     if expected == actual:
         return
     import shutil as _sh, subprocess as _sp
-    _sh.rmtree(scan_dir, ignore_errors=True)
-    scan_dir.mkdir(parents=True, exist_ok=True)
+    # scan into a staging dir and swap only on success: a failed rescan must not
+    # erase the existing scan evidence (which the scan loop can still use/Redo)
+    staging = scan_dir.parent / (scan_dir.name + ".rescan-staging")
+    _sh.rmtree(staging, ignore_errors=True)
+    staging.mkdir(parents=True, exist_ok=True)
     cmd = [
         str(PYTHON), str(EXPERIMENT_DIR / "matched_filter_scan.py"), str(fits),
-        "--gaia-cache", str(scan_dir / "gaia-dr3-cache.ecsv"),
-        "--residual-cache", str(scan_dir / "gaia-residual-cache.npz"),
+        "--gaia-cache", str(staging / "gaia-dr3-cache.ecsv"),
+        "--residual-cache", str(staging / "gaia-residual-cache.npz"),
         "--ephemeris-cache", str(EXPERIMENT_DIR / "tess-ephemeris-cache"),
-        "--out", str(scan_dir), "--metrics-name", metrics.name,
+        "--out", str(staging), "--metrics-name", metrics.name,
         "--velocity-step", "0.04", "--min-speed", "1.0", "--max-speed", "6.0",
         "--parallactic-cone-deg", "30.0", "--epsf-solver", "fast-normal-equations-v1",
         "--max-flux-chi2-per-dof", "4.0", "--oriented-velocity-grid",
     ]
-    with open(scan_dir / "scan.log", "w") as log:
+    with open(staging / "scan.log", "w") as log:
         proc = _sp.run(cmd, stdout=log, stderr=_sp.STDOUT, timeout=14400)
-    if proc.returncode != 0:
-        raise RuntimeError(f"provenance-healing rescan failed for {epoch['label']}: {scan_dir / 'scan.log'}")
+    if proc.returncode != 0 or not (staging / metrics.name).is_file():
+        raise RuntimeError(f"provenance-healing rescan failed for {epoch['label']}: {staging / 'scan.log'}")
+    _sh.rmtree(scan_dir, ignore_errors=True)
+    _sh.move(str(staging), str(scan_dir))
 
 
 def epoch_campaign(field, discovery, targets, config):
+    try:
+        return _epoch_campaign_impl(field, discovery, targets, config)
+    finally:
+        # ensure_fits decompresses archives beside their .gz for the batch; the duplicate
+        # must not outlive the epoch campaign or compression gains are permanently lost
+        field_dir = V2_ROOT / "fields" / field["label"]
+        for ep in [discovery] + list(targets):
+            fits = field_dir / "raw" / f"{ep['label']}.fits"
+            gz = fits.parent / (fits.name + ".gz")
+            if fits.is_file() and gz.is_file():
+                fits.unlink()
+
+
+def _epoch_campaign_impl(field, discovery, targets, config):
     label = field["label"]
     field_dir = V2_ROOT / "fields" / label
+    # heal provenance and acquire cutouts BEFORE reading scan metrics: a rescan
+    # rewrites the candidate list, so ranks must be selected from the healed scan
+    for ep in [discovery] + list(targets):
+        try:
+            ensure_fits(field_dir, ep)
+        except Exception:
+            pass
     discovery_metrics = scan_metrics_for(field_dir, discovery["label"])
     target_metrics = {t["label"]: scan_metrics_for(field_dir, t["label"]) for t in targets}
     missing = [t["label"] for t, m in zip(targets, target_metrics.values()) if m is None]
@@ -180,17 +206,18 @@ def epoch_campaign(field, discovery, targets, config):
             "candidate_outcomes": [{"rank": r, "status": "see_v2_campaign"} for r in inherited],
         }
 
-    for ep in [discovery] + list(targets):
-        try:
-            ensure_fits(field_dir, ep)
-        except Exception:
-            pass
     target_specs = []
     for t in targets:
         tscan = json.loads(target_metrics[t["label"]].read_text())
         ref = float(tscan["reference_epoch_btjd"])
         target_specs.append(f"{t['label']}={t['sector']}:{ref}")
 
+    try:
+        discovery_fits = ensure_fits(field_dir, discovery)
+    except Exception as exc:
+        return {"label": label, "discovery_epoch": discovery["label"], "status": "batch_error", "error": f"discovery fits acquisition failed: {str(exc)[:200]}"}
+    if discovery_fits is None or not Path(discovery_fits).is_file():
+        return {"label": label, "discovery_epoch": discovery["label"], "status": "batch_error", "error": "discovery fits unavailable"}
     output_root = CAMPAIGN_ROOT / label / f"followup-batch-{discovery['label']}"
     batch_summary = output_root / "moving-followup-candidate-batch.json"
     pending_str = ",".join(str(r) for r in pending)
@@ -198,7 +225,7 @@ def epoch_campaign(field, discovery, targets, config):
         str(PYTHON), str(EXPERIMENT_DIR / "moving_followup_batch.py"),
         "--output-root", str(output_root),
         "--discovery-scan", str(patched),
-        "--discovery-fits", str(ensure_fits(field_dir, discovery)),
+        "--discovery-fits", str(discovery_fits),
         "--gaia-cache", str(discovery_metrics.parent / "gaia-dr3-cache.ecsv"),
         "--residual-cache", str(discovery_metrics.parent / "gaia-residual-cache.npz"),
         "--ephemeris-cache", str(EXPERIMENT_DIR / "tess-ephemeris-cache"),
@@ -218,7 +245,13 @@ def epoch_campaign(field, discovery, targets, config):
             for o in summary.get("outcomes") or []
             if "error" not in str(o.get("chain_status") or o.get("status") or "")
         }
-        rerun = not set(pending) <= covered
+        # ranks index into the scan's candidate list: after a provenance-healing
+        # rescan the same rank can be a different candidate, so cached outcomes
+        # only count when the batch ran against the current scan-metrics bytes
+        import hashlib as _hl
+        recorded = ((summary.get("inputs") or {}).get("discovery_scan_sha256"))
+        current = _hl.sha256(patched.read_bytes()).hexdigest()
+        rerun = (not set(pending) <= covered) or (recorded is not None and recorded != current)
     if rerun:
         with open(log_path, "a") as log:
             proc = subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT, timeout=86400)
@@ -308,11 +341,23 @@ def main():
             out_path.write_text(json.dumps(result, indent=2, sort_keys=True) + "\n")
         results.append(result)
         print(f"{field['label']}: {result['status']}", flush=True)
+    # shards process disjoint field subsets but share one summary: merge every
+    # per-field outcome present on disk so the last finisher cannot erase the rest
+    merged = {}
+    for r in results:
+        merged[r["label"]] = r
+    for outcome_path in sorted(CAMPAIGN_ROOT.glob("field-*/campaign-outcome.json")):
+        try:
+            row = json.loads(outcome_path.read_text())
+        except (json.JSONDecodeError, ValueError):
+            continue
+        merged.setdefault(row.get("label") or outcome_path.parent.name, row)
+    all_rows = [merged[k] for k in sorted(merged)]
     summary = {
         "schema": "astro-powered-pilot-v3-phaseA-campaign-v1",
         "gate": {"max_flux_chi2_per_dof": CHI2_THRESHOLD},
-        "fields": results,
-        "status_counts": {status: sum(1 for r in results if r["status"] == status) for status in sorted({r["status"] for r in results})},
+        "fields": all_rows,
+        "status_counts": {status: sum(1 for r in all_rows if r["status"] == status) for status in sorted({r["status"] for r in all_rows})},
     }
     (CAMPAIGN_ROOT / "campaign-summary.json").write_text(json.dumps(summary, indent=2, sort_keys=True) + "\n")
     print(json.dumps(summary["status_counts"], sort_keys=True))

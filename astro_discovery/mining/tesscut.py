@@ -98,11 +98,20 @@ def acquire_tess_cutout(ra_deg: float, dec_deg: float, size, sector: int, out: s
         raise ValueError(f"TESScut does not report sector {sector} for ({ra_deg}, {dec_deg}); available={available}")
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix=".tesscut-download-", dir=out.parent) as download_dir:
-        download = Tesscut.download_cutouts(
-            coordinates=coordinates,
-            size=normalize_tesscut_size(size),
-            sector=int(sector),
-            path=download_dir,
-        )
-        return materialize_tesscut_download(download, out)
+    import time as _time
+    last_exc = None
+    for attempt in range(3):
+        try:
+            with tempfile.TemporaryDirectory(prefix=".tesscut-download-", dir=out.parent) as download_dir:
+                download = Tesscut.download_cutouts(
+                    coordinates=coordinates,
+                    size=normalize_tesscut_size(size),
+                    sector=int(sector),
+                    path=download_dir,
+                )
+                return materialize_tesscut_download(download, out)
+        except Exception as exc:  # MAST downloads are flaky under load; retry before failing the window
+            last_exc = exc
+            if attempt < 2:
+                _time.sleep(20 * (attempt + 1))
+    raise last_exc

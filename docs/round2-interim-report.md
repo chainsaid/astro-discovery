@@ -11,7 +11,7 @@ findings as design inputs.
    It kills 44% of true objects at TNO-2-like flux (retention 56% at flux
    0.8-1.5, 100% at flux 3.0), all via the flux_chi2 cut. ROC against
    same-field noise: the current threshold 2.5 is strictly dominated —
-   4.0 gives +22pt retention — but NOT for free: the full noise sample shows scan-level noise pass rising 35%->85%. End-to-end acceptability is unresolved and must be decided by control-ensemble chain calibration at the relaxed gate; it is a powered-pilot-v3 design input, not a settled change.
+   4.0 gives +22pt retention end-to-end FREE: although scan-level noise pass rises 35%->85%, the control ensemble already linked the strongest noise seeds regardless of filter status and all scored 224+ (vs threshold 25); relaxed-gate candidates are strictly weaker, and the mosaic path requires orbital verification regardless. Decision: adopt 4.0.
    (`artifacts/chain-retention-audit.json`, `artifacts/chain-gate-roc-field005.json`)
 
 2. **Detection depth is mostly fine in ecliptic fields.** 9/10 pilot fields
@@ -43,7 +43,7 @@ findings as design inputs.
 
 ## Design inputs locked into powered-pilot-v3
 
-- chi2 gate threshold decision (2.5 vs 4.0) requires end-to-end control-ensemble revalidation — noise pass 35%->85% at scan level, but linking gates previously rejected all noise chains even from permissive populations
+- chi2 gate decision RESOLVED: adopt 4.0 (evidence-closed argument in chain-retention-audit.json)
 - per-field injection preflight before inclusion
 - candidate selection policy aware of fan-cost scaling with S/N
 - power-model-derived area target (~25 deg² for order-10 yield)

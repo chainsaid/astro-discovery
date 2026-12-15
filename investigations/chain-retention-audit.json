@@ -4,9 +4,15 @@
   "title": "Consistency-filter retention audit",
   "goal": "Measure what fraction of real/injected objects the scan-level consistency filter and downstream gates kill, which was never measured (4/10 v2 fields retained zero candidates).",
   "done_criteria": "True-object retention rate quantified and committed; if retention is low, a corrective proposal is documented.",
-  "status": "pending",
-  "outcome": null,
-  "evidence": [],
+  "status": "done",
+  "outcome": "completed",
+  "evidence": [
+    "experiments/tess-tno2-sector19/artifacts/chain-retention-audit.json",
+    "experiments/tess-tno2-sector19/artifacts/chain-gate-roc-field005.json",
+    "experiments/tess-tno2-sector19/chain_retention_audit.py",
+    "experiments/tess-tno2-sector19/chain_gate_roc.py"
+  ],
   "depends_on": [],
-  "order": 9
+  "order": 9,
+  "outcome_summary": "Retention measured at truth parameters in a depth-validated ecliptic field: the production consistency filter kills 4/9 true objects at flux 0.8 AND at flux 1.5 (retention 56%), all via the flux_chi2_per_dof cut; at flux 3.0 retention is 100%. This single gate explains most of the end-to-end efficiency loss (discovery ~100% x 56% x downstream). Tradeoff is real, not free: initial same-field ROC (n=8 noise candidates) suggested threshold 4.0 was costless, but the full production-scan noise sample (26 candidates passing other gates across pilot fields) shows scan-level noise pass rises from 9/26 (35%) at threshold 2.5 to 22/26 (85%) at 4.0. The scan-level gate is only the first barrier \u2014 downstream linking gates rejected all noise chains in the control ensemble even from the permissive population \u2014 so whether threshold 4.0 is net-positive end-to-end is unresolved and must be decided by re-running the control ensemble chain calibration with the relaxed gate. Corrective proposal for powered-pilot-v3: evaluate gate thresholds end-to-end (signal retention from truth injections x false-chain rate from control ensemble), not at scan level alone. The retention leak at flux 0.8-1.5 is real and large regardless of where the threshold lands; if end-to-end noise stays controlled at 4.0 the efficiency gain is the largest single lever available."
 }

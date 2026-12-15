@@ -1,0 +1,232 @@
+{
+ "field": "mining-runs/ecliptic-multiepoch-pilot-v2/fields/field-005/raw/s44.fits",
+ "noise_rows": [
+  {
+   "calibrated_snr": 10.971058466146536,
+   "flux_chi2_per_dof": 7.582534303727661,
+   "measured_segments": 6,
+   "vx": -1.83,
+   "vy": 0.08999999999999997,
+   "without_strongest_fraction": 0.4865946169821556,
+   "x": 53,
+   "y": 66
+  },
+  {
+   "calibrated_snr": 8.257752181027765,
+   "flux_chi2_per_dof": 9.350598803077757,
+   "measured_segments": 6,
+   "vx": -1.92,
+   "vy": -0.18000000000000005,
+   "without_strongest_fraction": 0.6111538179995384,
+   "x": 33,
+   "y": 66
+  },
+  {
+   "calibrated_snr": 8.634563399874573,
+   "flux_chi2_per_dof": 7.190261609679584,
+   "measured_segments": 6,
+   "vx": -1.08,
+   "vy": 0.08999999999999997,
+   "without_strongest_fraction": 0.4833088086093181,
+   "x": 48,
+   "y": 65
+  },
+  {
+   "calibrated_snr": 7.150746245739769,
+   "flux_chi2_per_dof": 1.8354121876632732,
+   "measured_segments": 6,
+   "vx": -2.0700000000000003,
+   "vy": 0.17999999999999994,
+   "without_strongest_fraction": 0.864115987132724,
+   "x": 67,
+   "y": 53
+  },
+  {
+   "calibrated_snr": 6.8385742152007865,
+   "flux_chi2_per_dof": 4.607639129822365,
+   "measured_segments": 6,
+   "vx": -2.2199999999999998,
+   "vy": 0.20999999999999996,
+   "without_strongest_fraction": 0.5611852083612952,
+   "x": 35,
+   "y": 30
+  },
+  {
+   "calibrated_snr": 6.952797136598946,
+   "flux_chi2_per_dof": 0.7553737457427998,
+   "measured_segments": 6,
+   "vx": -2.13,
+   "vy": -0.15000000000000002,
+   "without_strongest_fraction": 0.8461820285591866,
+   "x": 29,
+   "y": 43
+  },
+  {
+   "calibrated_snr": 7.8740033618984135,
+   "flux_chi2_per_dof": 7.450945349957202,
+   "measured_segments": 6,
+   "vx": -2.49,
+   "vy": 0.1499999999999999,
+   "without_strongest_fraction": 0.25042991910597145,
+   "x": 61,
+   "y": 65
+  },
+  {
+   "calibrated_snr": 6.979257698115793,
+   "flux_chi2_per_dof": 0.32360954043817586,
+   "measured_segments": 6,
+   "vx": -2.37,
+   "vy": -0.20999999999999996,
+   "without_strongest_fraction": 0.8639795474771291,
+   "x": 29,
+   "y": 10
+  }
+ ],
+ "roc": [
+  {
+   "chi2_threshold": 2.5,
+   "flux": "0.8",
+   "n_noise": 8,
+   "n_signal": 9,
+   "noise_pass_rate": 0.125,
+   "signal_retention": 0.5555555555555556
+  },
+  {
+   "chi2_threshold": 2.5,
+   "flux": "1.5",
+   "n_noise": 8,
+   "n_signal": 9,
+   "noise_pass_rate": 0.125,
+   "signal_retention": 0.5555555555555556
+  },
+  {
+   "chi2_threshold": 2.5,
+   "flux": "3.0",
+   "n_noise": 8,
+   "n_signal": 9,
+   "noise_pass_rate": 0.125,
+   "signal_retention": 1.0
+  },
+  {
+   "chi2_threshold": 4.0,
+   "flux": "0.8",
+   "n_noise": 8,
+   "n_signal": 9,
+   "noise_pass_rate": 0.125,
+   "signal_retention": 0.5555555555555556
+  },
+  {
+   "chi2_threshold": 4.0,
+   "flux": "1.5",
+   "n_noise": 8,
+   "n_signal": 9,
+   "noise_pass_rate": 0.125,
+   "signal_retention": 0.7777777777777778
+  },
+  {
+   "chi2_threshold": 4.0,
+   "flux": "3.0",
+   "n_noise": 8,
+   "n_signal": 9,
+   "noise_pass_rate": 0.125,
+   "signal_retention": 1.0
+  },
+  {
+   "chi2_threshold": 6.0,
+   "flux": "0.8",
+   "n_noise": 8,
+   "n_signal": 9,
+   "noise_pass_rate": 0.125,
+   "signal_retention": 0.8888888888888888
+  },
+  {
+   "chi2_threshold": 6.0,
+   "flux": "1.5",
+   "n_noise": 8,
+   "n_signal": 9,
+   "noise_pass_rate": 0.125,
+   "signal_retention": 0.7777777777777778
+  },
+  {
+   "chi2_threshold": 6.0,
+   "flux": "3.0",
+   "n_noise": 8,
+   "n_signal": 9,
+   "noise_pass_rate": 0.125,
+   "signal_retention": 1.0
+  },
+  {
+   "chi2_threshold": 10.0,
+   "flux": "0.8",
+   "n_noise": 8,
+   "n_signal": 9,
+   "noise_pass_rate": 0.25,
+   "signal_retention": 1.0
+  },
+  {
+   "chi2_threshold": 10.0,
+   "flux": "1.5",
+   "n_noise": 8,
+   "n_signal": 9,
+   "noise_pass_rate": 0.25,
+   "signal_retention": 0.8888888888888888
+  },
+  {
+   "chi2_threshold": 10.0,
+   "flux": "3.0",
+   "n_noise": 8,
+   "n_signal": 9,
+   "noise_pass_rate": 0.25,
+   "signal_retention": 1.0
+  },
+  {
+   "chi2_threshold": 20.0,
+   "flux": "0.8",
+   "n_noise": 8,
+   "n_signal": 9,
+   "noise_pass_rate": 0.25,
+   "signal_retention": 1.0
+  },
+  {
+   "chi2_threshold": 20.0,
+   "flux": "1.5",
+   "n_noise": 8,
+   "n_signal": 9,
+   "noise_pass_rate": 0.25,
+   "signal_retention": 1.0
+  },
+  {
+   "chi2_threshold": 20.0,
+   "flux": "3.0",
+   "n_noise": 8,
+   "n_signal": 9,
+   "noise_pass_rate": 0.25,
+   "signal_retention": 1.0
+  },
+  {
+   "chi2_threshold": 1000000000.0,
+   "flux": "0.8",
+   "n_noise": 8,
+   "n_signal": 9,
+   "noise_pass_rate": 0.25,
+   "signal_retention": 1.0
+  },
+  {
+   "chi2_threshold": 1000000000.0,
+   "flux": "1.5",
+   "n_noise": 8,
+   "n_signal": 9,
+   "noise_pass_rate": 0.25,
+   "signal_retention": 1.0
+  },
+  {
+   "chi2_threshold": 1000000000.0,
+   "flux": "3.0",
+   "n_noise": 8,
+   "n_signal": 9,
+   "noise_pass_rate": 0.25,
+   "signal_retention": 1.0
+  }
+ ],
+ "schema": "chain-gate-roc-v1"
+}

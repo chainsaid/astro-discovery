@@ -1,0 +1,516 @@
+{
+ "field": "mining-runs/ecliptic-multiepoch-pilot-v2/fields/field-005/raw/s44.fits",
+ "rows": [
+  {
+   "calibrated_snr": 12.598488055176492,
+   "checks": {
+    "calibrated_snr": true,
+    "flux_chi2_per_dof": false,
+    "measured_segments": true,
+    "without_strongest_fraction": true
+   },
+   "flux": 0.8,
+   "flux_chi2_per_dof": 5.874267648402,
+   "measured_segments": 6,
+   "passed": false,
+   "vx": -2.7,
+   "vy": 0.0,
+   "without_strongest_fraction": 0.9167523067046327,
+   "x": 48,
+   "y": 42
+  },
+  {
+   "calibrated_snr": 24.339763147411208,
+   "checks": {
+    "calibrated_snr": true,
+    "flux_chi2_per_dof": false,
+    "measured_segments": true,
+    "without_strongest_fraction": true
+   },
+   "flux": 1.5,
+   "flux_chi2_per_dof": 6.207240988187004,
+   "measured_segments": 6,
+   "passed": false,
+   "vx": -2.7,
+   "vy": 0.0,
+   "without_strongest_fraction": 0.9299476055356349,
+   "x": 48,
+   "y": 42
+  },
+  {
+   "calibrated_snr": 48.90536797800234,
+   "checks": {
+    "calibrated_snr": true,
+    "flux_chi2_per_dof": true,
+    "measured_segments": true,
+    "without_strongest_fraction": true
+   },
+   "flux": 3.0,
+   "flux_chi2_per_dof": 1.6248056106424293,
+   "measured_segments": 6,
+   "passed": true,
+   "vx": -2.7,
+   "vy": 0.0,
+   "without_strongest_fraction": 0.8931312137524252,
+   "x": 48,
+   "y": 42
+  },
+  {
+   "calibrated_snr": 10.702587285854861,
+   "checks": {
+    "calibrated_snr": true,
+    "flux_chi2_per_dof": false,
+    "measured_segments": true,
+    "without_strongest_fraction": true
+   },
+   "flux": 0.8,
+   "flux_chi2_per_dof": 4.741420943442739,
+   "measured_segments": 6,
+   "passed": false,
+   "vx": -2.1,
+   "vy": -0.06,
+   "without_strongest_fraction": 0.7816598528225873,
+   "x": 48,
+   "y": 42
+  },
+  {
+   "calibrated_snr": 21.982151698345877,
+   "checks": {
+    "calibrated_snr": true,
+    "flux_chi2_per_dof": false,
+    "measured_segments": true,
+    "without_strongest_fraction": true
+   },
+   "flux": 1.5,
+   "flux_chi2_per_dof": 2.6678291432599877,
+   "measured_segments": 6,
+   "passed": false,
+   "vx": -2.1,
+   "vy": -0.06,
+   "without_strongest_fraction": 0.8459462194866526,
+   "x": 48,
+   "y": 42
+  },
+  {
+   "calibrated_snr": 45.28193757035386,
+   "checks": {
+    "calibrated_snr": true,
+    "flux_chi2_per_dof": true,
+    "measured_segments": true,
+    "without_strongest_fraction": true
+   },
+   "flux": 3.0,
+   "flux_chi2_per_dof": 0.9121735149749799,
+   "measured_segments": 6,
+   "passed": true,
+   "vx": -2.1,
+   "vy": -0.06,
+   "without_strongest_fraction": 0.8749564051162458,
+   "x": 48,
+   "y": 42
+  },
+  {
+   "calibrated_snr": 13.85385126289925,
+   "checks": {
+    "calibrated_snr": true,
+    "flux_chi2_per_dof": true,
+    "measured_segments": true,
+    "without_strongest_fraction": true
+   },
+   "flux": 0.8,
+   "flux_chi2_per_dof": 1.41929966836267,
+   "measured_segments": 6,
+   "passed": true,
+   "vx": -1.5,
+   "vy": 0.12,
+   "without_strongest_fraction": 0.8486889166120796,
+   "x": 48,
+   "y": 42
+  },
+  {
+   "calibrated_snr": 24.859164994871843,
+   "checks": {
+    "calibrated_snr": true,
+    "flux_chi2_per_dof": true,
+    "measured_segments": true,
+    "without_strongest_fraction": true
+   },
+   "flux": 1.5,
+   "flux_chi2_per_dof": 0.6886757136290804,
+   "measured_segments": 6,
+   "passed": true,
+   "vx": -1.5,
+   "vy": 0.12,
+   "without_strongest_fraction": 0.8687988261564895,
+   "x": 48,
+   "y": 42
+  },
+  {
+   "calibrated_snr": 45.61280449879803,
+   "checks": {
+    "calibrated_snr": true,
+    "flux_chi2_per_dof": true,
+    "measured_segments": true,
+    "without_strongest_fraction": true
+   },
+   "flux": 3.0,
+   "flux_chi2_per_dof": 0.41809524755354205,
+   "measured_segments": 6,
+   "passed": true,
+   "vx": -1.5,
+   "vy": 0.12,
+   "without_strongest_fraction": 0.8757281423920356,
+   "x": 48,
+   "y": 42
+  },
+  {
+   "calibrated_snr": 13.344824069499673,
+   "checks": {
+    "calibrated_snr": true,
+    "flux_chi2_per_dof": false,
+    "measured_segments": true,
+    "without_strongest_fraction": true
+   },
+   "flux": 0.8,
+   "flux_chi2_per_dof": 4.123308424464084,
+   "measured_segments": 6,
+   "passed": false,
+   "vx": -2.7,
+   "vy": 0.0,
+   "without_strongest_fraction": 0.7856177468618996,
+   "x": 52,
+   "y": 36
+  },
+  {
+   "calibrated_snr": 26.38427927818501,
+   "checks": {
+    "calibrated_snr": true,
+    "flux_chi2_per_dof": false,
+    "measured_segments": true,
+    "without_strongest_fraction": true
+   },
+   "flux": 1.5,
+   "flux_chi2_per_dof": 3.3007754332220665,
+   "measured_segments": 6,
+   "passed": false,
+   "vx": -2.7,
+   "vy": 0.0,
+   "without_strongest_fraction": 0.8311700847406697,
+   "x": 52,
+   "y": 36
+  },
+  {
+   "calibrated_snr": 53.6884289259122,
+   "checks": {
+    "calibrated_snr": true,
+    "flux_chi2_per_dof": true,
+    "measured_segments": true,
+    "without_strongest_fraction": true
+   },
+   "flux": 3.0,
+   "flux_chi2_per_dof": 1.1366042348825498,
+   "measured_segments": 6,
+   "passed": true,
+   "vx": -2.7,
+   "vy": 0.0,
+   "without_strongest_fraction": 0.8543383521385147,
+   "x": 52,
+   "y": 36
+  },
+  {
+   "calibrated_snr": 15.29780069830135,
+   "checks": {
+    "calibrated_snr": true,
+    "flux_chi2_per_dof": true,
+    "measured_segments": true,
+    "without_strongest_fraction": true
+   },
+   "flux": 0.8,
+   "flux_chi2_per_dof": 0.5908309550754065,
+   "measured_segments": 6,
+   "passed": true,
+   "vx": -2.1,
+   "vy": -0.06,
+   "without_strongest_fraction": 0.8478991716160933,
+   "x": 52,
+   "y": 36
+  },
+  {
+   "calibrated_snr": 28.497321824359606,
+   "checks": {
+    "calibrated_snr": true,
+    "flux_chi2_per_dof": true,
+    "measured_segments": true,
+    "without_strongest_fraction": true
+   },
+   "flux": 1.5,
+   "flux_chi2_per_dof": 0.3047840039938247,
+   "measured_segments": 6,
+   "passed": true,
+   "vx": -2.1,
+   "vy": -0.06,
+   "without_strongest_fraction": 0.8913294315103041,
+   "x": 52,
+   "y": 36
+  },
+  {
+   "calibrated_snr": 54.20372212805713,
+   "checks": {
+    "calibrated_snr": true,
+    "flux_chi2_per_dof": true,
+    "measured_segments": true,
+    "without_strongest_fraction": true
+   },
+   "flux": 3.0,
+   "flux_chi2_per_dof": 0.2838577681005458,
+   "measured_segments": 6,
+   "passed": true,
+   "vx": -2.1,
+   "vy": -0.06,
+   "without_strongest_fraction": 0.888864822271123,
+   "x": 52,
+   "y": 36
+  },
+  {
+   "calibrated_snr": 15.283633398766147,
+   "checks": {
+    "calibrated_snr": true,
+    "flux_chi2_per_dof": true,
+    "measured_segments": true,
+    "without_strongest_fraction": true
+   },
+   "flux": 0.8,
+   "flux_chi2_per_dof": 2.0074719775769476,
+   "measured_segments": 6,
+   "passed": true,
+   "vx": -1.5,
+   "vy": 0.12,
+   "without_strongest_fraction": 0.8302523533424133,
+   "x": 52,
+   "y": 36
+  },
+  {
+   "calibrated_snr": 28.057752070485268,
+   "checks": {
+    "calibrated_snr": true,
+    "flux_chi2_per_dof": true,
+    "measured_segments": true,
+    "without_strongest_fraction": true
+   },
+   "flux": 1.5,
+   "flux_chi2_per_dof": 0.4908523549945395,
+   "measured_segments": 6,
+   "passed": true,
+   "vx": -1.5,
+   "vy": 0.12,
+   "without_strongest_fraction": 0.854721612400592,
+   "x": 52,
+   "y": 36
+  },
+  {
+   "calibrated_snr": 51.6635424801594,
+   "checks": {
+    "calibrated_snr": true,
+    "flux_chi2_per_dof": true,
+    "measured_segments": true,
+    "without_strongest_fraction": true
+   },
+   "flux": 3.0,
+   "flux_chi2_per_dof": 0.24803433508219946,
+   "measured_segments": 6,
+   "passed": true,
+   "vx": -1.5,
+   "vy": 0.12,
+   "without_strongest_fraction": 0.8959631019401214,
+   "x": 52,
+   "y": 36
+  },
+  {
+   "calibrated_snr": 15.274659787123543,
+   "checks": {
+    "calibrated_snr": true,
+    "flux_chi2_per_dof": true,
+    "measured_segments": true,
+    "without_strongest_fraction": true
+   },
+   "flux": 0.8,
+   "flux_chi2_per_dof": 1.9839419025845335,
+   "measured_segments": 6,
+   "passed": true,
+   "vx": -2.7,
+   "vy": 0.0,
+   "without_strongest_fraction": 0.8277732892812125,
+   "x": 45,
+   "y": 55
+  },
+  {
+   "calibrated_snr": 27.533360792455365,
+   "checks": {
+    "calibrated_snr": true,
+    "flux_chi2_per_dof": true,
+    "measured_segments": true,
+    "without_strongest_fraction": true
+   },
+   "flux": 1.5,
+   "flux_chi2_per_dof": 2.072691682427106,
+   "measured_segments": 6,
+   "passed": true,
+   "vx": -2.7,
+   "vy": 0.0,
+   "without_strongest_fraction": 0.8460874642259912,
+   "x": 45,
+   "y": 55
+  },
+  {
+   "calibrated_snr": 52.94701502763769,
+   "checks": {
+    "calibrated_snr": true,
+    "flux_chi2_per_dof": true,
+    "measured_segments": true,
+    "without_strongest_fraction": true
+   },
+   "flux": 3.0,
+   "flux_chi2_per_dof": 1.3430741060383555,
+   "measured_segments": 6,
+   "passed": true,
+   "vx": -2.7,
+   "vy": 0.0,
+   "without_strongest_fraction": 0.8550162568983619,
+   "x": 45,
+   "y": 55
+  },
+  {
+   "calibrated_snr": 14.12769965929464,
+   "checks": {
+    "calibrated_snr": true,
+    "flux_chi2_per_dof": false,
+    "measured_segments": true,
+    "without_strongest_fraction": true
+   },
+   "flux": 0.8,
+   "flux_chi2_per_dof": 7.730775142008906,
+   "measured_segments": 6,
+   "passed": false,
+   "vx": -2.1,
+   "vy": -0.06,
+   "without_strongest_fraction": 0.7703387468350896,
+   "x": 45,
+   "y": 55
+  },
+  {
+   "calibrated_snr": 26.164717418852227,
+   "checks": {
+    "calibrated_snr": true,
+    "flux_chi2_per_dof": false,
+    "measured_segments": true,
+    "without_strongest_fraction": true
+   },
+   "flux": 1.5,
+   "flux_chi2_per_dof": 10.337596432775651,
+   "measured_segments": 6,
+   "passed": false,
+   "vx": -2.1,
+   "vy": -0.06,
+   "without_strongest_fraction": 0.8243913851910623,
+   "x": 45,
+   "y": 55
+  },
+  {
+   "calibrated_snr": 50.54570686536743,
+   "checks": {
+    "calibrated_snr": true,
+    "flux_chi2_per_dof": true,
+    "measured_segments": true,
+    "without_strongest_fraction": true
+   },
+   "flux": 3.0,
+   "flux_chi2_per_dof": 2.0590652150364948,
+   "measured_segments": 6,
+   "passed": true,
+   "vx": -2.1,
+   "vy": -0.06,
+   "without_strongest_fraction": 0.8494487623459657,
+   "x": 45,
+   "y": 55
+  },
+  {
+   "calibrated_snr": 16.852574736067535,
+   "checks": {
+    "calibrated_snr": true,
+    "flux_chi2_per_dof": true,
+    "measured_segments": true,
+    "without_strongest_fraction": true
+   },
+   "flux": 0.8,
+   "flux_chi2_per_dof": 0.7777490046406133,
+   "measured_segments": 6,
+   "passed": true,
+   "vx": -1.5,
+   "vy": 0.12,
+   "without_strongest_fraction": 0.7948812156135352,
+   "x": 45,
+   "y": 55
+  },
+  {
+   "calibrated_snr": 28.490944772761107,
+   "checks": {
+    "calibrated_snr": true,
+    "flux_chi2_per_dof": true,
+    "measured_segments": true,
+    "without_strongest_fraction": true
+   },
+   "flux": 1.5,
+   "flux_chi2_per_dof": 0.46611800147481225,
+   "measured_segments": 6,
+   "passed": true,
+   "vx": -1.5,
+   "vy": 0.12,
+   "without_strongest_fraction": 0.828902930193277,
+   "x": 45,
+   "y": 55
+  },
+  {
+   "calibrated_snr": 51.5020441930466,
+   "checks": {
+    "calibrated_snr": true,
+    "flux_chi2_per_dof": true,
+    "measured_segments": true,
+    "without_strongest_fraction": true
+   },
+   "flux": 3.0,
+   "flux_chi2_per_dof": 0.3130504486740633,
+   "measured_segments": 6,
+   "passed": true,
+   "vx": -1.5,
+   "vy": 0.12,
+   "without_strongest_fraction": 0.8499380488548067,
+   "x": 45,
+   "y": 55
+  }
+ ],
+ "schema": "chain-retention-audit-v1",
+ "summary": {
+  "0.8": {
+   "fail_modes": {
+    "flux_chi2_per_dof": 4
+   },
+   "n": 9,
+   "passed": 5,
+   "retention": 0.5555555555555556
+  },
+  "1.5": {
+   "fail_modes": {
+    "flux_chi2_per_dof": 4
+   },
+   "n": 9,
+   "passed": 5,
+   "retention": 0.5555555555555556
+  },
+  "3.0": {
+   "fail_modes": {},
+   "n": 9,
+   "passed": 9,
+   "retention": 1.0
+  }
+ }
+}

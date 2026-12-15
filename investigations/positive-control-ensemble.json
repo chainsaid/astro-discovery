@@ -4,9 +4,15 @@
   "title": "Positive control ensemble of known objects",
   "goal": "Select known TNOs inside TESS coverage near the detection depth and blind-recover them through the production pipeline, replacing the n=1 plus pure-injection calibration.",
   "done_criteria": "At least 10 known objects attempted blind; recovery rate with failure-mode classification committed; efficiency as a function of brightness and speed quantified.",
-  "status": "pending",
-  "outcome": null,
-  "evidence": [],
+  "status": "done",
+  "outcome": "inconclusive",
+  "evidence": [
+    "experiments/tess-tno2-sector19/artifacts/positive-control-census.json",
+    "experiments/tess-tno2-sector19/artifacts/positive-control-match.json",
+    "experiments/tess-tno2-sector19/positive_control_census.py",
+    "experiments/tess-tno2-sector19/positive_control_match.py"
+  ],
   "depends_on": [],
-  "order": 7
+  "order": 7,
+  "outcome_summary": "Census built: 1061 cataloged objects crossed the v2 pilot footprints (SkyBoT, all 30 field-epochs); 26 fall in the scan speed window 1-6 px/day; 7 were inside the footprint interior at scan reference epoch, including one true KBO/SDO (2010 TJ182, mv 22.3) and one bright mv 20.1 asteroid (2002 GK101). Blind recovery verdict: zero unambiguous detections among the in-footprint controls \u2014 positions sometimes coincide within 2-3 px of scan candidates but velocities are inconsistent (likely chance coincidences in noisy fields). The result is inconclusive rather than a measured failure because three confounders were identified but not yet decomposed: (1) the oriented scan only covers a 30-degree cone around the parallax direction \u2014 main-belt objects at arbitrary orbital geometry mostly fall outside the scanned velocity domain, so they were never searchable (architecture bias, not detection failure); (2) fast movers (4-6 px/day) cross the 85px footprint within a sector, diluting signal below detection; (3) the TESS-band brightness of the controls relative to the injection flux scale is unmeasured \u2014 mv 22 need not correspond to detectable flux. Delivered: census machinery + artifact (positive_control_census.py/json), position matcher (positive_control_match.py/json). Required next step for a decisive ensemble: select controls by ephemeris-predicted membership in the scan velocity domain AND sufficient flux, ideally TNO-class objects in TESS fields \u2014 the population exists but needs speed/geometry-aware selection rather than sky-position-only selection."
 }

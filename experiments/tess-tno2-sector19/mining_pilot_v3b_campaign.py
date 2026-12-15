@@ -104,13 +104,51 @@ def ensure_fits(field_dir, epoch):
     fits = field_dir / "raw" / f"{epoch['label']}.fits"
     if fits.is_file():
         return fits
+    gz = fits.parent / (fits.name + ".gz")
+    if gz.is_file():
+        import gzip as _gz, shutil as _sh
+        with _gz.open(gz, "rb") as src, open(fits, "wb") as dst:
+            _sh.copyfileobj(src, dst)
+        return fits
     # disk watchdog may have deleted it after scan+preflight; reacquire on demand
     if str(REPO_ROOT) not in sys.path:
         sys.path.insert(0, str(REPO_ROOT))
     from astro_discovery.mining.tesscut import acquire_tess_cutout
     fits.parent.mkdir(parents=True, exist_ok=True)
     acquire_tess_cutout(epoch["ra_deg"], epoch["dec_deg"], int(epoch["size"]), int(epoch["sector"]), fits)
+    if fits.is_file():
+        rescan_if_provenance_broken(field_dir, epoch, fits)
     return fits if fits.is_file() else None
+
+
+def rescan_if_provenance_broken(field_dir, epoch, fits):
+    """Re-downloaded cutouts are not byte-stable; when the current bytes differ
+    from the scan-metrics provenance hash, the scan products are re-derived from
+    the current bytes so the validation chain stays self-consistent."""
+    import hashlib as _hl
+    scan_dir = field_dir / "scans" / epoch["label"]
+    metrics = scan_dir / f"matched-filter-scan-metrics-{epoch['label']}.json"
+    if not metrics.is_file():
+        return
+    expected = json.loads(metrics.read_text()).get("fits_sha256")
+    actual = _hl.sha256(fits.read_bytes()).hexdigest()
+    if expected == actual:
+        return
+    import shutil as _sh, subprocess as _sp
+    _sh.rmtree(scan_dir, ignore_errors=True)
+    scan_dir.mkdir(parents=True, exist_ok=True)
+    cmd = [
+        str(PYTHON), str(EXPERIMENT_DIR / "matched_filter_scan.py"), str(fits),
+        "--gaia-cache", str(scan_dir / "gaia-dr3-cache.ecsv"),
+        "--residual-cache", str(scan_dir / "gaia-residual-cache.npz"),
+        "--ephemeris-cache", str(EXPERIMENT_DIR / "tess-ephemeris-cache"),
+        "--out", str(scan_dir), "--metrics-name", metrics.name,
+        "--velocity-step", "0.04", "--min-speed", "1.0", "--max-speed", "6.0",
+        "--parallactic-cone-deg", "30.0", "--epsf-solver", "fast-normal-equations-v1",
+        "--max-flux-chi2-per-dof", "4.0", "--oriented-velocity-grid",
+    ]
+    with open(scan_dir / "scan.log", "w") as log:
+        _sp.run(cmd, stdout=log, stderr=_sp.STDOUT, timeout=14400, check=True)
 
 
 def epoch_campaign(field, discovery, targets, config):

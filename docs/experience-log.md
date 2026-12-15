@@ -30,3 +30,11 @@ later prove wrong are struck through with the evidence, not silently deleted.
 - 2026-12-15 — **Structure beats discipline.** Rules enforced by tests/schemas/state machines (investigation closure, catalog validation) actually hold; rules that rely on the operator remembering do not. Prefer encoding a lesson into infrastructure over writing it down. (investigation tracker, catalog validation)
 - 2026-12-15 — **External archives have maintenance windows.** ESA Gaia went down mid-campaign; the MAST mirror (row-identical, validated) is now the permanent fallback. Prepopulate caches for long campaigns. (v2 campaign)
 - 2026-12-15 — **Plan disk lifecycle for regenerable data.** 44 GB of re-downloadable FITS filled the disk mid-run. Raw acquisitions are regenerable; artifacts are not — delete the former freely. (v2 campaign)
+
+## Round-2 additions (2026-12-15)
+
+- 2026-12-15 — **Small-sample ROCs lie.** An 8-noise-candidate same-field ROC made the chi2 gate relaxation look free; the 26-candidate production sample showed noise pass nearly tripling. Tradeoff claims need the full noise ensemble, always. (chain-gate-roc vs production noise sample)
+- 2026-12-15 — **Injection positions/velocities must not sit on scan grid nodes.** First refinement validation used on-grid truth, making coarse errors artificially zero and the measurement meaningless. Off-grid truth is required for any precision measurement. (velocity-refinement-validation rerun)
+- 2026-12-15 — **Noise floors cannot be refined away.** Sub-grid interpolation of a noise-shifted peak just follows the noise. If median error is already below grid quantization scale, precision is noise-limited and only more signal/baseline helps. (velocity-precision item 3)
+- 2026-12-15 — **Positive controls must be selected inside the search domain, not just the sky footprint.** The oriented scan's velocity cone and the footprint-crossing time exclude most catalog objects before detection is even possible. Control selection needs ephemeris-predicted domain membership. (positive-control inconclusive result)
+- 2026-12-15 — **Preflight depth measurement is cheap insurance.** 2-10 minutes of injection testing per field-epoch would have flagged the v2 heterogeneity before the campaign. Now a standing requirement for any powered campaign. (ten-field depth map)

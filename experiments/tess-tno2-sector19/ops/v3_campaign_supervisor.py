@@ -138,6 +138,25 @@ def supervise_shards():
         children[proc.pid] = idx
 
 
+
+def active_batch_fields():
+    """field labels with a live moving_followup_batch process (from --output-root)"""
+    fields = set()
+    for pid in (p for p in os.listdir("/proc") if p.isdigit()):
+        try:
+            cmdline = open(f"/proc/{pid}/cmdline", "rb").read().decode(errors="ignore")
+            if "moving_followup_batch.py" not in cmdline:
+                continue
+            for token in cmdline.split("\x00"):
+                if "campaign-newfields" in token and "field-" in token:
+                    parts = token.split("field-")
+                    if len(parts) > 1:
+                        fields.add("field-" + parts[1].split("/")[0])
+        except (OSError, IndexError):
+            pass
+    return fields
+
+
 def compress_scanned_fits():
     for fits in FIELDS.glob("field-*/raw/*.fits"):
         field = fits.parent.parent.name
@@ -146,21 +165,19 @@ def compress_scanned_fits():
         if not metrics.is_file():
             continue
         if fits.with_suffix(fits.suffix + ".gz").exists():
-            # never delete the decompressed duplicate here: batches hold it open
-            # through mosaic scans that can exceed any activity-guard window, and
-            # deleting it mid-scan crash-loops the batch. The campaign driver's
-            # own finally-block cleans duplicates when the epoch campaign ends.
+            # delete decompressed duplicates only when no live batch process for this
+            # field exists: a running batch re-reads raws at chain validation hours
+            # after extraction, but crash residue and finished-batch leftovers are
+            # pure waste (the driver re-extracts on demand at a few seconds cost)
+            if field not in active_batch_fields():
+                try:
+                    fits.unlink()
+                except OSError:
+                    pass
             continue
-        # skip fields with batch activity in the last 20 minutes: active batches need raw fits
-        recent = False
-        field_campaign = CAMPAIGN / field
-        if field_campaign.is_dir():
-            now = time.time()
-            for log in field_campaign.glob("batch-*.log"):
-                if now - log.stat().st_mtime < 1200:
-                    recent = True
-                    break
-        if recent:
+        # fields with a live batch process need their decompressed raws untouched;
+        # anything else is crash residue or finished work and can be compressed away
+        if field in active_batch_fields():
             continue
         subprocess.run(["gzip", "-1", "-f", str(fits)], capture_output=True)
 

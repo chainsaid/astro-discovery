@@ -10,7 +10,10 @@ from gaia_starfield import load_tess_cutout, sha256_file
 
 
 def compact_write(payload, path):
-    Path(path).write_text(json.dumps(payload, sort_keys=True, separators=(",", ":"), allow_nan=False) + "\n", encoding="utf-8")
+    path = Path(path)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(json.dumps(payload, sort_keys=True, separators=(",", ":"), allow_nan=False) + "\n", encoding="utf-8")
+    tmp.replace(path)
 
 
 def tile_raw_origin(header):

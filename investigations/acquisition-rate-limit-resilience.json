@@ -1,0 +1,12 @@
+{
+  "id": "acquisition-rate-limit-resilience",
+  "kind": "investigation",
+  "title": "Rate-limit-aware acquisition",
+  "goal": "Make mosaic window acquisition survive MAST rate limiting: bounded concurrency, backoff, and per-window retry so batches stop dying with missing zips.",
+  "done_criteria": "A previously failing batch reruns to completion without 429-driven internal_error.",
+  "status": "pending",
+  "outcome": null,
+  "evidence": [],
+  "depends_on": [],
+  "order": 13
+}

@@ -1,0 +1,14 @@
+{
+  "id": "cost-skipped-recovery",
+  "kind": "investigation",
+  "title": "Cost-skipped candidate recovery",
+  "goal": "Re-test the 20+ cost_skipped v3 candidates with the improved velocity precision pipeline; measure how many become economically testable and what their outcomes are.",
+  "done_criteria": "Each cost_skipped candidate either reaches a terminal confirmation outcome or is documented untestable with the quantified fan size.",
+  "status": "pending",
+  "outcome": null,
+  "evidence": [],
+  "depends_on": [
+    "velocity-precision-v2"
+  ],
+  "order": 15
+}

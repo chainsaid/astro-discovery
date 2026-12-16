@@ -1,0 +1,12 @@
+{
+  "id": "velocity-precision-v2",
+  "kind": "investigation",
+  "title": "Discovery velocity precision v2",
+  "goal": "Measure and improve discovery-epoch velocity precision beyond the round-2 noise floor using joint constraints (multi-cadence weighting, longer effective arcs, or posterior refinement), so the multi-year followup fan shrinks.",
+  "done_criteria": "Measured velocity-error reduction factor on off-grid injections; quantified fan-cost reduction per candidate; if no improvement is physically available, document the ceiling with evidence.",
+  "status": "pending",
+  "outcome": null,
+  "evidence": [],
+  "depends_on": [],
+  "order": 12
+}

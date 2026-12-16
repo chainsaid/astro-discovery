@@ -1,0 +1,16 @@
+{
+  "id": "closing-report-v3",
+  "kind": "investigation",
+  "title": "Round-3 closing report",
+  "goal": "Summarize round-3 verdicts, update the experience log, define the next pause point.",
+  "done_criteria": "One-page committed report; experience-log updated; explicit pause point.",
+  "status": "pending",
+  "outcome": null,
+  "evidence": [],
+  "depends_on": [
+    "velocity-precision-v2",
+    "residual-candidate-sweep",
+    "cost-skipped-recovery"
+  ],
+  "order": 16
+}

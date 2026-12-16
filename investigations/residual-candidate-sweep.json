@@ -1,0 +1,14 @@
+{
+  "id": "residual-candidate-sweep",
+  "kind": "investigation",
+  "title": "v3 residual candidate sweep",
+  "goal": "Complete the ~20 v3 candidates left in retriable error states with the hardened pipeline.",
+  "done_criteria": "Every v3 candidate has an explicit terminal outcome; campaign summary regenerates cleanly.",
+  "status": "pending",
+  "outcome": null,
+  "evidence": [],
+  "depends_on": [
+    "acquisition-rate-limit-resilience"
+  ],
+  "order": 14
+}

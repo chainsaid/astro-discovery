@@ -146,7 +146,10 @@ def compress_scanned_fits():
         if not metrics.is_file():
             continue
         if fits.with_suffix(fits.suffix + ".gz").exists():
-            fits.unlink()  # duplicate of an existing archive: exact bytes preserved there
+            # never delete the decompressed duplicate here: batches hold it open
+            # through mosaic scans that can exceed any activity-guard window, and
+            # deleting it mid-scan crash-loops the batch. The campaign driver's
+            # own finally-block cleans duplicates when the epoch campaign ends.
             continue
         # skip fields with batch activity in the last 20 minutes: active batches need raw fits
         recent = False

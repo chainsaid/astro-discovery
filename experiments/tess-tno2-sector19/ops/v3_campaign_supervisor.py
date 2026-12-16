@@ -70,29 +70,58 @@ def driver_pids():
     return pids
 
 
+def stopped_driver_pids():
+    pids = []
+    for pid in (p for p in os.listdir("/proc") if p.isdigit()):
+        try:
+            cmdline = open(f"/proc/{pid}/cmdline", "rb").read().decode(errors="ignore")
+            if "mining_pilot_v3b_campaign.py" not in cmdline or "python" not in cmdline:
+                continue
+            if open(f"/proc/{pid}/stat").read().split()[2] == "T":
+                pids.append(int(pid))
+        except (OSError, IndexError):
+            pass
+    return pids
+
+
 stopped = set()
+stopped_since = None
 
 
 def throttle_drivers():
     """Stop campaign drivers when disk pressure is critical so compression can
     catch up; resume once headroom is restored. Prevents the disk-full cascade
     that otherwise aborts every in-flight download, scan, and batch at once."""
-    global stopped
+    global stopped, stopped_since
     free = shutil.disk_usage("/").free / 1e9
     if free < 4.0:
+        if not stopped:
+            stopped_since = time.time()
         for pid in driver_pids():
             try:
                 os.kill(pid, signal.SIGSTOP)
                 stopped.add(pid)
             except OSError:
                 pass
-    elif free > 10.0 and stopped:
+    # adopt externally-stopped drivers (e.g. stopped before a supervisor restart)
+    for pid in stopped_driver_pids():
+        stopped.add(pid)
+    if stopped and stopped_since is None:
+        stopped_since = time.time()
+    if stopped and free < 4.0:
+        pass
+    elif stopped and (free > 6.0 or (stopped_since and time.time() - stopped_since > 900)):
+        # resume on headroom, or unconditionally after 15 minutes stopped: with
+        # drivers frozen no new compressible data appears, so a pure pressure
+        # threshold can deadlock the campaign
         for pid in list(stopped):
             try:
                 os.kill(pid, signal.SIGCONT)
             except OSError:
                 pass
             stopped.discard(pid)
+        if not stopped:
+            stopped_since = None
 
 
 def supervise_shards():

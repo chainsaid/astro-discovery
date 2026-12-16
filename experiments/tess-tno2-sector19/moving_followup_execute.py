@@ -151,7 +151,14 @@ def acquire_window(window, epoch_label, output_root, sector, size_px, available_
     inputs = acquisition_inputs(window, epoch_label, size_px)
     if not acquisition_matches(sidecar_path, inputs, sector, fits_path):
         if fits_path.exists():
-            raise RuntimeError(f"existing followup cutout does not match current planned inputs: {fits_path}")
+            # stale cutout (e.g. plan refined by response-driven replanning): the plan
+            # is the source of truth, so re-acquire rather than reuse or deadlock
+            fits_path.unlink()
+            gz = fits_path.with_name(fits_path.name + ".gz")
+            if gz.exists():
+                gz.unlink()
+            if sidecar_path.exists():
+                sidecar_path.unlink()
         from astro_discovery.mining.tesscut import acquire_tess_cutout  # noqa: PLC0415
 
         acquire_tess_cutout(

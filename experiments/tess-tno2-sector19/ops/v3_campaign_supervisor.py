@@ -195,7 +195,7 @@ def free_disk_pressure():
     now = time.time()
     for fits in CAMPAIGN.glob("field-*/followup-batch-*/**/cutout.fits"):
         try:
-            if now - fits.stat().st_mtime < 600:
+            if now - fits.stat().st_mtime < 180:
                 continue
             subprocess.run(["gzip", "-1", "-f", str(fits)], capture_output=True, timeout=300)
         except OSError:

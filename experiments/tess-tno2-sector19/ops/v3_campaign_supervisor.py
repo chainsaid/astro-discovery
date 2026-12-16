@@ -102,24 +102,34 @@ def sweep_tmpfiles():
             pass
 
 
+def field_terminal(field_dir):
+    outcome = field_dir / "campaign-outcome.json"
+    if not outcome.is_file():
+        return False
+    try:
+        d = json.loads(outcome.read_text())
+    except Exception:
+        return False
+    for e in d.get("epoch_campaigns", []):
+        for c in e.get("candidate_outcomes", []):
+            if "error" in str(c.get("status", "")):
+                return False
+    return True
+
+
 def free_disk_pressure():
     avail = shutil.disk_usage("/").free / 1e9
-    if avail > 12:
-        return avail
-    # free fits inside completed batch dirs of terminal candidates, largest first
-    candidates = []
-    for fits in CAMPAIGN.glob("field-*/followup-batch-*/**/*.fits"):
-        try:
-            candidates.append((fits.stat().st_size, fits))
-        except OSError:
-            pass
-    for size, fits in sorted(candidates, reverse=True)[:40]:
-        try:
-            fits.unlink()
-        except OSError:
-            pass
-        if shutil.disk_usage("/").free / 1e9 > 14:
-            break
+    # gzip-compress batch window fits in fields whose outcomes are terminal:
+    # exact bytes are preserved (unlike unlinking) at ~40% of the size, and
+    # terminal candidates are never reprocessed, so the cache is cold anyway
+    for field_dir in sorted(CAMPAIGN.glob("field-*")):
+        if not field_terminal(field_dir):
+            continue
+        for fits in field_dir.glob("followup-batch-*/**/*.fits"):
+            try:
+                subprocess.run(["gzip", "-1", "-f", str(fits)], capture_output=True, timeout=300)
+            except OSError:
+                pass
     return avail
 
 

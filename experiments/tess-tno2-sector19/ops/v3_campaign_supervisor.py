@@ -54,6 +54,47 @@ def shard_running(idx):
     return count > 0
 
 
+
+def driver_pids():
+    pids = []
+    for pid in (p for p in os.listdir("/proc") if p.isdigit()):
+        try:
+            cmdline = open(f"/proc/{pid}/cmdline", "rb").read().decode(errors="ignore")
+            if "mining_pilot_v3b_campaign.py" not in cmdline or "python" not in cmdline:
+                continue
+            state = open(f"/proc/{pid}/stat").read().split()[2]
+            if state != "Z":
+                pids.append(int(pid))
+        except (OSError, IndexError):
+            pass
+    return pids
+
+
+stopped = set()
+
+
+def throttle_drivers():
+    """Stop campaign drivers when disk pressure is critical so compression can
+    catch up; resume once headroom is restored. Prevents the disk-full cascade
+    that otherwise aborts every in-flight download, scan, and batch at once."""
+    global stopped
+    free = shutil.disk_usage("/").free / 1e9
+    if free < 4.0:
+        for pid in driver_pids():
+            try:
+                os.kill(pid, signal.SIGSTOP)
+                stopped.add(pid)
+            except OSError:
+                pass
+    elif free > 10.0 and stopped:
+        for pid in list(stopped):
+            try:
+                os.kill(pid, signal.SIGCONT)
+            except OSError:
+                pass
+            stopped.discard(pid)
+
+
 def supervise_shards():
     for idx in range(SHARDS):
         if shard_running(idx):
@@ -151,6 +192,7 @@ def main():
     print("supervisor up", flush=True)
     while True:
         try:
+            throttle_drivers()
             supervise_shards()
             compress_scanned_fits()
             sweep_tmpfiles()

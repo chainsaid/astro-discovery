@@ -29,7 +29,7 @@ CAMPAIGN = ROOT / "campaign-newfields"
 PY = "/home/ubuntu/repos/astro-discovery/.venv/bin/python"
 OPS = EXP / "ops"
 CYCLE = 180
-SHARDS = 3
+SHARDS = 1
 
 children = {}
 

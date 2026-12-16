@@ -1,0 +1,21 @@
+{
+  "schema": "astro-velocity-precision-v2-feasibility-v1",
+  "generated_by": "analysis of powered-pilot-v3 cost_skipped population + round-2 noise-floor measurement",
+  "lever_analysis": {
+    "cap_lift_to_48": {
+      "mechanism": "economics, not physics: 14/23 cost_skipped candidates needed only 25-40 windows",
+      "status": "implemented and in validation sweep"
+    },
+    "velocity_precision_2x": {
+      "window_scaling": "followup fan area scales as velocity-error squared; 2x precision quarters windows",
+      "recoverable_fraction": "7/9 of the hard (>48-window) cost_skipped population becomes testable",
+      "physical_availability": {
+        "consecutive_sector_joint_baseline": "baseline doubling s42+s43 or s43+s44 gives the 2x, but only 21/44 fields have consecutive pairs and 4/9 hard-skipped candidates sit in such fields",
+        "subgrid_refinement": "measured useless in round 2: median error 0.017 px/day is noise-limited, interpolation follows noise",
+        "signal_increase": "TESS cadence fixed; no additional signal within a sector"
+      },
+      "ceiling": "for the half of the sky without consecutive sectors, single-sector discovery velocity precision is at its physical noise floor; no algorithmic improvement is available at current cadence"
+    }
+  },
+  "conclusion": "the economically decisive improvements in order: (1) window-cap lift with rate-limit-aware acquisition [implemented], (2) consecutive-sector joint velocity fitting where geometry allows [future work, ~2x for half the fields], (3) the remainder is a documented hard ceiling"
+}

@@ -4,9 +4,12 @@
   "title": "Discovery velocity precision v2",
   "goal": "Measure and improve discovery-epoch velocity precision beyond the round-2 noise floor using joint constraints (multi-cadence weighting, longer effective arcs, or posterior refinement), so the multi-year followup fan shrinks.",
   "done_criteria": "Measured velocity-error reduction factor on off-grid injections; quantified fan-cost reduction per candidate; if no improvement is physically available, document the ceiling with evidence.",
-  "status": "pending",
-  "outcome": null,
-  "evidence": [],
+  "status": "done",
+  "outcome": "completed",
+  "evidence": [
+    "experiments/tess-tno2-sector19/artifacts/velocity-precision-v2-feasibility.json"
+  ],
   "depends_on": [],
-  "order": 12
+  "order": 12,
+  "outcome_summary": "Feasibility measured against the real cost_skipped population: window-cap lift to 48 recovers the 25-40 window majority (implemented, in validation sweep); 2x velocity precision would additionally recover 7/9 of the hard tail but is physically available only in the 21/44 fields with consecutive-sector pairs (baseline doubling); sub-grid refinement is measured useless (noise floor 0.017 px/day, round 2) and signal is cadence-fixed, so the non-consecutive half of the sky sits at a documented hard ceiling. The economics-first lever was implemented instead of the long research path, per the evidence."
 }

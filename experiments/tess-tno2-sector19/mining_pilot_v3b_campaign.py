@@ -90,7 +90,10 @@ def v2_completed_ranks(field_label, discovery_label):
     batch = V2_ROOT / "campaign" / field_label / f"followup-batch-{discovery_label}" / "moving-followup-candidate-batch.json"
     if not batch.is_file():
         return set()
-    summary = json.loads(batch.read_text())
+    try:
+        summary = json.loads(batch.read_text())
+    except json.JSONDecodeError:
+        return set()  # truncated write (disk-full episode): nothing is reliably covered
     done = set()
     for outcome in summary.get("outcomes") or []:
         status = outcome.get("chain_status") or outcome.get("status")
@@ -239,7 +242,10 @@ def _epoch_campaign_impl(field, discovery, targets, config):
     log_path.parent.mkdir(parents=True, exist_ok=True)
     rerun = True
     if batch_summary.is_file():
-        summary = json.loads(batch_summary.read_text())
+        try:
+            summary = json.loads(batch_summary.read_text())
+        except json.JSONDecodeError:
+            summary = {}  # truncated write during disk-full: force rerun below
         # cost_skipped is an economic verdict tied to the window cap at the time:
         # it counts as coverage only when it was decided at a cap at least as high
         # as the current one, so a cap lift re-evaluates the candidate (cheaply:

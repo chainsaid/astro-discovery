@@ -35,21 +35,21 @@ children = {}
 
 
 def shard_running(idx):
-    for pid, meta in list(children.items()):
-        if meta == idx and os.path.exists(f"/proc/{pid}"):
-            return True
-    # also count foreign processes from earlier daemon generations
-    try:
-        out = subprocess.run(["pgrep", "-f", "mining_pilot_v3b_campaign"], capture_output=True, text=True).stdout.split()
-    except Exception:
-        out = []
+    # count python driver processes only: pgrep -f matches wrapper shells whose
+    # cmdline merely mentions the script name, which deadlocks supervision
     count = 0
-    for pid in out:
+    for pid in (p for p in os.listdir("/proc") if p.isdigit()):
         try:
+            cmdline = open(f"/proc/{pid}/cmdline", "rb").read().decode(errors="ignore")
+            if "mining_pilot_v3b_campaign.py" not in cmdline or "python" not in cmdline:
+                continue
+            state = open(f"/proc/{pid}/stat").read().split()[2]
+            if state == "Z":
+                continue
             env = open(f"/proc/{pid}/environ", "rb").read().decode(errors="ignore")
             if f"V3B_SHARD_INDEX={idx}" in env:
                 count += 1
-        except OSError:
+        except (OSError, IndexError):
             pass
     return count > 0
 

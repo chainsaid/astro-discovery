@@ -85,6 +85,12 @@ def scan_metrics_for(field_dir, label):
     return path if path.is_file() else None
 
 
+def atomic_write_json(path, payload, indent=2):
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_text(json.dumps(payload, indent=indent, sort_keys=True) + "\n")
+    tmp.replace(path)
+
+
 def v2_completed_ranks(field_label, discovery_label):
     """Ranks already processed by the v2 campaign for this field/epoch."""
     batch = V2_ROOT / "campaign" / field_label / f"followup-batch-{discovery_label}" / "moving-followup-candidate-batch.json"
@@ -358,7 +364,7 @@ def main():
         result["runtime_seconds"] = round(time.time() - started, 1)
         out_path.parent.mkdir(parents=True, exist_ok=True)
         if result["status"] != "scans_incomplete":
-            out_path.write_text(json.dumps(result, indent=2, sort_keys=True) + "\n")
+            atomic_write_json(out_path, result)
         results.append(result)
         print(f"{field['label']}: {result['status']}", flush=True)
     # shards process disjoint field subsets but share one summary: merge every
@@ -380,7 +386,7 @@ def main():
         "fields": all_rows,
         "status_counts": {status: sum(1 for r in all_rows if r["status"] == status) for status in sorted({r["status"] for r in all_rows})},
     }
-    (CAMPAIGN_ROOT / "campaign-summary.json").write_text(json.dumps(summary, indent=2, sort_keys=True) + "\n")
+    atomic_write_json(CAMPAIGN_ROOT / "campaign-summary.json", summary)
     print(json.dumps(summary["status_counts"], sort_keys=True))
 
 

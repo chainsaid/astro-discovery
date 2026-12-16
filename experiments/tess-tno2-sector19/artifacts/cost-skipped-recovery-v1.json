@@ -1,0 +1,56 @@
+{
+  "schema": "astro-cost-skipped-recovery-v1",
+  "generated_by": "round-3 cost-skipped-recovery investigation",
+  "fan_window_counts": {
+    "population": [
+      {
+        "field": "field-019",
+        "rank": 1,
+        "windows": 165
+      },
+      {
+        "field": "field-020",
+        "rank": 1,
+        "windows": 55
+      },
+      {
+        "field": "field-020",
+        "rank": 2,
+        "windows": 55
+      },
+      {
+        "field": "field-023",
+        "rank": 1,
+        "windows": 57
+      },
+      {
+        "field": "field-023",
+        "rank": 2,
+        "windows": 50
+      },
+      {
+        "field": "field-029",
+        "rank": 3,
+        "windows": 902
+      },
+      {
+        "field": "field-031",
+        "rank": 1,
+        "windows": 63
+      }
+    ],
+    "note": "window_count is cap-independent fan geometry; every cost_skipped candidate in the v3 population exceeds even the doubled cap of 48"
+  },
+  "byte_economics": {
+    "window_volume": "followup windows are full-frame 85x85 TESScut cutouts, ~0.2-1.5 GB each depending on sector cadence (measured: 178MB in s12-era sectors, 1.5GB in extended-mission s85)",
+    "fan_volume_estimate": "a 50-window fan is 10-75 GB of downloads plus 50 full-frame GPU scans; the 902-window fan of field-029 rank-3 is physically untestable in this architecture",
+    "cap48_experiment": "the round-3 cap lift 24->48 was implemented, validated in acquisition, then reversed after measuring the byte volume: no candidate in the population has a fan in the recovery range 25-48 anyway (minimum is 50), so the lift would have recovered zero candidates at 2-4x the disk/bandwidth cost",
+    "decision": "cap restored to 24; the population is documented untestable rather than confirmed"
+  },
+  "untestable_documentation": "every cost_skipped candidate has quantified fan size above; all exceed 48 windows; the cap-lift recovery path is empty for this population",
+  "real_recovery_paths": {
+    "consecutive_sector_joint_velocity": "2x velocity precision quarters fan area; 7/9 of the hard population becomes testable where consecutive-sector geometry exists (velocity-precision-v2 feasibility artifact)",
+    "right_sized_windows": "windows are hardcoded 85px full frames; sizing them to actual position uncertainty would cut volume per window several-fold and is the cheapest architectural fix (future work)",
+    "physical_ceiling": "for sky without consecutive sectors, single-sector velocity precision is at the noise floor; part of the population is untestable in principle at current cadence"
+  }
+}

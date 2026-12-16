@@ -200,6 +200,17 @@ def free_disk_pressure():
             subprocess.run(["gzip", "-1", "-f", str(fits)], capture_output=True, timeout=300)
         except OSError:
             pass
+    # terminal fields never reprocess their candidates: even the compressed
+    # window archives are dead weight on a disk this small. The acquisition
+    # sidecars survive, so a forced rerun simply re-downloads (correct, if slow)
+    for field_dir in sorted(CAMPAIGN.glob("field-*")):
+        if not field_terminal(field_dir):
+            continue
+        for fits in field_dir.glob("followup-batch-*/**/cutout.fits*"):
+            try:
+                fits.unlink()
+            except OSError:
+                pass
     return avail
 
 

@@ -99,19 +99,34 @@ def acquire_tess_cutout(ra_deg: float, dec_deg: float, size, sector: int, out: s
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
     import time as _time
+    # MAST rate-limits parallel cutout campaigns (HTTP 429): serialize downloads
+    # machine-wide through a file lock so concurrent campaigns/batches cannot
+    # hammer the service, with a small inter-download courtesy gap.
+    import fcntl as _fcntl
+    lock_path = Path("/tmp/tesscut-download-serializer.lock")
     last_exc = None
-    for attempt in range(3):
+    for attempt in range(4):
         try:
-            with tempfile.TemporaryDirectory(prefix=".tesscut-download-", dir=out.parent) as download_dir:
-                download = Tesscut.download_cutouts(
-                    coordinates=coordinates,
-                    size=normalize_tesscut_size(size),
-                    sector=int(sector),
-                    path=download_dir,
-                )
-                return materialize_tesscut_download(download, out)
+            with open(lock_path, "w") as lock:
+                _fcntl.flock(lock, _fcntl.LOCK_EX)
+                try:
+                    with tempfile.TemporaryDirectory(prefix=".tesscut-download-", dir=out.parent) as download_dir:
+                        download = Tesscut.download_cutouts(
+                            coordinates=coordinates,
+                            size=normalize_tesscut_size(size),
+                            sector=int(sector),
+                            path=download_dir,
+                        )
+                        result = materialize_tesscut_download(download, out)
+                    _time.sleep(2)
+                    return result
+                finally:
+                    try:
+                        _fcntl.flock(lock, _fcntl.LOCK_UN)
+                    except OSError:
+                        pass
         except Exception as exc:  # MAST downloads are flaky under load; retry before failing the window
             last_exc = exc
-            if attempt < 2:
+            if attempt < 3:
                 _time.sleep(20 * (attempt + 1))
     raise last_exc

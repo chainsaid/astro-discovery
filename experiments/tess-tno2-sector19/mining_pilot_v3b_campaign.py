@@ -240,10 +240,15 @@ def _epoch_campaign_impl(field, discovery, targets, config):
     rerun = True
     if batch_summary.is_file():
         summary = json.loads(batch_summary.read_text())
+        # cost_skipped is an economic verdict tied to the window cap at the time:
+        # it must not count as coverage, or a later cap lift can never re-evaluate
+        # the candidate. Re-evaluation is cheap because the skip decision happens
+        # before any window acquisition.
         covered = {
             int(o.get("candidate_rank"))
             for o in summary.get("outcomes") or []
             if "error" not in str(o.get("chain_status") or o.get("status") or "")
+            and "cost_skipped" not in str(o.get("chain_status") or o.get("status") or "")
         }
         # ranks index into the scan's candidate list: after a provenance-healing
         # rescan the same rank can be a different candidate, so cached outcomes

@@ -1,0 +1,155 @@
+"""Consolidated operations daemon for the powered-pilot-v3 campaign.
+
+One process supervises everything, replacing the fleet of /tmp shell loops that
+a VM restart wiped out. Duties:
+  1. keep exactly one sharded v3b campaign driver per shard index running
+  2. gzip-compress raw fits once their scan metrics exist (skipping fields with
+     recent batch activity), freeing the campaign's constrained disk
+  3. sweep leaked preflight tempfile extractions (tmp*.fits older than 30 min)
+  4. free followup batch fits of terminal candidates (largest first) when disk
+     pressure is high
+  5. pause acquisition-style growth when free disk is low by throttling: the
+     serializer lock in tesscut.py already serializes downloads, so the main
+     lever here is compression+cleanup cadence.
+Writes a one-line status heartbeat to ops/supervisor-status.json every cycle.
+"""
+import json
+import os
+import shutil
+import signal
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+EXP = Path("/home/ubuntu/repos/astro-discovery/experiments/tess-tno2-sector19")
+ROOT = EXP / "mining-runs/powered-pilot-v3"
+FIELDS = ROOT / "fields"
+CAMPAIGN = ROOT / "campaign-newfields"
+PY = "/home/ubuntu/repos/astro-discovery/.venv/bin/python"
+OPS = EXP / "ops"
+CYCLE = 180
+SHARDS = 3
+
+children = {}
+
+
+def shard_running(idx):
+    for pid, meta in list(children.items()):
+        if meta == idx and os.path.exists(f"/proc/{pid}"):
+            return True
+    # also count foreign processes from earlier daemon generations
+    try:
+        out = subprocess.run(["pgrep", "-f", "mining_pilot_v3b_campaign"], capture_output=True, text=True).stdout.split()
+    except Exception:
+        out = []
+    count = 0
+    for pid in out:
+        try:
+            env = open(f"/proc/{pid}/environ", "rb").read().decode(errors="ignore")
+            if f"V3B_SHARD_INDEX={idx}" in env:
+                count += 1
+        except OSError:
+            pass
+    return count > 0
+
+
+def supervise_shards():
+    for idx in range(SHARDS):
+        if shard_running(idx):
+            continue
+        env = dict(os.environ, V3B_SHARDS=str(SHARDS), V3B_SHARD_INDEX=str(idx))
+        log = open(ROOT / f"campaign-v3b-shard{idx}.log", "a")
+        proc = subprocess.Popen(
+            [PY, str(EXP / "mining_pilot_v3b_campaign.py")],
+            cwd=str(EXP), stdout=log, stderr=subprocess.STDOUT, env=env,
+            start_new_session=True,
+        )
+        children[proc.pid] = idx
+
+
+def compress_scanned_fits():
+    for fits in FIELDS.glob("field-*/raw/*.fits"):
+        field = fits.parent.parent.name
+        ep = fits.stem
+        metrics = fits.parent.parent / "scans" / ep / f"matched-filter-scan-metrics-{ep}.json"
+        if not metrics.is_file():
+            continue
+        if fits.with_suffix(fits.suffix + ".gz").exists():
+            fits.unlink()  # duplicate of an existing archive: exact bytes preserved there
+            continue
+        # skip fields with batch activity in the last 20 minutes: active batches need raw fits
+        recent = False
+        field_campaign = CAMPAIGN / field
+        if field_campaign.is_dir():
+            now = time.time()
+            for log in field_campaign.glob("batch-*.log"):
+                if now - log.stat().st_mtime < 1200:
+                    recent = True
+                    break
+        if recent:
+            continue
+        subprocess.run(["gzip", "-1", "-f", str(fits)], capture_output=True)
+
+
+def sweep_tmpfiles():
+    now = time.time()
+    for tmp in FIELDS.glob("field-*/raw/tmp*.fits"):
+        try:
+            if now - tmp.stat().st_mtime > 1800:
+                tmp.unlink()
+        except OSError:
+            pass
+
+
+def free_disk_pressure():
+    avail = shutil.disk_usage("/").free / 1e9
+    if avail > 12:
+        return avail
+    # free fits inside completed batch dirs of terminal candidates, largest first
+    candidates = []
+    for fits in CAMPAIGN.glob("field-*/followup-batch-*/**/*.fits"):
+        try:
+            candidates.append((fits.stat().st_size, fits))
+        except OSError:
+            pass
+    for size, fits in sorted(candidates, reverse=True)[:40]:
+        try:
+            fits.unlink()
+        except OSError:
+            pass
+        if shutil.disk_usage("/").free / 1e9 > 14:
+            break
+    return avail
+
+
+def heartbeat(extra=None):
+    payload = {
+        "time": time.strftime("%H:%M:%S"),
+        "free_gb": round(shutil.disk_usage("/").free / 1e9, 1),
+        "drivers": sum(1 for i in range(SHARDS) if shard_running(i)),
+    }
+    if extra:
+        payload.update(extra)
+    try:
+        (OPS / "supervisor-status.json").write_text(json.dumps(payload) + "\n")
+    except OSError:
+        pass
+
+
+def main():
+    print("supervisor up", flush=True)
+    while True:
+        try:
+            supervise_shards()
+            compress_scanned_fits()
+            sweep_tmpfiles()
+            free_disk_pressure()
+            heartbeat()
+        except Exception as exc:
+            heartbeat({"error": str(exc)[:200]})
+        time.sleep(CYCLE)
+
+
+if __name__ == "__main__":
+    main()

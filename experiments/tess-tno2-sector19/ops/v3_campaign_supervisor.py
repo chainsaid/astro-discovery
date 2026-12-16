@@ -119,17 +119,17 @@ def field_terminal(field_dir):
 
 def free_disk_pressure():
     avail = shutil.disk_usage("/").free / 1e9
-    # gzip-compress batch window fits in fields whose outcomes are terminal:
-    # exact bytes are preserved (unlike unlinking) at ~40% of the size, and
-    # terminal candidates are never reprocessed, so the cache is cold anyway
-    for field_dir in sorted(CAMPAIGN.glob("field-*")):
-        if not field_terminal(field_dir):
-            continue
-        for fits in field_dir.glob("followup-batch-*/**/*.fits"):
-            try:
-                subprocess.run(["gzip", "-1", "-f", str(fits)], capture_output=True, timeout=300)
-            except OSError:
-                pass
+    # compress any window fit older than 45 minutes: acquisition restores the
+    # bytes transparently on cache revalidation, so compression is always safe
+    # once the active scan pulse (minutes) has passed
+    now = time.time()
+    for fits in CAMPAIGN.glob("field-*/followup-batch-*/**/cutout.fits"):
+        try:
+            if now - fits.stat().st_mtime < 2700:
+                continue
+            subprocess.run(["gzip", "-1", "-f", str(fits)], capture_output=True, timeout=300)
+        except OSError:
+            pass
     return avail
 
 

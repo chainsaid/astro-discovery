@@ -241,14 +241,23 @@ def _epoch_campaign_impl(field, discovery, targets, config):
     if batch_summary.is_file():
         summary = json.loads(batch_summary.read_text())
         # cost_skipped is an economic verdict tied to the window cap at the time:
-        # it must not count as coverage, or a later cap lift can never re-evaluate
-        # the candidate. Re-evaluation is cheap because the skip decision happens
-        # before any window acquisition.
+        # it counts as coverage only when it was decided at a cap at least as high
+        # as the current one, so a cap lift re-evaluates the candidate (cheaply:
+        # the skip decision happens before any window acquisition) without
+        # re-running it forever at an unchanged cap
+        def _covered(outcome):
+            status = str(outcome.get("chain_status") or outcome.get("status") or "")
+            if "error" in status:
+                return False
+            if "cost_skipped" not in status:
+                return True
+            import re as _re
+            m = _re.search(r"limit (\d+)", str(outcome.get("reason") or ""))
+            return m is not None and int(m.group(1)) >= MAX_WINDOWS
         covered = {
             int(o.get("candidate_rank"))
             for o in summary.get("outcomes") or []
-            if "error" not in str(o.get("chain_status") or o.get("status") or "")
-            and "cost_skipped" not in str(o.get("chain_status") or o.get("status") or "")
+            if _covered(o)
         }
         # ranks index into the scan's candidate list: after a provenance-healing
         # rescan the same rank can be a different candidate, so cached outcomes

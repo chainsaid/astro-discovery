@@ -33,7 +33,7 @@ PATCHED_ROOT = EXPERIMENT_DIR / "mining-runs" / "powered-pilot-v3" / "patched-sc
 PYTHON = EXPERIMENT_DIR.parent.parent / ".venv/bin/python"
 CHI2_THRESHOLD = 4.0
 MAX_CANDIDATES = 3
-MAX_WINDOWS = 48
+MAX_WINDOWS = 24
 
 
 def verdict_passes(calib, chi2_threshold):

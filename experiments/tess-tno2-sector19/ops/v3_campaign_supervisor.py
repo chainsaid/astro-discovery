@@ -232,6 +232,15 @@ def heartbeat(extra=None):
 
 
 def main():
+    # singleton: duplicate supervisors spawn duplicate drivers (restart storms did
+    # this repeatedly); a flock makes the second instance exit instead
+    import fcntl
+    lockfd = open("/tmp/v3-campaign-supervisor.lock", "w")
+    try:
+        fcntl.flock(lockfd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        print("another supervisor holds the lock; exiting", flush=True)
+        return
     print("supervisor up", flush=True)
     while True:
         try:

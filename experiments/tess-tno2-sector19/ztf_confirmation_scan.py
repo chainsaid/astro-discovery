@@ -202,6 +202,25 @@ def main():
     cd_inverse = ZTF_CD_INVERSE
     controls = control_offsets_pixel()
 
+    def measure_frame_flux(data, x, y):
+        """NaN-safe aperture photometry at (x, y): aperture r=3 minus annulus-median,
+        in units of annulus noise sigma. None when off-array or too few valid pixels."""
+        h, w = data.shape
+        if x < 12 or y < 12 or x >= w - 12 or y >= h - 12:
+            return None
+        yy, xx = np.indices(data.shape)
+        r2 = (xx - x) ** 2 + (yy - y) ** 2
+        ap = r2 <= 9.0
+        ann = (r2 >= 64.0) & (r2 <= 144.0)
+        if np.count_nonzero(ap & np.isfinite(data)) < 20 or np.count_nonzero(ann & np.isfinite(data)) < 50:
+            return None
+        ann_vals = data[ann & np.isfinite(data)]
+        bg = float(np.median(ann_vals))
+        sigma = float(np.std(ann_vals))
+        if not np.isfinite(sigma) or sigma <= 0:
+            return None
+        return float(np.nansum(data[ap] - bg)) / sigma
+
     def scan_trial(trial, with_controls=True):
         dx = []
         dy = []
@@ -218,6 +237,33 @@ def main():
             dy.append(row["anchor_y"] + oy + row["pad_y"] - cy)
         stacked = moving_frame_stack(clipped, inverse_variance, np.array(dx), np.array(dy), subpixel=True)
         target = centered_detection_score(stacked, subpixel_center=True)
+        # production gate 1 (falsification-forged): per-frame flux consistency. A real
+        # moving object keeps constant brightness across frames; a bright-star artifact
+        # concentrates everything in one frame. top_flux_share = max single-frame
+        # positive flux / total positive flux; artifacts approach 1.0, real objects
+        # spread over the exposure count.
+        frame_fluxes = []
+        for i, row in enumerate(final_rows):
+            # dx/dy are defined as object-pixel minus canvas center, so the object's
+            # pixel in the padded canvas is simply dx + center
+            obj_x = dx[i] + (cube.shape[2] - 1) / 2.0
+            obj_y = dy[i] + (cube.shape[1] - 1) / 2.0
+            frame_fluxes.append(measure_frame_flux(arrays[i], obj_x, obj_y))
+        positive = [f for f in frame_fluxes if f is not None and f > 0]
+        n_measured = sum(1 for f in frame_fluxes if f is not None)
+        total_pos = float(sum(positive))
+        top_share = float(max(positive) / total_pos) if positive and total_pos > 0 else None
+        n_significant = sum(1 for f in positive if f > 3.0)
+        consistency = {
+            "frame_fluxes_sigma": [None if f is None else round(float(f), 2) for f in frame_fluxes],
+            "frames_measured": n_measured,
+            "frames_positive_gt3sigma": n_significant,
+            "top_flux_share": top_share,
+            # heuristic pre-injection-calibration gate: real object over ~15-20 frames
+            # has top share ~0.05-0.2; the falsified artifact measured 0.96
+            "consistent": bool(top_share is not None and top_share < 0.5 and n_significant >= 3),
+        }
+        target["consistency"] = consistency
         control_max = 0.0
         control_scores = []
         for ctl in (controls[:12] if with_controls else []):

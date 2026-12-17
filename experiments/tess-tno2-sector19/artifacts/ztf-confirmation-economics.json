@@ -1,0 +1,1841 @@
+{
+  "schema": "ztf-confirmation-economics-v1",
+  "summary": {
+    "candidates_measured": 59,
+    "median_driver_fan_area_deg2": 2.9254,
+    "median_fan_in_arcsec": 6157.0,
+    "pixel_volume_ratio_ztf_vs_tess_per_unit_sky": 445.2,
+    "key_comparison": "same sky region: ZTF scans it with 445x more pixels but at ~1/25th the pixel cost per exposure-scan (GPU shift-stack cost is per-pixel comparable; the win is download economics + depth + astrometric precision, and no 85px full-frame minimum)"
+  },
+  "rows": [
+    {
+      "field": "field-001",
+      "batch": "followup-batch-s42",
+      "rank": "candidate-rank-3",
+      "total_windows": 13,
+      "per_epoch": {
+        "s43": {
+          "windows": 1,
+          "fan_area_deg2": 0.2216
+        },
+        "s71": {
+          "windows": 12,
+          "fan_area_deg2": 2.6586
+        }
+      },
+      "driver_fan_area_deg2": 2.6586,
+      "driver_fan_ztf_pixels": 34455456,
+      "driver_fan_tess_pixels": 77391,
+      "ztf_cost": {
+        "scan_pixels_per_epoch": 34455456,
+        "scan_pixels_season_total": 344554560,
+        "cutout_download_mb": 1378.2,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+      },
+      "tess_cost_measured": {
+        "windows": 13,
+        "download_gb": 6.5,
+        "scan_hours": 2.6
+      }
+    },
+    {
+      "field": "field-004",
+      "batch": "followup-batch-s43",
+      "rank": "candidate-rank-4",
+      "total_windows": 5,
+      "per_epoch": {
+        "s44": {
+          "windows": 1,
+          "fan_area_deg2": 0.2422
+        },
+        "s71": {
+          "windows": 4,
+          "fan_area_deg2": 0.9689
+        }
+      },
+      "driver_fan_area_deg2": 0.9689,
+      "driver_fan_ztf_pixels": 12556944,
+      "driver_fan_tess_pixels": 28204,
+      "ztf_cost": {
+        "scan_pixels_per_epoch": 12556944,
+        "scan_pixels_season_total": 125569440,
+        "cutout_download_mb": 502.3,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+      },
+      "tess_cost_measured": {
+        "windows": 5,
+        "download_gb": 2.5,
+        "scan_hours": 1.0
+      }
+    },
+    {
+      "field": "field-004",
+      "batch": "followup-batch-s44",
+      "rank": "candidate-rank-3",
+      "total_windows": 9,
+      "per_epoch": {
+        "s43": {
+          "windows": 1,
+          "fan_area_deg2": 0.2254
+        },
+        "s71": {
+          "windows": 8,
+          "fan_area_deg2": 1.8028
+        }
+      },
+      "driver_fan_area_deg2": 1.8028,
+      "driver_fan_ztf_pixels": 23364288,
+      "driver_fan_tess_pixels": 52479,
+      "ztf_cost": {
+        "scan_pixels_per_epoch": 23364288,
+        "scan_pixels_season_total": 233642880,
+        "cutout_download_mb": 934.6,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+      },
+      "tess_cost_measured": {
+        "windows": 9,
+        "download_gb": 4.5,
+        "scan_hours": 1.8
+      }
+    },
+    {
+      "field": "field-004",
+      "batch": "followup-batch-s44",
+      "rank": "candidate-rank-4",
+      "total_windows": 33,
+      "per_epoch": {
+        "s43": {
+          "windows": 1,
+          "fan_area_deg2": 0.2254
+        },
+        "s71": {
+          "windows": 32,
+          "fan_area_deg2": 7.2113
+        }
+      },
+      "driver_fan_area_deg2": 7.2113,
+      "driver_fan_ztf_pixels": 93458448,
+      "driver_fan_tess_pixels": 209919,
+      "ztf_cost": {
+        "scan_pixels_per_epoch": 93458448,
+        "scan_pixels_season_total": 934584480,
+        "cutout_download_mb": 3738.3,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+      },
+      "tess_cost_measured": {
+        "windows": 33,
+        "download_gb": 16.5,
+        "scan_hours": 6.6
+      }
+    },
+    {
+      "field": "field-004",
+      "batch": "followup-batch-s71",
+      "rank": "candidate-rank-1",
+      "total_windows": 16,
+      "per_epoch": {
+        "s43": {
+          "windows": 8,
+          "fan_area_deg2": 1.9727
+        },
+        "s44": {
+          "windows": 8,
+          "fan_area_deg2": 1.9727
+        }
+      },
+      "driver_fan_area_deg2": 1.9727,
+      "driver_fan_ztf_pixels": 25566192,
+      "driver_fan_tess_pixels": 57425,
+      "ztf_cost": {
+        "scan_pixels_per_epoch": 25566192,
+        "scan_pixels_season_total": 255661920,
+        "cutout_download_mb": 1022.6,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+      },
+      "tess_cost_measured": {
+        "windows": 16,
+        "download_gb": 8.0,
+        "scan_hours": 3.2
+      }
+    },
+    {
+      "field": "field-007",
+      "batch": "followup-batch-s43",
+      "rank": "candidate-rank-1",
+      "total_windows": 25,
+      "per_epoch": {
+        "s45": {
+          "windows": 1,
+          "fan_area_deg2": 0.2387
+        },
+        "s71": {
+          "windows": 24,
+          "fan_area_deg2": 5.7279
+        }
+      },
+      "driver_fan_area_deg2": 5.7279,
+      "driver_fan_ztf_pixels": 74233584,
+      "driver_fan_tess_pixels": 166738,
+      "ztf_cost": {
+        "scan_pixels_per_epoch": 74233584,
+        "scan_pixels_season_total": 742335840,
+        "cutout_download_mb": 2969.3,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+      },
+      "tess_cost_measured": {
+        "windows": 25,
+        "download_gb": 12.5,
+        "scan_hours": 5.0
+      }
+    },
+    {
+      "field": "field-007",
+      "batch": "followup-batch-s45",
+      "rank": "candidate-rank-1",
+      "total_windows": 3,
+      "per_epoch": {
+        "s43": {
+          "windows": 1,
+          "fan_area_deg2": 0.2293
+        },
+        "s71": {
+          "windows": 2,
+          "fan_area_deg2": 0.4586
+        }
+      },
+      "driver_fan_area_deg2": 0.4586,
+      "driver_fan_ztf_pixels": 5943456,
+      "driver_fan_tess_pixels": 13349,
+      "ztf_cost": {
+        "scan_pixels_per_epoch": 5943456,
+        "scan_pixels_season_total": 59434560,
+        "cutout_download_mb": 237.7,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+      },
+      "tess_cost_measured": {
+        "windows": 3,
+        "download_gb": 1.5,
+        "scan_hours": 0.6
+      }
+    },
+    {
+      "field": "field-007",
+      "batch": "followup-batch-s45",
+      "rank": "candidate-rank-2",
+      "total_windows": 7,
+      "per_epoch": {
+        "s43": {
+          "windows": 1,
+          "fan_area_deg2": 0.2293
+        },
+        "s71": {
+          "windows": 6,
+          "fan_area_deg2": 1.3758
+        }
+      },
+      "driver_fan_area_deg2": 1.3758,
+      "driver_fan_ztf_pixels": 17830368,
+      "driver_fan_tess_pixels": 40049,
+      "ztf_cost": {
+        "scan_pixels_per_epoch": 17830368,
+        "scan_pixels_season_total": 178303680,
+        "cutout_download_mb": 713.2,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+      },
+      "tess_cost_measured": {
+        "windows": 7,
+        "download_gb": 3.5,
+        "scan_hours": 1.4
+      }
+    },
+    {
+      "field": "field-007",
+      "batch": "followup-batch-s71",
+      "rank": "candidate-rank-1",
+      "total_windows": 20,
+      "per_epoch": {
+        "s43": {
+          "windows": 10,
+          "fan_area_deg2": 2.3563
+        },
+        "s45": {
+          "windows": 10,
+          "fan_area_deg2": 2.3563
+        }
+      },
+      "driver_fan_area_deg2": 2.3563,
+      "driver_fan_ztf_pixels": 30537648,
+      "driver_fan_tess_pixels": 68591,
+      "ztf_cost": {
+        "scan_pixels_per_epoch": 30537648,
+        "scan_pixels_season_total": 305376480,
+        "cutout_download_mb": 1221.5,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+      },
+      "tess_cost_measured": {
+        "windows": 20,
+        "download_gb": 10.0,
+        "scan_hours": 4.0
+      }
+    },
+    {
+      "field": "field-008",
+      "batch": "followup-batch-s44",
+      "rank": "candidate-rank-2",
+      "total_windows": 13,
+      "per_epoch": {
+        "s46": {
+          "windows": 1,
+          "fan_area_deg2": 0.2438
+        },
+        "s72": {
+          "windows": 12,
+          "fan_area_deg2": 2.9254
+        }
+      },
+      "driver_fan_area_deg2": 2.9254,
+      "driver_fan_ztf_pixels": 37913184,
+      "driver_fan_tess_pixels": 85157,
+      "ztf_cost": {
+        "scan_pixels_per_epoch": 37913184,
+        "scan_pixels_season_total": 379131840,
+        "cutout_download_mb": 1516.5,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+      },
+      "tess_cost_measured": {
+        "windows": 13,
+        "download_gb": 6.5,
+        "scan_hours": 2.6
+      }
+    },
+    {
+      "field": "field-008",
+      "batch": "followup-batch-s46",
+      "rank": "candidate-rank-1",
+      "total_windows": 7,
+      "per_epoch": {
+        "s44": {
+          "windows": 1,
+          "fan_area_deg2": 0.2335
+        },
+        "s72": {
+          "windows": 6,
+          "fan_area_deg2": 1.4009
+        }
+      },
+      "driver_fan_area_deg2": 1.4009,
+      "driver_fan_ztf_pixels": 18155664,
+      "driver_fan_tess_pixels": 40780,
+      "ztf_cost": {
+        "scan_pixels_per_epoch": 18155664,
+        "scan_pixels_season_total": 181556640,
+        "cutout_download_mb": 726.2,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+      },
+      "tess_cost_measured": {
+        "windows": 7,
+        "download_gb": 3.5,
+        "scan_hours": 1.4
+      }
+    },
+    {
+      "field": "field-009",
+      "batch": "followup-batch-s44",
+      "rank": "candidate-rank-3",
+      "total_windows": 31,
+      "per_epoch": {
+        "s46": {
+          "windows": 3,
+          "fan_area_deg2": 0.7491
+        },
+        "s72": {
+          "windows": 28,
+          "fan_area_deg2": 6.9918
+        }
+      },
+      "driver_fan_area_deg2": 6.9918,
+      "driver_fan_ztf_pixels": 90613728,
+      "driver_fan_tess_pixels": 203530,
+      "ztf_cost": {
+        "scan_pixels_per_epoch": 90613728,
+        "scan_pixels_season_total": 906137280,
+        "cutout_download_mb": 3624.5,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+      },
+      "tess_cost_measured": {
+        "windows": 31,
+        "download_gb": 15.5,
+        "scan_hours": 6.2
+      }
+    },
+    {
+      "field": "field-009",
+      "batch": "followup-batch-s72",
+      "rank": "candidate-rank-1",
+      "total_windows": 12,
+      "per_epoch": {
+        "s44": {
+          "windows": 6,
+          "fan_area_deg2": 1.4305
+        },
+        "s46": {
+          "windows": 6,
+          "fan_area_deg2": 1.4305
+        }
+      },
+      "driver_fan_area_deg2": 1.4305,
+      "driver_fan_ztf_pixels": 18539280,
+      "driver_fan_tess_pixels": 41641,
+      "ztf_cost": {
+        "scan_pixels_per_epoch": 18539280,
+        "scan_pixels_season_total": 185392800,
+        "cutout_download_mb": 741.6,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+      },
+      "tess_cost_measured": {
+        "windows": 12,
+        "download_gb": 6.0,
+        "scan_hours": 2.4
+      }
+    },
+    {
+      "field": "field-013",
+      "batch": "followup-batch-s43",
+      "rank": "candidate-rank-1",
+      "total_windows": 5,
+      "per_epoch": {
+        "s42": {
+          "windows": 1,
+          "fan_area_deg2": 0.2312
+        },
+        "s70": {
+          "windows": 4,
+          "fan_area_deg2": 0.9248
+        }
+      },
+      "driver_fan_area_deg2": 0.9248,
+      "driver_fan_ztf_pixels": 11985408,
+      "driver_fan_tess_pixels": 26920,
+      "ztf_cost": {
+        "scan_pixels_per_epoch": 11985408,
+        "scan_pixels_season_total": 119854080,
+        "cutout_download_mb": 479.4,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+      },
+      "tess_cost_measured": {
+        "windows": 5,
+        "download_gb": 2.5,
+        "scan_hours": 1.0
+      }
+    },
+    {
+      "field": "field-014",
+      "batch": "followup-batch-s42",
+      "rank": "candidate-rank-1",
+      "total_windows": 7,
+      "per_epoch": {
+        "s43": {
+          "windows": 1,
+          "fan_area_deg2": 0.2454
+        },
+        "s70": {
+          "windows": 6,
+          "fan_area_deg2": 1.4722
+        }
+      },
+      "driver_fan_area_deg2": 1.4722,
+      "driver_fan_ztf_pixels": 19079712,
+      "driver_fan_tess_pixels": 42855,
+      "ztf_cost": {
+        "scan_pixels_per_epoch": 19079712,
+        "scan_pixels_season_total": 190797120,
+        "cutout_download_mb": 763.2,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+      },
+      "tess_cost_measured": {
+        "windows": 7,
+        "download_gb": 3.5,
+        "scan_hours": 1.4
+      }
+    },
+    {
+      "field": "field-014",
+      "batch": "followup-batch-s42",
+      "rank": "candidate-rank-2",
+      "total_windows": 5,
+      "per_epoch": {
+        "s43": {
+          "windows": 1,
+          "fan_area_deg2": 0.2454
+        },
+        "s70": {
+          "windows": 4,
+          "fan_area_deg2": 0.9815
+        }
+      },
+      "driver_fan_area_deg2": 0.9815,
+      "driver_fan_ztf_pixels": 12720240,
+      "driver_fan_tess_pixels": 28571,
+      "ztf_cost": {
+        "scan_pixels_per_epoch": 12720240,
+        "scan_pixels_season_total": 127202400,
+        "cutout_download_mb": 508.8,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+      },
+      "tess_cost_measured": {
+        "windows": 5,
+        "download_gb": 2.5,
+        "scan_hours": 1.0
+      }
+    },
+    {
+      "field": "field-014",
+      "batch": "followup-batch-s42",
+      "rank": "candidate-rank-3",
+      "total_windows": 13,
+      "per_epoch": {
+        "s43": {
+          "windows": 1,
+          "fan_area_deg2": 0.2454
+        },
+        "s70": {
+          "windows": 12,
+          "fan_area_deg2": 2.9444
+        }
+      },
+      "driver_fan_area_deg2": 2.9444,
+      "driver_fan_ztf_pixels": 38159424,
+      "driver_fan_tess_pixels": 85711,
+      "ztf_cost": {
+        "scan_pixels_per_epoch": 38159424,
+        "scan_pixels_season_total": 381594240,
+        "cutout_download_mb": 1526.4,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+      },
+      "tess_cost_measured": {
+        "windows": 13,
+        "download_gb": 6.5,
+        "scan_hours": 2.6
+      }
+    },
+    {
+      "field": "field-016",
+      "batch": "followup-batch-s42",
+      "rank": "candidate-rank-3",
+      "total_windows": 7,
+      "per_epoch": {
+        "s43": {
+          "windows": 1,
+          "fan_area_deg2": 0.2414
+        },
+        "s70": {
+          "windows": 6,
+          "fan_area_deg2": 1.4486
+        }
+      },
+      "driver_fan_area_deg2": 1.4486,
+      "driver_fan_ztf_pixels": 18773856,
+      "driver_fan_tess_pixels": 42168,
+      "ztf_cost": {
+        "scan_pixels_per_epoch": 18773856,
+        "scan_pixels_season_total": 187738560,
+        "cutout_download_mb": 751.0,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+      },
+      "tess_cost_measured": {
+        "windows": 7,
+        "download_gb": 3.5,
+        "scan_hours": 1.4
+      }
+    },
+    {
+      "field": "field-017",
+      "batch": "followup-batch-s42",
+      "rank": "candidate-rank-2",
+      "total_windows": 5,
+      "per_epoch": {
+        "s43": {
+          "windows": 1,
+          "fan_area_deg2": 0.2474
+        },
+        "s70": {
+          "windows": 4,
+          "fan_area_deg2": 0.9895
+        }
+      },
+      "driver_fan_area_deg2": 0.9895,
+      "driver_fan_ztf_pixels": 12823920,
+      "driver_fan_tess_pixels": 28804,
+      "ztf_cost": {
+        "scan_pixels_per_epoch": 12823920,
+        "scan_pixels_season_total": 128239200,
+        "cutout_download_mb": 513.0,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+      },
+      "tess_cost_measured": {
+        "windows": 5,
+        "download_gb": 2.5,
+        "scan_hours": 1.0
+      }
+    },
+    {
+      "field": "field-017",
+      "batch": "followup-batch-s42",
+      "rank": "candidate-rank-4",
+      "total_windows": 5,
+      "per_epoch": {
+        "s43": {
+          "windows": 1,
+          "fan_area_deg2": 0.2474
+        },
+        "s70": {
+          "windows": 4,
+          "fan_area_deg2": 0.9895
+        }
+      },
+      "driver_fan_area_deg2": 0.9895,
+      "driver_fan_ztf_pixels": 12823920,
+      "driver_fan_tess_pixels": 28804,
+      "ztf_cost": {
+        "scan_pixels_per_epoch": 12823920,
+        "scan_pixels_season_total": 128239200,
+        "cutout_download_mb": 513.0,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+      },
+      "tess_cost_measured": {
+        "windows": 5,
+        "download_gb": 2.5,
+        "scan_hours": 1.0
+      }
+    },
+    {
+      "field": "field-018",
+      "batch": "followup-batch-s42",
+      "rank": "candidate-rank-2",
+      "total_windows": 7,
+      "per_epoch": {
+        "s43": {
+          "windows": 1,
+          "fan_area_deg2": 0.244
+        },
+        "s70": {
+          "windows": 6,
+          "fan_area_deg2": 1.4641
+        }
+      },
+      "driver_fan_area_deg2": 1.4641,
+      "driver_fan_ztf_pixels": 18974736,
+      "driver_fan_tess_pixels": 42619,
+      "ztf_cost": {
+        "scan_pixels_per_epoch": 18974736,
+        "scan_pixels_season_total": 189747360,
+        "cutout_download_mb": 759.0,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+      },
+      "tess_cost_measured": {
+        "windows": 7,
+        "download_gb": 3.5,
+        "scan_hours": 1.4
+      }
+    },
+    {
+      "field": "field-018",
+      "batch": "followup-batch-s42",
+      "rank": "candidate-rank-3",
+      "total_windows": 7,
+      "per_epoch": {
+        "s43": {
+          "windows": 1,
+          "fan_area_deg2": 0.244
+        },
+        "s70": {
+          "windows": 6,
+          "fan_area_deg2": 1.4641
+        }
+      },
+      "driver_fan_area_deg2": 1.4641,
+      "driver_fan_ztf_pixels": 18974736,
+      "driver_fan_tess_pixels": 42619,
+      "ztf_cost": {
+        "scan_pixels_per_epoch": 18974736,
+        "scan_pixels_season_total": 189747360,
+        "cutout_download_mb": 759.0,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+      },
+      "tess_cost_measured": {
+        "windows": 7,
+        "download_gb": 3.5,
+        "scan_hours": 1.4
+      }
+    },
+    {
+      "field": "field-018",
+      "batch": "followup-batch-s42",
+      "rank": "candidate-rank-4",
+      "total_windows": 5,
+      "per_epoch": {
+        "s43": {
+          "windows": 1,
+          "fan_area_deg2": 0.244
+        },
+        "s70": {
+          "windows": 4,
+          "fan_area_deg2": 0.976
+        }
+      },
+      "driver_fan_area_deg2": 0.976,
+      "driver_fan_ztf_pixels": 12648960,
+      "driver_fan_tess_pixels": 28411,
+      "ztf_cost": {
+        "scan_pixels_per_epoch": 12648960,
+        "scan_pixels_season_total": 126489600,
+        "cutout_download_mb": 506.0,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+      },
+      "tess_cost_measured": {
+        "windows": 5,
+        "download_gb": 2.5,
+        "scan_hours": 1.0
+      }
+    },
+    {
+      "field": "field-019",
+      "batch": "followup-batch-s17",
+      "rank": "candidate-rank-1",
+      "total_windows": 165,
+      "per_epoch": {
+        "s57": {
+          "windows": 48,
+          "fan_area_deg2": 11.8073
+        },
+        "s84": {
+          "windows": 117,
+          "fan_area_deg2": 28.7804
+        }
+      },
+      "driver_fan_area_deg2": 28.7804,
+      "driver_fan_ztf_pixels": 372993984,
+      "driver_fan_tess_pixels": 837793,
+      "ztf_cost": {
+        "scan_pixels_per_epoch": 372993984,
+        "scan_pixels_season_total": 3729939840,
+        "cutout_download_mb": 14919.8,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+      },
+      "tess_cost_measured": {
+        "windows": 165,
+        "download_gb": 82.5,
+        "scan_hours": 33.0
+      }
+    },
+    {
+      "field": "field-020",
+      "batch": "followup-batch-s17",
+      "rank": "candidate-rank-1",
+      "total_windows": 55,
+      "per_epoch": {
+        "s58": {
+          "windows": 15,
+          "fan_area_deg2": 3.4253
+        },
+        "s85": {
+          "windows": 40,
+          "fan_area_deg2": 9.1342
+        }
+      },
+      "driver_fan_area_deg2": 9.1342,
+      "driver_fan_ztf_pixels": 118379232,
+      "driver_fan_tess_pixels": 265895,
+      "ztf_cost": {
+        "scan_pixels_per_epoch": 118379232,
+        "scan_pixels_season_total": 1183792320,
+        "cutout_download_mb": 4735.2,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+      },
+      "tess_cost_measured": {
+        "windows": 55,
+        "download_gb": 27.5,
+        "scan_hours": 11.0
+      }
+    },
+    {
+      "field": "field-020",
+      "batch": "followup-batch-s17",
+      "rank": "candidate-rank-2",
+      "total_windows": 55,
+      "per_epoch": {
+        "s58": {
+          "windows": 15,
+          "fan_area_deg2": 3.4253
+        },
+        "s85": {
+          "windows": 40,
+          "fan_area_deg2": 9.1342
+        }
+      },
+      "driver_fan_area_deg2": 9.1342,
+      "driver_fan_ztf_pixels": 118379232,
+      "driver_fan_tess_pixels": 265895,
+      "ztf_cost": {
+        "scan_pixels_per_epoch": 118379232,
+        "scan_pixels_season_total": 1183792320,
+        "cutout_download_mb": 4735.2,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+      },
+      "tess_cost_measured": {
+        "windows": 55,
+        "download_gb": 27.5,
+        "scan_hours": 11.0
+      }
+    },
+    {
+      "field": "field-021",
+      "batch": "followup-batch-s18",
+      "rank": "candidate-rank-4",
+      "total_windows": 24,
+      "per_epoch": {
+        "s58": {
+          "windows": 6,
+          "fan_area_deg2": 1.4936
+        },
+        "s85": {
+          "windows": 18,
+          "fan_area_deg2": 4.4808
+        }
+      },
+      "driver_fan_area_deg2": 4.4808,
+      "driver_fan_ztf_pixels": 58071168,
+      "driver_fan_tess_pixels": 130435,
+      "ztf_cost": {
+        "scan_pixels_per_epoch": 58071168,
+        "scan_pixels_season_total": 580711680,
+        "cutout_download_mb": 2322.8,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+      },
+      "tess_cost_measured": {
+        "windows": 24,
+        "download_gb": 12.0,
+        "scan_hours": 4.8
+      }
+    },
+    {
+      "field": "field-021",
+      "batch": "followup-batch-s18",
+      "rank": "candidate-rank-5",
+      "total_windows": 40,
+      "per_epoch": {
+        "s58": {
+          "windows": 12,
+          "fan_area_deg2": 2.9872
+        },
+        "s85": {
+          "windows": 28,
+          "fan_area_deg2": 6.9701
+        }
+      },
+      "driver_fan_area_deg2": 6.9701,
+      "driver_fan_ztf_pixels": 90332496,
+      "driver_fan_tess_pixels": 202898,
+      "ztf_cost": {
+        "scan_pixels_per_epoch": 90332496,
+        "scan_pixels_season_total": 903324960,
+        "cutout_download_mb": 3613.3,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+      },
+      "tess_cost_measured": {
+        "windows": 40,
+        "download_gb": 20.0,
+        "scan_hours": 8.0
+      }
+    },
+    {
+      "field": "field-021",
+      "batch": "followup-batch-s18",
+      "rank": "candidate-rank-7",
+      "total_windows": 55,
+      "per_epoch": {
+        "s58": {
+          "windows": 15,
+          "fan_area_deg2": 3.734
+        },
+        "s85": {
+          "windows": 40,
+          "fan_area_deg2": 9.9572
+        }
+      },
+      "driver_fan_area_deg2": 9.9572,
+      "driver_fan_ztf_pixels": 129045312,
+      "driver_fan_tess_pixels": 289852,
+      "ztf_cost": {
+        "scan_pixels_per_epoch": 129045312,
+        "scan_pixels_season_total": 1290453120,
+        "cutout_download_mb": 5161.8,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+      },
+      "tess_cost_measured": {
+        "windows": 55,
+        "download_gb": 27.5,
+        "scan_hours": 11.0
+      }
+    },
+    {
+      "field": "field-022",
+      "batch": "followup-batch-s19",
+      "rank": "candidate-rank-2",
+      "total_windows": 36,
+      "per_epoch": {
+        "s59": {
+          "windows": 12,
+          "fan_area_deg2": 2.7397
+        },
+        "s86": {
+          "windows": 24,
+          "fan_area_deg2": 5.4793
+        }
+      },
+      "driver_fan_area_deg2": 5.4793,
+      "driver_fan_ztf_pixels": 71011728,
+      "driver_fan_tess_pixels": 159501,
+      "ztf_cost": {
+        "scan_pixels_per_epoch": 71011728,
+        "scan_pixels_season_total": 710117280,
+        "cutout_download_mb": 2840.5,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+      },
+      "tess_cost_measured": {
+        "windows": 36,
+        "download_gb": 18.0,
+        "scan_hours": 7.2
+      }
+    },
+    {
+      "field": "field-022",
+      "batch": "followup-batch-s86",
+      "rank": "candidate-rank-1",
+      "total_windows": 34,
+      "per_epoch": {
+        "s19": {
+          "windows": 28,
+          "fan_area_deg2": 6.7869
+        },
+        "s59": {
+          "windows": 6,
+          "fan_area_deg2": 1.4543
+        }
+      },
+      "driver_fan_area_deg2": 6.7869,
+      "driver_fan_ztf_pixels": 87958224,
+      "driver_fan_tess_pixels": 197565,
+      "ztf_cost": {
+        "scan_pixels_per_epoch": 87958224,
+        "scan_pixels_season_total": 879582240,
+        "cutout_download_mb": 3518.3,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+      },
+      "tess_cost_measured": {
+        "windows": 34,
+        "download_gb": 17.0,
+        "scan_hours": 6.8
+      }
+    },
+    {
+      "field": "field-023",
+      "batch": "followup-batch-s20",
+      "rank": "candidate-rank-1",
+      "total_windows": 57,
+      "per_epoch": {
+        "s60": {
+          "windows": 21,
+          "fan_area_deg2": 4.9661
+        },
+        "s73": {
+          "windows": 36,
+          "fan_area_deg2": 8.5134
+        }
+      },
+      "driver_fan_area_deg2": 8.5134,
+      "driver_fan_ztf_pixels": 110333664,
+      "driver_fan_tess_pixels": 247823,
+      "ztf_cost": {
+        "scan_pixels_per_epoch": 110333664,
+        "scan_pixels_season_total": 1103336640,
+        "cutout_download_mb": 4413.3,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+      },
+      "tess_cost_measured": {
+        "windows": 57,
+        "download_gb": 28.5,
+        "scan_hours": 11.4
+      }
+    },
+    {
+      "field": "field-023",
+      "batch": "followup-batch-s20",
+      "rank": "candidate-rank-2",
+      "total_windows": 50,
+      "per_epoch": {
+        "s60": {
+          "windows": 18,
+          "fan_area_deg2": 4.2567
+        },
+        "s73": {
+          "windows": 32,
+          "fan_area_deg2": 7.5674
+        }
+      },
+      "driver_fan_area_deg2": 7.5674,
+      "driver_fan_ztf_pixels": 98073504,
+      "driver_fan_tess_pixels": 220285,
+      "ztf_cost": {
+        "scan_pixels_per_epoch": 98073504,
+        "scan_pixels_season_total": 980735040,
+        "cutout_download_mb": 3922.9,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+      },
+      "tess_cost_measured": {
+        "windows": 50,
+        "download_gb": 25.0,
+        "scan_hours": 10.0
+      }
+    },
+    {
+      "field": "field-028",
+      "batch": "followup-batch-s45",
+      "rank": "candidate-rank-1",
+      "total_windows": 253,
+      "per_epoch": {
+        "s46": {
+          "windows": 1,
+          "fan_area_deg2": 0.2455
+        },
+        "s72": {
+          "windows": 252,
+          "fan_area_deg2": 61.8571
+        }
+      },
+      "driver_fan_area_deg2": 61.8571,
+      "driver_fan_ztf_pixels": 801668016,
+      "driver_fan_tess_pixels": 1800651,
+      "ztf_cost": {
+        "scan_pixels_per_epoch": 801668016,
+        "scan_pixels_season_total": 8016680160,
+        "cutout_download_mb": 32066.7,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+      },
+      "tess_cost_measured": {
+        "windows": 253,
+        "download_gb": 126.5,
+        "scan_hours": 50.6
+      }
+    },
+    {
+      "field": "field-028",
+      "batch": "followup-batch-s45",
+      "rank": "candidate-rank-2",
+      "total_windows": 91,
+      "per_epoch": {
+        "s46": {
+          "windows": 1,
+          "fan_area_deg2": 0.2455
+        },
+        "s72": {
+          "windows": 90,
+          "fan_area_deg2": 22.0918
+        }
+      },
+      "driver_fan_area_deg2": 22.0918,
+      "driver_fan_ztf_pixels": 286309728,
+      "driver_fan_tess_pixels": 643089,
+      "ztf_cost": {
+        "scan_pixels_per_epoch": 286309728,
+        "scan_pixels_season_total": 2863097280,
+        "cutout_download_mb": 11452.4,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+      },
+      "tess_cost_measured": {
+        "windows": 91,
+        "download_gb": 45.5,
+        "scan_hours": 18.2
+      }
+    },
+    {
+      "field": "field-028",
+      "batch": "followup-batch-s46",
+      "rank": "candidate-rank-1",
+      "total_windows": 7,
+      "per_epoch": {
+        "s45": {
+          "windows": 1,
+          "fan_area_deg2": 0.2467
+        },
+        "s72": {
+          "windows": 6,
+          "fan_area_deg2": 1.4803
+        }
+      },
+      "driver_fan_area_deg2": 1.4803,
+      "driver_fan_ztf_pixels": 19184688,
+      "driver_fan_tess_pixels": 43091,
+      "ztf_cost": {
+        "scan_pixels_per_epoch": 19184688,
+        "scan_pixels_season_total": 191846880,
+        "cutout_download_mb": 767.4,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+      },
+      "tess_cost_measured": {
+        "windows": 7,
+        "download_gb": 3.5,
+        "scan_hours": 1.4
+      }
+    },
+    {
+      "field": "field-028",
+      "batch": "followup-batch-s46",
+      "rank": "candidate-rank-3",
+      "total_windows": 25,
+      "per_epoch": {
+        "s45": {
+          "windows": 1,
+          "fan_area_deg2": 0.2467
+        },
+        "s72": {
+          "windows": 24,
+          "fan_area_deg2": 5.9213
+        }
+      },
+      "driver_fan_area_deg2": 5.9213,
+      "driver_fan_ztf_pixels": 76740048,
+      "driver_fan_tess_pixels": 172368,
+      "ztf_cost": {
+        "scan_pixels_per_epoch": 76740048,
+        "scan_pixels_season_total": 767400480,
+        "cutout_download_mb": 3069.6,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+      },
+      "tess_cost_measured": {
+        "windows": 25,
+        "download_gb": 12.5,
+        "scan_hours": 5.0
+      }
+    },
+    {
+      "field": "field-029",
+      "batch": "followup-batch-s46",
+      "rank": "candidate-rank-5",
+      "total_windows": 7,
+      "per_epoch": {
+        "s45": {
+          "windows": 1,
+          "fan_area_deg2": 0.2253
+        },
+        "s72": {
+          "windows": 6,
+          "fan_area_deg2": 1.3515
+        }
+      },
+      "driver_fan_area_deg2": 1.3515,
+      "driver_fan_ztf_pixels": 17515440,
+      "driver_fan_tess_pixels": 39341,
+      "ztf_cost": {
+        "scan_pixels_per_epoch": 17515440,
+        "scan_pixels_season_total": 175154400,
+        "cutout_download_mb": 700.6,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+      },
+      "tess_cost_measured": {
+        "windows": 7,
+        "download_gb": 3.5,
+        "scan_hours": 1.4
+      }
+    },
+    {
+      "field": "field-029",
+      "batch": "followup-batch-s72",
+      "rank": "candidate-rank-3",
+      "total_windows": 902,
+      "per_epoch": {
+        "s45": {
+          "windows": 440,
+          "fan_area_deg2": 100.3875
+        },
+        "s46": {
+          "windows": 462,
+          "fan_area_deg2": 105.4069
+        }
+      },
+      "driver_fan_area_deg2": 105.4069,
+      "driver_fan_ztf_pixels": 1366073424,
+      "driver_fan_tess_pixels": 3068379,
+      "ztf_cost": {
+        "scan_pixels_per_epoch": 1366073424,
+        "scan_pixels_season_total": 13660734240,
+        "cutout_download_mb": 54642.9,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+      },
+      "tess_cost_measured": {
+        "windows": 902,
+        "download_gb": 451.0,
+        "scan_hours": 180.4
+      }
+    },
+    {
+      "field": "field-030",
+      "batch": "followup-batch-s46",
+      "rank": "candidate-rank-1",
+      "total_windows": 7,
+      "per_epoch": {
+        "s45": {
+          "windows": 1,
+          "fan_area_deg2": 0.2311
+        },
+        "s72": {
+          "windows": 6,
+          "fan_area_deg2": 1.3868
+        }
+      },
+      "driver_fan_area_deg2": 1.3868,
+      "driver_fan_ztf_pixels": 17972928,
+      "driver_fan_tess_pixels": 40369,
+      "ztf_cost": {
+        "scan_pixels_per_epoch": 17972928,
+        "scan_pixels_season_total": 179729280,
+        "cutout_download_mb": 718.9,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+      },
+      "tess_cost_measured": {
+        "windows": 7,
+        "download_gb": 3.5,
+        "scan_hours": 1.4
+      }
+    },
+    {
+      "field": "field-030",
+      "batch": "followup-batch-s46",
+      "rank": "candidate-rank-3",
+      "total_windows": 7,
+      "per_epoch": {
+        "s45": {
+          "windows": 1,
+          "fan_area_deg2": 0.2311
+        },
+        "s72": {
+          "windows": 6,
+          "fan_area_deg2": 1.3868
+        }
+      },
+      "driver_fan_area_deg2": 1.3868,
+      "driver_fan_ztf_pixels": 17972928,
+      "driver_fan_tess_pixels": 40369,
+      "ztf_cost": {
+        "scan_pixels_per_epoch": 17972928,
+        "scan_pixels_season_total": 179729280,
+        "cutout_download_mb": 718.9,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+      },
+      "tess_cost_measured": {
+        "windows": 7,
+        "download_gb": 3.5,
+        "scan_hours": 1.4
+      }
+    },
+    {
+      "field": "field-030",
+      "batch": "followup-batch-s46",
+      "rank": "candidate-rank-4",
+      "total_windows": 7,
+      "per_epoch": {
+        "s45": {
+          "windows": 1,
+          "fan_area_deg2": 0.2311
+        },
+        "s72": {
+          "windows": 6,
+          "fan_area_deg2": 1.3868
+        }
+      },
+      "driver_fan_area_deg2": 1.3868,
+      "driver_fan_ztf_pixels": 17972928,
+      "driver_fan_tess_pixels": 40369,
+      "ztf_cost": {
+        "scan_pixels_per_epoch": 17972928,
+        "scan_pixels_season_total": 179729280,
+        "cutout_download_mb": 718.9,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+      },
+      "tess_cost_measured": {
+        "windows": 7,
+        "download_gb": 3.5,
+        "scan_hours": 1.4
+      }
+    },
+    {
+      "field": "field-030",
+      "batch": "followup-batch-s72",
+      "rank": "candidate-rank-1",
+      "total_windows": 24,
+      "per_epoch": {
+        "s45": {
+          "windows": 12,
+          "fan_area_deg2": 2.7801
+        },
+        "s46": {
+          "windows": 12,
+          "fan_area_deg2": 2.7801
+        }
+      },
+      "driver_fan_area_deg2": 2.7801,
+      "driver_fan_ztf_pixels": 36030096,
+      "driver_fan_tess_pixels": 80928,
+      "ztf_cost": {
+        "scan_pixels_per_epoch": 36030096,
+        "scan_pixels_season_total": 360300960,
+        "cutout_download_mb": 1441.2,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+      },
+      "tess_cost_measured": {
+        "windows": 24,
+        "download_gb": 12.0,
+        "scan_hours": 4.8
+      }
+    },
+    {
+      "field": "field-031",
+      "batch": "followup-batch-s72",
+      "rank": "candidate-rank-1",
+      "total_windows": 63,
+      "per_epoch": {
+        "s45": {
+          "windows": 36,
+          "fan_area_deg2": 8.1402
+        },
+        "s46": {
+          "windows": 27,
+          "fan_area_deg2": 6.1051
+        }
+      },
+      "driver_fan_area_deg2": 8.1402,
+      "driver_fan_ztf_pixels": 105496992,
+      "driver_fan_tess_pixels": 236960,
+      "ztf_cost": {
+        "scan_pixels_per_epoch": 105496992,
+        "scan_pixels_season_total": 1054969920,
+        "cutout_download_mb": 4219.9,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+      },
+      "tess_cost_measured": {
+        "windows": 63,
+        "download_gb": 31.5,
+        "scan_hours": 12.6
+      }
+    },
+    {
+      "field": "field-032",
+      "batch": "followup-batch-s36",
+      "rank": "candidate-rank-1",
+      "total_windows": 18,
+      "per_epoch": {
+        "s63": {
+          "windows": 9,
+          "fan_area_deg2": 2.165
+        },
+        "s9": {
+          "windows": 9,
+          "fan_area_deg2": 2.165
+        }
+      },
+      "driver_fan_area_deg2": 2.165,
+      "driver_fan_ztf_pixels": 28058400,
+      "driver_fan_tess_pixels": 63022,
+      "ztf_cost": {
+        "scan_pixels_per_epoch": 28058400,
+        "scan_pixels_season_total": 280584000,
+        "cutout_download_mb": 1122.3,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+      },
+      "tess_cost_measured": {
+        "windows": 18,
+        "download_gb": 9.0,
+        "scan_hours": 3.6
+      }
+    },
+    {
+      "field": "field-032",
+      "batch": "followup-batch-s9",
+      "rank": "candidate-rank-2",
+      "total_windows": 8,
+      "per_epoch": {
+        "s36": {
+          "windows": 2,
+          "fan_area_deg2": 0.498
+        },
+        "s63": {
+          "windows": 6,
+          "fan_area_deg2": 1.4941
+        }
+      },
+      "driver_fan_area_deg2": 1.4941,
+      "driver_fan_ztf_pixels": 19363536,
+      "driver_fan_tess_pixels": 43493,
+      "ztf_cost": {
+        "scan_pixels_per_epoch": 19363536,
+        "scan_pixels_season_total": 193635360,
+        "cutout_download_mb": 774.5,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+      },
+      "tess_cost_measured": {
+        "windows": 8,
+        "download_gb": 4.0,
+        "scan_hours": 1.6
+      }
+    },
+    {
+      "field": "field-032",
+      "batch": "followup-batch-s9",
+      "rank": "candidate-rank-3",
+      "total_windows": 16,
+      "per_epoch": {
+        "s36": {
+          "windows": 4,
+          "fan_area_deg2": 0.9961
+        },
+        "s63": {
+          "windows": 12,
+          "fan_area_deg2": 2.9883
+        }
+      },
+      "driver_fan_area_deg2": 2.9883,
+      "driver_fan_ztf_pixels": 38728368,
+      "driver_fan_tess_pixels": 86988,
+      "ztf_cost": {
+        "scan_pixels_per_epoch": 38728368,
+        "scan_pixels_season_total": 387283680,
+        "cutout_download_mb": 1549.1,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+      },
+      "tess_cost_measured": {
+        "windows": 16,
+        "download_gb": 8.0,
+        "scan_hours": 3.2
+      }
+    },
+    {
+      "field": "field-032",
+      "batch": "followup-batch-s9",
+      "rank": "candidate-rank-6",
+      "total_windows": 30,
+      "per_epoch": {
+        "s36": {
+          "windows": 6,
+          "fan_area_deg2": 1.4941
+        },
+        "s63": {
+          "windows": 24,
+          "fan_area_deg2": 5.9765
+        }
+      },
+      "driver_fan_area_deg2": 5.9765,
+      "driver_fan_ztf_pixels": 77455440,
+      "driver_fan_tess_pixels": 173975,
+      "ztf_cost": {
+        "scan_pixels_per_epoch": 77455440,
+        "scan_pixels_season_total": 774554400,
+        "cutout_download_mb": 3098.2,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+      },
+      "tess_cost_measured": {
+        "windows": 30,
+        "download_gb": 15.0,
+        "scan_hours": 6.0
+      }
+    },
+    {
+      "field": "field-035",
+      "batch": "followup-batch-s72",
+      "rank": "candidate-rank-1",
+      "total_windows": 18,
+      "per_epoch": {
+        "s45": {
+          "windows": 10,
+          "fan_area_deg2": 2.3991
+        },
+        "s46": {
+          "windows": 8,
+          "fan_area_deg2": 1.9193
+        }
+      },
+      "driver_fan_area_deg2": 2.3991,
+      "driver_fan_ztf_pixels": 31092335,
+      "driver_fan_tess_pixels": 69837,
+      "ztf_cost": {
+        "scan_pixels_per_epoch": 31092335,
+        "scan_pixels_season_total": 310923350,
+        "cutout_download_mb": 1243.7,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+      },
+      "tess_cost_measured": {
+        "windows": 18,
+        "download_gb": 9.0,
+        "scan_hours": 3.6
+      }
+    },
+    {
+      "field": "field-038",
+      "batch": "followup-batch-s38",
+      "rank": "candidate-rank-1",
+      "total_windows": 12,
+      "per_epoch": {
+        "s11": {
+          "windows": 6,
+          "fan_area_deg2": 1.4929
+        },
+        "s65": {
+          "windows": 6,
+          "fan_area_deg2": 1.4929
+        }
+      },
+      "driver_fan_area_deg2": 1.4929,
+      "driver_fan_ztf_pixels": 19347984,
+      "driver_fan_tess_pixels": 43458,
+      "ztf_cost": {
+        "scan_pixels_per_epoch": 19347984,
+        "scan_pixels_season_total": 193479840,
+        "cutout_download_mb": 773.9,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+      },
+      "tess_cost_measured": {
+        "windows": 12,
+        "download_gb": 6.0,
+        "scan_hours": 2.4
+      }
+    },
+    {
+      "field": "field-039",
+      "batch": "followup-batch-s39",
+      "rank": "candidate-rank-1",
+      "total_windows": 30,
+      "per_epoch": {
+        "s12": {
+          "windows": 15,
+          "fan_area_deg2": 3.3811
+        },
+        "s65": {
+          "windows": 15,
+          "fan_area_deg2": 3.3811
+        }
+      },
+      "driver_fan_area_deg2": 3.3811,
+      "driver_fan_ztf_pixels": 43819056,
+      "driver_fan_tess_pixels": 98423,
+      "ztf_cost": {
+        "scan_pixels_per_epoch": 43819056,
+        "scan_pixels_season_total": 438190560,
+        "cutout_download_mb": 1752.8,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+      },
+      "tess_cost_measured": {
+        "windows": 30,
+        "download_gb": 15.0,
+        "scan_hours": 6.0
+      }
+    },
+    {
+      "field": "field-039",
+      "batch": "followup-batch-s39",
+      "rank": "candidate-rank-2",
+      "total_windows": 36,
+      "per_epoch": {
+        "s12": {
+          "windows": 18,
+          "fan_area_deg2": 4.0573
+        },
+        "s65": {
+          "windows": 18,
+          "fan_area_deg2": 4.0573
+        }
+      },
+      "driver_fan_area_deg2": 4.0573,
+      "driver_fan_ztf_pixels": 52582607,
+      "driver_fan_tess_pixels": 118107,
+      "ztf_cost": {
+        "scan_pixels_per_epoch": 52582607,
+        "scan_pixels_season_total": 525826070,
+        "cutout_download_mb": 2103.3,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+      },
+      "tess_cost_measured": {
+        "windows": 36,
+        "download_gb": 18.0,
+        "scan_hours": 7.2
+      }
+    },
+    {
+      "field": "field-039",
+      "batch": "followup-batch-s65",
+      "rank": "candidate-rank-2",
+      "total_windows": 21,
+      "per_epoch": {
+        "s12": {
+          "windows": 15,
+          "fan_area_deg2": 3.4596
+        },
+        "s39": {
+          "windows": 6,
+          "fan_area_deg2": 1.3838
+        }
+      },
+      "driver_fan_area_deg2": 3.4596,
+      "driver_fan_ztf_pixels": 44836416,
+      "driver_fan_tess_pixels": 100708,
+      "ztf_cost": {
+        "scan_pixels_per_epoch": 44836416,
+        "scan_pixels_season_total": 448364160,
+        "cutout_download_mb": 1793.5,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+      },
+      "tess_cost_measured": {
+        "windows": 21,
+        "download_gb": 10.5,
+        "scan_hours": 4.2
+      }
+    },
+    {
+      "field": "field-039",
+      "batch": "followup-batch-s65",
+      "rank": "candidate-rank-3",
+      "total_windows": 36,
+      "per_epoch": {
+        "s12": {
+          "windows": 28,
+          "fan_area_deg2": 6.4578
+        },
+        "s39": {
+          "windows": 8,
+          "fan_area_deg2": 1.8451
+        }
+      },
+      "driver_fan_area_deg2": 6.4578,
+      "driver_fan_ztf_pixels": 83693088,
+      "driver_fan_tess_pixels": 187985,
+      "ztf_cost": {
+        "scan_pixels_per_epoch": 83693088,
+        "scan_pixels_season_total": 836930880,
+        "cutout_download_mb": 3347.7,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+      },
+      "tess_cost_measured": {
+        "windows": 36,
+        "download_gb": 18.0,
+        "scan_hours": 7.2
+      }
+    },
+    {
+      "field": "field-040",
+      "batch": "followup-batch-s66",
+      "rank": "candidate-rank-1",
+      "total_windows": 21,
+      "per_epoch": {
+        "s13": {
+          "windows": 15,
+          "fan_area_deg2": 3.3215
+        },
+        "s93": {
+          "windows": 6,
+          "fan_area_deg2": 1.3286
+        }
+      },
+      "driver_fan_area_deg2": 3.3215,
+      "driver_fan_ztf_pixels": 43046640,
+      "driver_fan_tess_pixels": 96688,
+      "ztf_cost": {
+        "scan_pixels_per_epoch": 43046640,
+        "scan_pixels_season_total": 430466400,
+        "cutout_download_mb": 1721.9,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+      },
+      "tess_cost_measured": {
+        "windows": 21,
+        "download_gb": 10.5,
+        "scan_hours": 4.2
+      }
+    },
+    {
+      "field": "field-041",
+      "batch": "followup-batch-s27",
+      "rank": "candidate-rank-1",
+      "total_windows": 38,
+      "per_epoch": {
+        "s13": {
+          "windows": 2,
+          "fan_area_deg2": 0.4946
+        },
+        "s94": {
+          "windows": 36,
+          "fan_area_deg2": 8.9028
+        }
+      },
+      "driver_fan_area_deg2": 8.9028,
+      "driver_fan_ztf_pixels": 115380287,
+      "driver_fan_tess_pixels": 259159,
+      "ztf_cost": {
+        "scan_pixels_per_epoch": 115380287,
+        "scan_pixels_season_total": 1153802870,
+        "cutout_download_mb": 4615.2,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+      },
+      "tess_cost_measured": {
+        "windows": 38,
+        "download_gb": 19.0,
+        "scan_hours": 7.6
+      }
+    },
+    {
+      "field": "field-043",
+      "batch": "followup-batch-s42",
+      "rank": "candidate-rank-1",
+      "total_windows": 30,
+      "per_epoch": {
+        "s70": {
+          "windows": 6,
+          "fan_area_deg2": 1.3925
+        },
+        "s92": {
+          "windows": 24,
+          "fan_area_deg2": 5.5701
+        }
+      },
+      "driver_fan_area_deg2": 5.5701,
+      "driver_fan_ztf_pixels": 72188496,
+      "driver_fan_tess_pixels": 162144,
+      "ztf_cost": {
+        "scan_pixels_per_epoch": 72188496,
+        "scan_pixels_season_total": 721884960,
+        "cutout_download_mb": 2887.5,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+      },
+      "tess_cost_measured": {
+        "windows": 30,
+        "download_gb": 15.0,
+        "scan_hours": 6.0
+      }
+    },
+    {
+      "field": "field-043",
+      "batch": "followup-batch-s42",
+      "rank": "candidate-rank-2",
+      "total_windows": 26,
+      "per_epoch": {
+        "s70": {
+          "windows": 6,
+          "fan_area_deg2": 1.3925
+        },
+        "s92": {
+          "windows": 20,
+          "fan_area_deg2": 4.6417
+        }
+      },
+      "driver_fan_area_deg2": 4.6417,
+      "driver_fan_ztf_pixels": 60156432,
+      "driver_fan_tess_pixels": 135119,
+      "ztf_cost": {
+        "scan_pixels_per_epoch": 60156432,
+        "scan_pixels_season_total": 601564320,
+        "cutout_download_mb": 2406.3,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+      },
+      "tess_cost_measured": {
+        "windows": 26,
+        "download_gb": 13.0,
+        "scan_hours": 5.2
+      }
+    },
+    {
+      "field": "field-043",
+      "batch": "followup-batch-s70",
+      "rank": "candidate-rank-2",
+      "total_windows": 10,
+      "per_epoch": {
+        "s42": {
+          "windows": 6,
+          "fan_area_deg2": 1.4936
+        },
+        "s92": {
+          "windows": 4,
+          "fan_area_deg2": 0.9957
+        }
+      },
+      "driver_fan_area_deg2": 1.4936,
+      "driver_fan_ztf_pixels": 19357056,
+      "driver_fan_tess_pixels": 43478,
+      "ztf_cost": {
+        "scan_pixels_per_epoch": 19357056,
+        "scan_pixels_season_total": 193570560,
+        "cutout_download_mb": 774.3,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+      },
+      "tess_cost_measured": {
+        "windows": 10,
+        "download_gb": 5.0,
+        "scan_hours": 2.0
+      }
+    }
+  ]
+}

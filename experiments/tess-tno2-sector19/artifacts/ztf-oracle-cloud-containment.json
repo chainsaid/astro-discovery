@@ -1,0 +1,16 @@
+{
+  "schema": "ztf-oracle-cloud-containment-v1",
+  "question": "did PS1-informed cube targeting decide the oracle recovery outcome?",
+  "measurement": "distance of every TESS-only posterior cloud sample from scan-validated truth at the z2023 mid-season epoch",
+  "results": {
+    "cloud_radius_from_truth_arcsec": {
+      "median": 5.6,
+      "q90": 8.8,
+      "max": 31.0
+    },
+    "cube_half_width_arcsec": 111,
+    "fraction_of_cloud_within_cube_half_width": 1.0,
+    "fraction_within_inner_half": 1.0
+  },
+  "verdict": "PS1 targeting did not decide the outcome: the ENTIRE TESS-only posterior cloud lies within 31 arcsec of truth (median 5.6), under 1/7 of the cube half-width. A cube targeted purely on the TESS-only posterior at the same 220px size would have contained truth identically. The strictness qualification is nevertheless recorded: the demonstration used PS1-targeted cutout acquisition, and production pilot acquisition must be fan-targeted from the candidate posterior \u2014 which the pilot architecture must implement regardless."
+}

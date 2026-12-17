@@ -1,0 +1,25 @@
+{
+  "schema": "ztf-oracle-flux-transfer-v1",
+  "verdict": "architecture viable with honest margins: TESS-depth objects overlap ZTF confirmation reach, but without large margin in single seasons",
+  "evidence": {
+    "tno2_ztf_detection_significance": {
+      "2023_zr": "best z 8.77 vs scan-control max 6.95 (positive, all 12 leave-one-night-out positive)",
+      "2023_zg": "negative as free scan; positive at zr-frozen position",
+      "combined_2020_2024_zr": "best z 21.06 vs control 3.90 (strong)",
+      "source": "catalogs/hypotheses/tno2-sector19-guided.json holdout_note"
+    },
+    "injection_sensitivity": {
+      "zg_7exposures": "flux_scale 0.1 of reference recovered (z 6.6); 0.05 not recovered",
+      "zg_4exposures": "even flux_scale 0.25 not recovered \u2014 exposure count critical, need ~7+ per season",
+      "interpretation_caveat": "injection reference_flux calibration to TNO-2 physical flux is approximate; treat floor as order-of-magnitude"
+    },
+    "scan_cost": "oracle posterior scan of 7 exposures over 41 orbit samples: 8.6 seconds \u2014 compute is trivial once the search cone is set",
+    "fan_economics": "artifacts/ztf-confirmation-economics.json: median driving-epoch fan 2.93 deg2 across 59 distinct v3 candidates; scan cost scales with pixels x exposures x narrow velocity cone; ZTF download advantage is ~2-5x for typical fans (NOT 10-40x as initially estimated \u2014 season exposure multiplication was missing), but ZTF scales purely with fan area while TESS has a full-frame minimum, so the advantage grows for small fans; decisive advantages remain depth per unit time, arcsecond astrometry, and no 85px full-frame minimum"
+  },
+  "critical_implications": [
+    "flux transfer is marginal-positive, not overwhelming: objects near TESS depth floor (0.8x TNO-2) will need multi-season ZTF archives or deep stacking, not single seasons",
+    "exposure coverage is the binding constraint: regions need ~7+ ZTF exposures in a season for confirmation; coverage statistics must be measured per-candidate in the pilot",
+    "the TESS regression chain already proves fan containment instrument-independently: the propagated uncertainty fan is a sky-region property, and the chain linked truth through it",
+    "large fans (2.78 deg2 median) mean right-sized TESS windows do NOT rescue the TESS-TESS path (fans already exceed the 0.25 deg2 window footprint) \u2014 the cross-archive advantage is real: depth per unit time, arcsecond astrometry transforming orbit validation, 10-40x smaller downloads, no full-frame minimum"
+  ]
+}

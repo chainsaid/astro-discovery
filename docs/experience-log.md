@@ -86,3 +86,10 @@ later prove wrong are struck through with the evidence, not silently deleted.
   The sub-threshold chain watch read keys that exist only at batch level,
   not outcome level — the watch was silently blind. Any automated guard
   must be tested against a known-positive fixture.
+
+## Round-4 oracle validation (2026-12-17)
+
+- Cross-archive confirmation velocity transfer is catastrophically nonlinear: geocentric apparent rates at opposition-season epochs can exceed heliocentric chain rates by 6.5x (measured 50.6 vs 7.8 arcsec/day for TNO-2 z2023). Any confirmation scan must parameterize its velocity grid by heliocentric distance, never copy discovery-instrument velocities. Validated experimentally in the z2023zr cube: z collapses from 8.06 to noise at just 0.5 arcsec/day velocity error (artifacts/ztf-oracle-velocity-response.json).
+- Velocity tolerance scales inversely with season baseline: long ZTF seasons demand sub-arcsec/day velocity accuracy, which makes unconstrained distance grids uneconomical (sub-AU spacing). Use the discovery-side distance posterior to narrow the grid, or hierarchical short-baseline sub-stacking with second-stage linking.
+- Oracle-first validation pays for itself before compute: the naive architecture would have failed silently on every real candidate, indistinguishable from "no objects exist". Measure the transfer geometry in real archive data before any pilot.
+- Linear propagation of discovery positions across multi-year baselines is dominated by unmodeled curvature/parallax systematics (measured 2168 arcsec miss over 3.9 yr for TNO-2), not statistical fan width — fan sizing must use distance-parameterized propagation machinery.

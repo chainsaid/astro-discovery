@@ -1,0 +1,35 @@
+{
+  "schema": "ztf-oracle-propagation-geometry-v1",
+  "test": "strict TESS-only linear propagation from s19 discovery inputs to the z2023zr confirmation epoch (3.9 yr baseline), compared with scan-validated truth track",
+  "inputs": {
+    "s19_position_deg": [
+      79.05010515412376,
+      38.93455974810634
+    ],
+    "tess_chain_heliocentric_rate_deg_day": [
+      0.0021682941227062717,
+      -6.770064308035151e-05
+    ],
+    "velocity_sigma_deg_day": 0.0002,
+    "baseline_days": 1424.0
+  },
+  "results": {
+    "linear_propagation_miss_arcsec": {
+      "east": -2160.0,
+      "north": 185.4,
+      "total": 2167.9
+    },
+    "statistical_fan_radius_3sigma_arcsec": 3075.9,
+    "containment": "truth inside statistical fan at 2.1 sigma, but the miss is dominated by unmodeled curvature/parallax systematics, not statistics",
+    "truth_apparent_rate_z2023_arcsec_day": 50.57,
+    "tess_chain_heliocentric_rate_arcsec_day": 7.81,
+    "rate_ratio": 6.5
+  },
+  "critical_falsification": "NAIVE ARCHITECTURE FALSIFIED: a ZTF confirmation scan cannot use the TESS-chain velocity vector. At opposition-season epochs the geocentric apparent rate (50.6 arcsec/day) is 6.5x the heliocentric chain rate (7.8 arcsec/day) because parallax dominates. Scanning at the TESS-derived velocity would misalign the track by ~43 arcsec/day (~170 arcsec over a 4-night season baseline) and destroy the stack. The velocity grid must be distance-parameterized (heliocentric range grid) exactly as the TESS scan already does, and fan propagation must use the distance-parameterized scan-state machinery, not linear extrapolation.",
+  "corrected_architecture_requirements": [
+    "fan propagation into ZTF epochs must use distance-parameterized scan-state propagation (the v3 moving-followup machinery), not linear extrapolation",
+    "ZTF scan velocity grid = 1D distance family (10-20 distances), each distance determining the geocentric rate vector at each exposure epoch",
+    "cost scaling remains linear: fan_area x n_distances x n_exposures pixel-shifts; at median fan 2.78 deg2, 15 distances, 13 exposures = order minutes on the T4 GPU",
+    "the containment proof transfers from the v3 regression chain: distance-parameterized fans of median 2.78 deg2 contained truth in production units"
+  ]
+}

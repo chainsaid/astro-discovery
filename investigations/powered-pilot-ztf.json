@@ -1,0 +1,14 @@
+{
+  "id": "powered-pilot-ztf",
+  "kind": "investigation",
+  "title": "Powered pilot in the new archive",
+  "goal": "Execute a batch mining campaign sized by the power model from data-source-power-survey, in the chosen archive. Explicit terminal outcome per candidate; orbital validation for any chain below the reviewable threshold.",
+  "done_criteria": "Every candidate terminally resolved; answer the density/yield question the power model posed, whichever way it comes out.",
+  "status": "pending",
+  "outcome": null,
+  "evidence": [],
+  "depends_on": [
+    "closing-report-v3"
+  ],
+  "order": 20
+}

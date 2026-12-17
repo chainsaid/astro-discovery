@@ -1,0 +1,91 @@
+{
+  "schema": "ztf-oracle-velocity-response-v1",
+  "group": "2023zr",
+  "exposure_count": 13,
+  "season_baseline_days": 87.85989592550322,
+  "truth_rate_arcsec_day": {
+    "east": -50.44457802189694,
+    "north": -3.6087836533517836,
+    "total": 50.57349870499318
+  },
+  "tess_transfer_error_arcsec_day": 42.8,
+  "results": [
+    {
+      "velocity_error_east_arcsec_day": 0.0,
+      "target_z": 8.06130230578975,
+      "center_z": 2.3355907431517,
+      "max_abs_shift_pixel": 0.2943847351287173,
+      "control_max_z": 4.325514120088172
+    },
+    {
+      "velocity_error_east_arcsec_day": 0.5,
+      "target_z": 2.09497938351132,
+      "center_z": 0.690061555160712,
+      "max_abs_shift_pixel": 23.587992138358256,
+      "control_max_z": null
+    },
+    {
+      "velocity_error_east_arcsec_day": 1.0,
+      "target_z": 2.2452694621052087,
+      "center_z": -0.28773434163597444,
+      "max_abs_shift_pixel": 47.470357694249024,
+      "control_max_z": null
+    },
+    {
+      "velocity_error_east_arcsec_day": 2.0,
+      "target_z": 2.00517732148382,
+      "center_z": 0.8968311916440872,
+      "max_abs_shift_pixel": 95.2350889106733,
+      "control_max_z": null
+    },
+    {
+      "velocity_error_east_arcsec_day": 3.0,
+      "target_z": 1.4601928949255008,
+      "center_z": -1.3005797486728872,
+      "max_abs_shift_pixel": 142.99982015033183,
+      "control_max_z": null
+    },
+    {
+      "velocity_error_east_arcsec_day": 5.0,
+      "target_z": null,
+      "center_z": null,
+      "max_abs_shift_pixel": 238.5292826433027,
+      "control_max_z": null
+    },
+    {
+      "velocity_error_east_arcsec_day": 8.0,
+      "target_z": null,
+      "center_z": null,
+      "max_abs_shift_pixel": 381.8234763913918,
+      "control_max_z": null
+    },
+    {
+      "velocity_error_east_arcsec_day": 12.0,
+      "target_z": null,
+      "center_z": null,
+      "max_abs_shift_pixel": 572.8824013929108,
+      "control_max_z": null
+    },
+    {
+      "velocity_error_east_arcsec_day": 20.0,
+      "target_z": null,
+      "center_z": null,
+      "max_abs_shift_pixel": 955.0002513992137,
+      "control_max_z": null
+    },
+    {
+      "velocity_error_east_arcsec_day": 43.0,
+      "target_z": null,
+      "center_z": null,
+      "max_abs_shift_pixel": 2053.5890701721287,
+      "control_max_z": null
+    }
+  ],
+  "runtime_seconds": 3.851372480392456,
+  "interpretation": {
+    "experimental_falsification": "CONFIRMED experimentally in the real z2023zr cube: detection z=8.06 at zero velocity error collapses to noise (z~2) at just 0.5 arcsec/day error and the track leaves the cube entirely by 5 arcsec/day. The TESS-chain heliocentric-to-geocentric transfer error is 42.8 arcsec/day \u2014 80x beyond the fatal threshold. Naive velocity transfer is not marginally wrong, it is catastrophically wrong.",
+    "response_width": "detection response width < 0.5 arcsec/day over the 88-day season baseline (13 exposures)",
+    "grid_density_requirement": "velocity tolerance scales inversely with season baseline; a distance-parameterized grid must keep implied velocity error below ~0.3 arcsec/day. Since parallax-rate sensitivity is ~5 arcsec/day per 3 AU at 30 AU, unconstrained distance grids would need sub-AU spacing (hundreds of trials) \u2014 UNLESS the TESS-chain distance posterior constrains the range (typical chain fits give distance estimates, e.g. 40.8 AU for the falsified field-029 chain), reducing the scan to tens of distance trials. Alternative: hierarchical short-baseline sub-stacks (per-night tolerance is much wider) with second-stage linking, mirroring the TESS scan/lineage split.",
+    "status": "falsification experimentally validated; quantitative grid requirements measured"
+  }
+}

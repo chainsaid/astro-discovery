@@ -1,0 +1,19 @@
+{
+  "id": "data-source-power-survey",
+  "kind": "investigation",
+  "title": "Archive power survey beyond TESS",
+  "goal": "Quantitatively compare feasible public archives (ZTF, LSST DP1, DECam/DES as applicable) for moving small-body discovery: per-exposure depth, cadence geometry, sky area, download economics, moving-object velocity coverage. Produce a written power model (expected yield vs observing investment) for the chosen source BEFORE any bulk compute, per the round-2 rule.",
+  "done_criteria": "Power model artifact committed; target archive chosen with explicit expected-yield numbers; rejected alternatives documented with reasons.",
+  "status": "done",
+  "outcome": "completed",
+  "evidence": [
+    "docs/archive-power-survey.md committed: quantitative archive comparison with verified sources.",
+    "Contestedness measurement: ZTF slow-mover shift-stack already mined at scale by two expert teams (arXiv:2611.16046 3640 deg2; arXiv:2509.25428 all-northern multi-year framework); LSST DP1 15 deg2 mined by Rubin itself — both rejected for blind replication.",
+    "Chosen direction: cross-archive split — TESS discovery scan (uncontested, built) + ZTF/optical archival confirmation (~100x cheaper than TESS-TESS followup ceiling, better astrometry).",
+    "Key open quantity documented: flux transfer of sub-TNO-2-flux candidates into ZTF r-band depth, to be measured by the oracle in item 18."
+  ],
+  "depends_on": [
+    "closing-report-v3"
+  ],
+  "order": 17
+}

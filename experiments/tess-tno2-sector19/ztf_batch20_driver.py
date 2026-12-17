@@ -16,6 +16,7 @@ targets_path = BASE / "artifacts" / "ztf-batch20-targets.json"
 if not targets_path.exists():
     targets_path = BASE / "mining-runs/powered-pilot-v3/ztf-confirmation-targets.json"
 targets = json.loads(targets_path.read_text())
+only = sys.argv[1:] if len(sys.argv) > 1 else None
 selected = [t for t in targets if not only or f"{t['field']}-s{t['epoch']}-r{t['rank']}" in only]
 missing = [f"{t['field']}-s{t['epoch']}-r{t['rank']}" for t in selected
            if not (BASE / t["plan"]).exists() or not (BASE / t["metrics"]).exists()]
@@ -24,7 +25,6 @@ if missing:
     print(f"missing campaign inputs for {len(missing)} targets (restore the release derived-data layer): "
           + ", ".join(missing[:8]) + (" ..." if len(missing) > 8 else ""), flush=True)
     raise SystemExit(2)
-only = sys.argv[1:] if len(sys.argv) > 1 else None
 done, failed, skipped = 0, 0, 0
 for t in targets:
     tag = f"{t['field']}-s{t['epoch']}-r{t['rank']}"

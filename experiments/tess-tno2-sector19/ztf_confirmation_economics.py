@@ -11,7 +11,7 @@ import json
 from pathlib import Path
 
 ROOT = Path(__file__).parent / "mining-runs/powered-pilot-v3/campaign-newfields"
-OUT = Path(__file__).parent.parent / "experiments/tess-tno2-sector19/artifacts"
+OUT = Path(__file__).parent / "artifacts"
 
 TESS_WINDOW_BYTES = 0.5e9          # measured full-frame cutout range 0.2-1.5 GB
 TESS_SCAN_MINUTES_PER_WINDOW = 12  # measured order: tens of minutes per full-frame scan
@@ -20,7 +20,14 @@ TESS_PIXEL_ARCSEC = 21.1
 ZTF_CUTOUT_MB_PER_1000PX = 4.0     # ~4 MB per 1000x1000 diff cutout incl. overhead (measured cache: 7MB total for several hundred-px cutouts)
 
 rows = []
+plans_by_candidate = {}
 for plan in sorted(ROOT.glob("field-*/followup-batch-*/candidate-rank-*/moving-followup-response-plan-*.json")):
+    parts = plan.parts
+    key = (parts[-4], parts[-3], parts[-2])
+    # campaign preserves response-plan revisions; keep only the latest per candidate
+    if key not in plans_by_candidate or plan.name > plans_by_candidate[key].name:
+        plans_by_candidate[key] = plan
+for plan in sorted(plans_by_candidate.values()):
     parts = plan.parts
     field = parts[-4]
     batch = parts[-3]
@@ -62,10 +69,13 @@ if rows:
         # ZTF: one shift-stack scan over the fan region per confirmation epoch.
         # assume 10 exposures stacked per epoch (typical season coverage) at 30s.
         ztf_pixels = r["driver_fan_ztf_pixels"]
+        season_exposures = 10  # typical single-season coverage, per the scan model
         r["ztf_cost"] = {
             "scan_pixels_per_epoch": ztf_pixels,
-            "cutout_download_mb": round(ztf_pixels / 1e6 * ZTF_CUTOUT_MB_PER_1000PX, 1),
-            "note": "scan cost scales with pixels; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame",
+            "scan_pixels_season_total": ztf_pixels * season_exposures,
+            "cutout_download_mb": round(ztf_pixels / 1e6 * ZTF_CUTOUT_MB_PER_1000PX * season_exposures, 1),
+            "season_exposures": season_exposures,
+            "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame",
         }
         r["tess_cost_measured"] = {
             "windows": r["total_windows"],

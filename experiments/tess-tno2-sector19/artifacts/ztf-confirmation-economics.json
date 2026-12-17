@@ -1,9 +1,9 @@
 {
   "schema": "ztf-confirmation-economics-v1",
   "summary": {
-    "candidates_measured": 67,
-    "median_driver_fan_area_deg2": 2.7801,
-    "median_fan_in_arcsec": 6003.0,
+    "candidates_measured": 59,
+    "median_driver_fan_area_deg2": 2.9254,
+    "median_fan_in_arcsec": 6157.0,
     "pixel_volume_ratio_ztf_vs_tess_per_unit_sky": 445.2,
     "key_comparison": "same sky region: ZTF scans it with 445x more pixels but at ~1/25th the pixel cost per exposure-scan (GPU shift-stack cost is per-pixel comparable; the win is download economics + depth + astrometric precision, and no 85px full-frame minimum)"
   },
@@ -28,8 +28,10 @@
       "driver_fan_tess_pixels": 77391,
       "ztf_cost": {
         "scan_pixels_per_epoch": 34455456,
-        "cutout_download_mb": 137.8,
-        "note": "scan cost scales with pixels; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+        "scan_pixels_season_total": 344554560,
+        "cutout_download_mb": 1378.2,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
       },
       "tess_cost_measured": {
         "windows": 13,
@@ -57,8 +59,10 @@
       "driver_fan_tess_pixels": 28204,
       "ztf_cost": {
         "scan_pixels_per_epoch": 12556944,
-        "cutout_download_mb": 50.2,
-        "note": "scan cost scales with pixels; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+        "scan_pixels_season_total": 125569440,
+        "cutout_download_mb": 502.3,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
       },
       "tess_cost_measured": {
         "windows": 5,
@@ -86,8 +90,10 @@
       "driver_fan_tess_pixels": 52479,
       "ztf_cost": {
         "scan_pixels_per_epoch": 23364288,
-        "cutout_download_mb": 93.5,
-        "note": "scan cost scales with pixels; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+        "scan_pixels_season_total": 233642880,
+        "cutout_download_mb": 934.6,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
       },
       "tess_cost_measured": {
         "windows": 9,
@@ -115,8 +121,10 @@
       "driver_fan_tess_pixels": 209919,
       "ztf_cost": {
         "scan_pixels_per_epoch": 93458448,
-        "cutout_download_mb": 373.8,
-        "note": "scan cost scales with pixels; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+        "scan_pixels_season_total": 934584480,
+        "cutout_download_mb": 3738.3,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
       },
       "tess_cost_measured": {
         "windows": 33,
@@ -144,8 +152,10 @@
       "driver_fan_tess_pixels": 57425,
       "ztf_cost": {
         "scan_pixels_per_epoch": 25566192,
-        "cutout_download_mb": 102.3,
-        "note": "scan cost scales with pixels; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+        "scan_pixels_season_total": 255661920,
+        "cutout_download_mb": 1022.6,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
       },
       "tess_cost_measured": {
         "windows": 16,
@@ -173,37 +183,10 @@
       "driver_fan_tess_pixels": 166738,
       "ztf_cost": {
         "scan_pixels_per_epoch": 74233584,
-        "cutout_download_mb": 296.9,
-        "note": "scan cost scales with pixels; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
-      },
-      "tess_cost_measured": {
-        "windows": 25,
-        "download_gb": 12.5,
-        "scan_hours": 5.0
-      }
-    },
-    {
-      "field": "field-007",
-      "batch": "followup-batch-s43",
-      "rank": "candidate-rank-1",
-      "total_windows": 25,
-      "per_epoch": {
-        "s45": {
-          "windows": 1,
-          "fan_area_deg2": 0.2387
-        },
-        "s71": {
-          "windows": 24,
-          "fan_area_deg2": 5.7279
-        }
-      },
-      "driver_fan_area_deg2": 5.7279,
-      "driver_fan_ztf_pixels": 74233584,
-      "driver_fan_tess_pixels": 166738,
-      "ztf_cost": {
-        "scan_pixels_per_epoch": 74233584,
-        "cutout_download_mb": 296.9,
-        "note": "scan cost scales with pixels; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+        "scan_pixels_season_total": 742335840,
+        "cutout_download_mb": 2969.3,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
       },
       "tess_cost_measured": {
         "windows": 25,
@@ -231,37 +214,10 @@
       "driver_fan_tess_pixels": 13349,
       "ztf_cost": {
         "scan_pixels_per_epoch": 5943456,
-        "cutout_download_mb": 23.8,
-        "note": "scan cost scales with pixels; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
-      },
-      "tess_cost_measured": {
-        "windows": 3,
-        "download_gb": 1.5,
-        "scan_hours": 0.6
-      }
-    },
-    {
-      "field": "field-007",
-      "batch": "followup-batch-s45",
-      "rank": "candidate-rank-1",
-      "total_windows": 3,
-      "per_epoch": {
-        "s43": {
-          "windows": 1,
-          "fan_area_deg2": 0.2293
-        },
-        "s71": {
-          "windows": 2,
-          "fan_area_deg2": 0.4586
-        }
-      },
-      "driver_fan_area_deg2": 0.4586,
-      "driver_fan_ztf_pixels": 5943456,
-      "driver_fan_tess_pixels": 13349,
-      "ztf_cost": {
-        "scan_pixels_per_epoch": 5943456,
-        "cutout_download_mb": 23.8,
-        "note": "scan cost scales with pixels; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+        "scan_pixels_season_total": 59434560,
+        "cutout_download_mb": 237.7,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
       },
       "tess_cost_measured": {
         "windows": 3,
@@ -289,37 +245,10 @@
       "driver_fan_tess_pixels": 40049,
       "ztf_cost": {
         "scan_pixels_per_epoch": 17830368,
-        "cutout_download_mb": 71.3,
-        "note": "scan cost scales with pixels; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
-      },
-      "tess_cost_measured": {
-        "windows": 7,
-        "download_gb": 3.5,
-        "scan_hours": 1.4
-      }
-    },
-    {
-      "field": "field-007",
-      "batch": "followup-batch-s45",
-      "rank": "candidate-rank-2",
-      "total_windows": 7,
-      "per_epoch": {
-        "s43": {
-          "windows": 1,
-          "fan_area_deg2": 0.2293
-        },
-        "s71": {
-          "windows": 6,
-          "fan_area_deg2": 1.3758
-        }
-      },
-      "driver_fan_area_deg2": 1.3758,
-      "driver_fan_ztf_pixels": 17830368,
-      "driver_fan_tess_pixels": 40049,
-      "ztf_cost": {
-        "scan_pixels_per_epoch": 17830368,
-        "cutout_download_mb": 71.3,
-        "note": "scan cost scales with pixels; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+        "scan_pixels_season_total": 178303680,
+        "cutout_download_mb": 713.2,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
       },
       "tess_cost_measured": {
         "windows": 7,
@@ -347,37 +276,10 @@
       "driver_fan_tess_pixels": 68591,
       "ztf_cost": {
         "scan_pixels_per_epoch": 30537648,
-        "cutout_download_mb": 122.2,
-        "note": "scan cost scales with pixels; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
-      },
-      "tess_cost_measured": {
-        "windows": 20,
-        "download_gb": 10.0,
-        "scan_hours": 4.0
-      }
-    },
-    {
-      "field": "field-007",
-      "batch": "followup-batch-s71",
-      "rank": "candidate-rank-1",
-      "total_windows": 20,
-      "per_epoch": {
-        "s43": {
-          "windows": 10,
-          "fan_area_deg2": 2.3563
-        },
-        "s45": {
-          "windows": 10,
-          "fan_area_deg2": 2.3563
-        }
-      },
-      "driver_fan_area_deg2": 2.3563,
-      "driver_fan_ztf_pixels": 30537648,
-      "driver_fan_tess_pixels": 68591,
-      "ztf_cost": {
-        "scan_pixels_per_epoch": 30537648,
-        "cutout_download_mb": 122.2,
-        "note": "scan cost scales with pixels; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+        "scan_pixels_season_total": 305376480,
+        "cutout_download_mb": 1221.5,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
       },
       "tess_cost_measured": {
         "windows": 20,
@@ -405,37 +307,10 @@
       "driver_fan_tess_pixels": 85157,
       "ztf_cost": {
         "scan_pixels_per_epoch": 37913184,
-        "cutout_download_mb": 151.7,
-        "note": "scan cost scales with pixels; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
-      },
-      "tess_cost_measured": {
-        "windows": 13,
-        "download_gb": 6.5,
-        "scan_hours": 2.6
-      }
-    },
-    {
-      "field": "field-008",
-      "batch": "followup-batch-s44",
-      "rank": "candidate-rank-2",
-      "total_windows": 13,
-      "per_epoch": {
-        "s46": {
-          "windows": 1,
-          "fan_area_deg2": 0.2438
-        },
-        "s72": {
-          "windows": 12,
-          "fan_area_deg2": 2.9254
-        }
-      },
-      "driver_fan_area_deg2": 2.9254,
-      "driver_fan_ztf_pixels": 37913184,
-      "driver_fan_tess_pixels": 85157,
-      "ztf_cost": {
-        "scan_pixels_per_epoch": 37913184,
-        "cutout_download_mb": 151.7,
-        "note": "scan cost scales with pixels; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+        "scan_pixels_season_total": 379131840,
+        "cutout_download_mb": 1516.5,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
       },
       "tess_cost_measured": {
         "windows": 13,
@@ -463,37 +338,10 @@
       "driver_fan_tess_pixels": 40780,
       "ztf_cost": {
         "scan_pixels_per_epoch": 18155664,
-        "cutout_download_mb": 72.6,
-        "note": "scan cost scales with pixels; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
-      },
-      "tess_cost_measured": {
-        "windows": 7,
-        "download_gb": 3.5,
-        "scan_hours": 1.4
-      }
-    },
-    {
-      "field": "field-008",
-      "batch": "followup-batch-s46",
-      "rank": "candidate-rank-1",
-      "total_windows": 7,
-      "per_epoch": {
-        "s44": {
-          "windows": 1,
-          "fan_area_deg2": 0.2335
-        },
-        "s72": {
-          "windows": 6,
-          "fan_area_deg2": 1.4009
-        }
-      },
-      "driver_fan_area_deg2": 1.4009,
-      "driver_fan_ztf_pixels": 18155664,
-      "driver_fan_tess_pixels": 40780,
-      "ztf_cost": {
-        "scan_pixels_per_epoch": 18155664,
-        "cutout_download_mb": 72.6,
-        "note": "scan cost scales with pixels; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+        "scan_pixels_season_total": 181556640,
+        "cutout_download_mb": 726.2,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
       },
       "tess_cost_measured": {
         "windows": 7,
@@ -521,37 +369,10 @@
       "driver_fan_tess_pixels": 203530,
       "ztf_cost": {
         "scan_pixels_per_epoch": 90613728,
-        "cutout_download_mb": 362.5,
-        "note": "scan cost scales with pixels; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
-      },
-      "tess_cost_measured": {
-        "windows": 31,
-        "download_gb": 15.5,
-        "scan_hours": 6.2
-      }
-    },
-    {
-      "field": "field-009",
-      "batch": "followup-batch-s44",
-      "rank": "candidate-rank-3",
-      "total_windows": 31,
-      "per_epoch": {
-        "s46": {
-          "windows": 3,
-          "fan_area_deg2": 0.7491
-        },
-        "s72": {
-          "windows": 28,
-          "fan_area_deg2": 6.9918
-        }
-      },
-      "driver_fan_area_deg2": 6.9918,
-      "driver_fan_ztf_pixels": 90613728,
-      "driver_fan_tess_pixels": 203530,
-      "ztf_cost": {
-        "scan_pixels_per_epoch": 90613728,
-        "cutout_download_mb": 362.5,
-        "note": "scan cost scales with pixels; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+        "scan_pixels_season_total": 906137280,
+        "cutout_download_mb": 3624.5,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
       },
       "tess_cost_measured": {
         "windows": 31,
@@ -579,8 +400,10 @@
       "driver_fan_tess_pixels": 41641,
       "ztf_cost": {
         "scan_pixels_per_epoch": 18539280,
-        "cutout_download_mb": 74.2,
-        "note": "scan cost scales with pixels; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+        "scan_pixels_season_total": 185392800,
+        "cutout_download_mb": 741.6,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
       },
       "tess_cost_measured": {
         "windows": 12,
@@ -608,8 +431,10 @@
       "driver_fan_tess_pixels": 26920,
       "ztf_cost": {
         "scan_pixels_per_epoch": 11985408,
-        "cutout_download_mb": 47.9,
-        "note": "scan cost scales with pixels; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+        "scan_pixels_season_total": 119854080,
+        "cutout_download_mb": 479.4,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
       },
       "tess_cost_measured": {
         "windows": 5,
@@ -637,8 +462,10 @@
       "driver_fan_tess_pixels": 42855,
       "ztf_cost": {
         "scan_pixels_per_epoch": 19079712,
-        "cutout_download_mb": 76.3,
-        "note": "scan cost scales with pixels; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+        "scan_pixels_season_total": 190797120,
+        "cutout_download_mb": 763.2,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
       },
       "tess_cost_measured": {
         "windows": 7,
@@ -666,8 +493,10 @@
       "driver_fan_tess_pixels": 28571,
       "ztf_cost": {
         "scan_pixels_per_epoch": 12720240,
-        "cutout_download_mb": 50.9,
-        "note": "scan cost scales with pixels; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+        "scan_pixels_season_total": 127202400,
+        "cutout_download_mb": 508.8,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
       },
       "tess_cost_measured": {
         "windows": 5,
@@ -695,8 +524,10 @@
       "driver_fan_tess_pixels": 85711,
       "ztf_cost": {
         "scan_pixels_per_epoch": 38159424,
-        "cutout_download_mb": 152.6,
-        "note": "scan cost scales with pixels; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+        "scan_pixels_season_total": 381594240,
+        "cutout_download_mb": 1526.4,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
       },
       "tess_cost_measured": {
         "windows": 13,
@@ -724,37 +555,10 @@
       "driver_fan_tess_pixels": 42168,
       "ztf_cost": {
         "scan_pixels_per_epoch": 18773856,
-        "cutout_download_mb": 75.1,
-        "note": "scan cost scales with pixels; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
-      },
-      "tess_cost_measured": {
-        "windows": 7,
-        "download_gb": 3.5,
-        "scan_hours": 1.4
-      }
-    },
-    {
-      "field": "field-016",
-      "batch": "followup-batch-s42",
-      "rank": "candidate-rank-3",
-      "total_windows": 7,
-      "per_epoch": {
-        "s43": {
-          "windows": 1,
-          "fan_area_deg2": 0.2414
-        },
-        "s70": {
-          "windows": 6,
-          "fan_area_deg2": 1.4486
-        }
-      },
-      "driver_fan_area_deg2": 1.4486,
-      "driver_fan_ztf_pixels": 18773856,
-      "driver_fan_tess_pixels": 42168,
-      "ztf_cost": {
-        "scan_pixels_per_epoch": 18773856,
-        "cutout_download_mb": 75.1,
-        "note": "scan cost scales with pixels; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+        "scan_pixels_season_total": 187738560,
+        "cutout_download_mb": 751.0,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
       },
       "tess_cost_measured": {
         "windows": 7,
@@ -782,8 +586,10 @@
       "driver_fan_tess_pixels": 28804,
       "ztf_cost": {
         "scan_pixels_per_epoch": 12823920,
-        "cutout_download_mb": 51.3,
-        "note": "scan cost scales with pixels; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+        "scan_pixels_season_total": 128239200,
+        "cutout_download_mb": 513.0,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
       },
       "tess_cost_measured": {
         "windows": 5,
@@ -811,8 +617,10 @@
       "driver_fan_tess_pixels": 28804,
       "ztf_cost": {
         "scan_pixels_per_epoch": 12823920,
-        "cutout_download_mb": 51.3,
-        "note": "scan cost scales with pixels; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+        "scan_pixels_season_total": 128239200,
+        "cutout_download_mb": 513.0,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
       },
       "tess_cost_measured": {
         "windows": 5,
@@ -840,8 +648,10 @@
       "driver_fan_tess_pixels": 42619,
       "ztf_cost": {
         "scan_pixels_per_epoch": 18974736,
-        "cutout_download_mb": 75.9,
-        "note": "scan cost scales with pixels; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+        "scan_pixels_season_total": 189747360,
+        "cutout_download_mb": 759.0,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
       },
       "tess_cost_measured": {
         "windows": 7,
@@ -869,8 +679,10 @@
       "driver_fan_tess_pixels": 42619,
       "ztf_cost": {
         "scan_pixels_per_epoch": 18974736,
-        "cutout_download_mb": 75.9,
-        "note": "scan cost scales with pixels; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+        "scan_pixels_season_total": 189747360,
+        "cutout_download_mb": 759.0,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
       },
       "tess_cost_measured": {
         "windows": 7,
@@ -898,8 +710,10 @@
       "driver_fan_tess_pixels": 28411,
       "ztf_cost": {
         "scan_pixels_per_epoch": 12648960,
-        "cutout_download_mb": 50.6,
-        "note": "scan cost scales with pixels; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+        "scan_pixels_season_total": 126489600,
+        "cutout_download_mb": 506.0,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
       },
       "tess_cost_measured": {
         "windows": 5,
@@ -927,8 +741,10 @@
       "driver_fan_tess_pixels": 837793,
       "ztf_cost": {
         "scan_pixels_per_epoch": 372993984,
-        "cutout_download_mb": 1492.0,
-        "note": "scan cost scales with pixels; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+        "scan_pixels_season_total": 3729939840,
+        "cutout_download_mb": 14919.8,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
       },
       "tess_cost_measured": {
         "windows": 165,
@@ -956,8 +772,10 @@
       "driver_fan_tess_pixels": 265895,
       "ztf_cost": {
         "scan_pixels_per_epoch": 118379232,
-        "cutout_download_mb": 473.5,
-        "note": "scan cost scales with pixels; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+        "scan_pixels_season_total": 1183792320,
+        "cutout_download_mb": 4735.2,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
       },
       "tess_cost_measured": {
         "windows": 55,
@@ -985,8 +803,10 @@
       "driver_fan_tess_pixels": 265895,
       "ztf_cost": {
         "scan_pixels_per_epoch": 118379232,
-        "cutout_download_mb": 473.5,
-        "note": "scan cost scales with pixels; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+        "scan_pixels_season_total": 1183792320,
+        "cutout_download_mb": 4735.2,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
       },
       "tess_cost_measured": {
         "windows": 55,
@@ -1014,8 +834,10 @@
       "driver_fan_tess_pixels": 130435,
       "ztf_cost": {
         "scan_pixels_per_epoch": 58071168,
-        "cutout_download_mb": 232.3,
-        "note": "scan cost scales with pixels; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+        "scan_pixels_season_total": 580711680,
+        "cutout_download_mb": 2322.8,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
       },
       "tess_cost_measured": {
         "windows": 24,
@@ -1043,8 +865,10 @@
       "driver_fan_tess_pixels": 202898,
       "ztf_cost": {
         "scan_pixels_per_epoch": 90332496,
-        "cutout_download_mb": 361.3,
-        "note": "scan cost scales with pixels; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+        "scan_pixels_season_total": 903324960,
+        "cutout_download_mb": 3613.3,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
       },
       "tess_cost_measured": {
         "windows": 40,
@@ -1072,8 +896,10 @@
       "driver_fan_tess_pixels": 289852,
       "ztf_cost": {
         "scan_pixels_per_epoch": 129045312,
-        "cutout_download_mb": 516.2,
-        "note": "scan cost scales with pixels; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+        "scan_pixels_season_total": 1290453120,
+        "cutout_download_mb": 5161.8,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
       },
       "tess_cost_measured": {
         "windows": 55,
@@ -1101,8 +927,10 @@
       "driver_fan_tess_pixels": 159501,
       "ztf_cost": {
         "scan_pixels_per_epoch": 71011728,
-        "cutout_download_mb": 284.0,
-        "note": "scan cost scales with pixels; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+        "scan_pixels_season_total": 710117280,
+        "cutout_download_mb": 2840.5,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
       },
       "tess_cost_measured": {
         "windows": 36,
@@ -1130,8 +958,10 @@
       "driver_fan_tess_pixels": 197565,
       "ztf_cost": {
         "scan_pixels_per_epoch": 87958224,
-        "cutout_download_mb": 351.8,
-        "note": "scan cost scales with pixels; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+        "scan_pixels_season_total": 879582240,
+        "cutout_download_mb": 3518.3,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
       },
       "tess_cost_measured": {
         "windows": 34,
@@ -1159,8 +989,10 @@
       "driver_fan_tess_pixels": 247823,
       "ztf_cost": {
         "scan_pixels_per_epoch": 110333664,
-        "cutout_download_mb": 441.3,
-        "note": "scan cost scales with pixels; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+        "scan_pixels_season_total": 1103336640,
+        "cutout_download_mb": 4413.3,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
       },
       "tess_cost_measured": {
         "windows": 57,
@@ -1188,8 +1020,10 @@
       "driver_fan_tess_pixels": 220285,
       "ztf_cost": {
         "scan_pixels_per_epoch": 98073504,
-        "cutout_download_mb": 392.3,
-        "note": "scan cost scales with pixels; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+        "scan_pixels_season_total": 980735040,
+        "cutout_download_mb": 3922.9,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
       },
       "tess_cost_measured": {
         "windows": 50,
@@ -1217,8 +1051,10 @@
       "driver_fan_tess_pixels": 1800651,
       "ztf_cost": {
         "scan_pixels_per_epoch": 801668016,
-        "cutout_download_mb": 3206.7,
-        "note": "scan cost scales with pixels; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+        "scan_pixels_season_total": 8016680160,
+        "cutout_download_mb": 32066.7,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
       },
       "tess_cost_measured": {
         "windows": 253,
@@ -1246,8 +1082,10 @@
       "driver_fan_tess_pixels": 643089,
       "ztf_cost": {
         "scan_pixels_per_epoch": 286309728,
-        "cutout_download_mb": 1145.2,
-        "note": "scan cost scales with pixels; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+        "scan_pixels_season_total": 2863097280,
+        "cutout_download_mb": 11452.4,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
       },
       "tess_cost_measured": {
         "windows": 91,
@@ -1275,8 +1113,10 @@
       "driver_fan_tess_pixels": 43091,
       "ztf_cost": {
         "scan_pixels_per_epoch": 19184688,
-        "cutout_download_mb": 76.7,
-        "note": "scan cost scales with pixels; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+        "scan_pixels_season_total": 191846880,
+        "cutout_download_mb": 767.4,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
       },
       "tess_cost_measured": {
         "windows": 7,
@@ -1304,8 +1144,10 @@
       "driver_fan_tess_pixels": 172368,
       "ztf_cost": {
         "scan_pixels_per_epoch": 76740048,
-        "cutout_download_mb": 307.0,
-        "note": "scan cost scales with pixels; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+        "scan_pixels_season_total": 767400480,
+        "cutout_download_mb": 3069.6,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
       },
       "tess_cost_measured": {
         "windows": 25,
@@ -1333,8 +1175,10 @@
       "driver_fan_tess_pixels": 39341,
       "ztf_cost": {
         "scan_pixels_per_epoch": 17515440,
-        "cutout_download_mb": 70.1,
-        "note": "scan cost scales with pixels; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+        "scan_pixels_season_total": 175154400,
+        "cutout_download_mb": 700.6,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
       },
       "tess_cost_measured": {
         "windows": 7,
@@ -1362,8 +1206,10 @@
       "driver_fan_tess_pixels": 3068379,
       "ztf_cost": {
         "scan_pixels_per_epoch": 1366073424,
-        "cutout_download_mb": 5464.3,
-        "note": "scan cost scales with pixels; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+        "scan_pixels_season_total": 13660734240,
+        "cutout_download_mb": 54642.9,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
       },
       "tess_cost_measured": {
         "windows": 902,
@@ -1391,8 +1237,10 @@
       "driver_fan_tess_pixels": 40369,
       "ztf_cost": {
         "scan_pixels_per_epoch": 17972928,
-        "cutout_download_mb": 71.9,
-        "note": "scan cost scales with pixels; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+        "scan_pixels_season_total": 179729280,
+        "cutout_download_mb": 718.9,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
       },
       "tess_cost_measured": {
         "windows": 7,
@@ -1420,8 +1268,10 @@
       "driver_fan_tess_pixels": 40369,
       "ztf_cost": {
         "scan_pixels_per_epoch": 17972928,
-        "cutout_download_mb": 71.9,
-        "note": "scan cost scales with pixels; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+        "scan_pixels_season_total": 179729280,
+        "cutout_download_mb": 718.9,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
       },
       "tess_cost_measured": {
         "windows": 7,
@@ -1449,8 +1299,10 @@
       "driver_fan_tess_pixels": 40369,
       "ztf_cost": {
         "scan_pixels_per_epoch": 17972928,
-        "cutout_download_mb": 71.9,
-        "note": "scan cost scales with pixels; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+        "scan_pixels_season_total": 179729280,
+        "cutout_download_mb": 718.9,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
       },
       "tess_cost_measured": {
         "windows": 7,
@@ -1478,8 +1330,10 @@
       "driver_fan_tess_pixels": 80928,
       "ztf_cost": {
         "scan_pixels_per_epoch": 36030096,
-        "cutout_download_mb": 144.1,
-        "note": "scan cost scales with pixels; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+        "scan_pixels_season_total": 360300960,
+        "cutout_download_mb": 1441.2,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
       },
       "tess_cost_measured": {
         "windows": 24,
@@ -1507,8 +1361,10 @@
       "driver_fan_tess_pixels": 236960,
       "ztf_cost": {
         "scan_pixels_per_epoch": 105496992,
-        "cutout_download_mb": 422.0,
-        "note": "scan cost scales with pixels; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+        "scan_pixels_season_total": 1054969920,
+        "cutout_download_mb": 4219.9,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
       },
       "tess_cost_measured": {
         "windows": 63,
@@ -1536,8 +1392,10 @@
       "driver_fan_tess_pixels": 63022,
       "ztf_cost": {
         "scan_pixels_per_epoch": 28058400,
-        "cutout_download_mb": 112.2,
-        "note": "scan cost scales with pixels; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+        "scan_pixels_season_total": 280584000,
+        "cutout_download_mb": 1122.3,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
       },
       "tess_cost_measured": {
         "windows": 18,
@@ -1565,8 +1423,10 @@
       "driver_fan_tess_pixels": 43493,
       "ztf_cost": {
         "scan_pixels_per_epoch": 19363536,
-        "cutout_download_mb": 77.5,
-        "note": "scan cost scales with pixels; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+        "scan_pixels_season_total": 193635360,
+        "cutout_download_mb": 774.5,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
       },
       "tess_cost_measured": {
         "windows": 8,
@@ -1594,8 +1454,10 @@
       "driver_fan_tess_pixels": 86988,
       "ztf_cost": {
         "scan_pixels_per_epoch": 38728368,
-        "cutout_download_mb": 154.9,
-        "note": "scan cost scales with pixels; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+        "scan_pixels_season_total": 387283680,
+        "cutout_download_mb": 1549.1,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
       },
       "tess_cost_measured": {
         "windows": 16,
@@ -1623,8 +1485,10 @@
       "driver_fan_tess_pixels": 173975,
       "ztf_cost": {
         "scan_pixels_per_epoch": 77455440,
-        "cutout_download_mb": 309.8,
-        "note": "scan cost scales with pixels; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+        "scan_pixels_season_total": 774554400,
+        "cutout_download_mb": 3098.2,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
       },
       "tess_cost_measured": {
         "windows": 30,
@@ -1652,8 +1516,10 @@
       "driver_fan_tess_pixels": 69837,
       "ztf_cost": {
         "scan_pixels_per_epoch": 31092335,
-        "cutout_download_mb": 124.4,
-        "note": "scan cost scales with pixels; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+        "scan_pixels_season_total": 310923350,
+        "cutout_download_mb": 1243.7,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
       },
       "tess_cost_measured": {
         "windows": 18,
@@ -1681,8 +1547,10 @@
       "driver_fan_tess_pixels": 43458,
       "ztf_cost": {
         "scan_pixels_per_epoch": 19347984,
-        "cutout_download_mb": 77.4,
-        "note": "scan cost scales with pixels; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+        "scan_pixels_season_total": 193479840,
+        "cutout_download_mb": 773.9,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
       },
       "tess_cost_measured": {
         "windows": 12,
@@ -1710,8 +1578,10 @@
       "driver_fan_tess_pixels": 98423,
       "ztf_cost": {
         "scan_pixels_per_epoch": 43819056,
-        "cutout_download_mb": 175.3,
-        "note": "scan cost scales with pixels; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+        "scan_pixels_season_total": 438190560,
+        "cutout_download_mb": 1752.8,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
       },
       "tess_cost_measured": {
         "windows": 30,
@@ -1739,8 +1609,10 @@
       "driver_fan_tess_pixels": 118107,
       "ztf_cost": {
         "scan_pixels_per_epoch": 52582607,
-        "cutout_download_mb": 210.3,
-        "note": "scan cost scales with pixels; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+        "scan_pixels_season_total": 525826070,
+        "cutout_download_mb": 2103.3,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
       },
       "tess_cost_measured": {
         "windows": 36,
@@ -1768,8 +1640,10 @@
       "driver_fan_tess_pixels": 100708,
       "ztf_cost": {
         "scan_pixels_per_epoch": 44836416,
-        "cutout_download_mb": 179.3,
-        "note": "scan cost scales with pixels; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+        "scan_pixels_season_total": 448364160,
+        "cutout_download_mb": 1793.5,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
       },
       "tess_cost_measured": {
         "windows": 21,
@@ -1797,8 +1671,10 @@
       "driver_fan_tess_pixels": 187985,
       "ztf_cost": {
         "scan_pixels_per_epoch": 83693088,
-        "cutout_download_mb": 334.8,
-        "note": "scan cost scales with pixels; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+        "scan_pixels_season_total": 836930880,
+        "cutout_download_mb": 3347.7,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
       },
       "tess_cost_measured": {
         "windows": 36,
@@ -1826,8 +1702,10 @@
       "driver_fan_tess_pixels": 96688,
       "ztf_cost": {
         "scan_pixels_per_epoch": 43046640,
-        "cutout_download_mb": 172.2,
-        "note": "scan cost scales with pixels; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+        "scan_pixels_season_total": 430466400,
+        "cutout_download_mb": 1721.9,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
       },
       "tess_cost_measured": {
         "windows": 21,
@@ -1855,8 +1733,10 @@
       "driver_fan_tess_pixels": 259159,
       "ztf_cost": {
         "scan_pixels_per_epoch": 115380287,
-        "cutout_download_mb": 461.5,
-        "note": "scan cost scales with pixels; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+        "scan_pixels_season_total": 1153802870,
+        "cutout_download_mb": 4615.2,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
       },
       "tess_cost_measured": {
         "windows": 38,
@@ -1884,8 +1764,10 @@
       "driver_fan_tess_pixels": 162144,
       "ztf_cost": {
         "scan_pixels_per_epoch": 72188496,
-        "cutout_download_mb": 288.8,
-        "note": "scan cost scales with pixels; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+        "scan_pixels_season_total": 721884960,
+        "cutout_download_mb": 2887.5,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
       },
       "tess_cost_measured": {
         "windows": 30,
@@ -1913,8 +1795,10 @@
       "driver_fan_tess_pixels": 135119,
       "ztf_cost": {
         "scan_pixels_per_epoch": 60156432,
-        "cutout_download_mb": 240.6,
-        "note": "scan cost scales with pixels; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+        "scan_pixels_season_total": 601564320,
+        "cutout_download_mb": 2406.3,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
       },
       "tess_cost_measured": {
         "windows": 26,
@@ -1942,8 +1826,10 @@
       "driver_fan_tess_pixels": 43478,
       "ztf_cost": {
         "scan_pixels_per_epoch": 19357056,
-        "cutout_download_mb": 77.4,
-        "note": "scan cost scales with pixels; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
+        "scan_pixels_season_total": 193570560,
+        "cutout_download_mb": 774.3,
+        "season_exposures": 10,
+        "note": "scan cost scales with pixels x exposures; ztf pixel count per unit sky area is 445x tess but downloads are per-cutout not full-frame"
       },
       "tess_cost_measured": {
         "windows": 10,

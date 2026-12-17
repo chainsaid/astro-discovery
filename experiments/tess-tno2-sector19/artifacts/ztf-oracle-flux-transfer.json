@@ -14,7 +14,7 @@
       "interpretation_caveat": "injection reference_flux calibration to TNO-2 physical flux is approximate; treat floor as order-of-magnitude"
     },
     "scan_cost": "oracle posterior scan of 7 exposures over 41 orbit samples: 8.6 seconds \u2014 compute is trivial once the search cone is set",
-    "fan_economics": "artifacts/ztf-confirmation-economics.json: median driving-epoch fan 2.78 deg2 across 67 measured v3 candidate plans; scan cost scales with pixels x narrow velocity cone; downloads ~100-400 MB/candidate in cutouts vs 2.5-16 GB TESS full-frames"
+    "fan_economics": "artifacts/ztf-confirmation-economics.json: median driving-epoch fan 2.93 deg2 across 59 distinct v3 candidates; scan cost scales with pixels x exposures x narrow velocity cone; ZTF download advantage is ~2-5x for typical fans (NOT 10-40x as initially estimated \u2014 season exposure multiplication was missing), but ZTF scales purely with fan area while TESS has a full-frame minimum, so the advantage grows for small fans; decisive advantages remain depth per unit time, arcsecond astrometry, and no 85px full-frame minimum"
   },
   "critical_implications": [
     "flux transfer is marginal-positive, not overwhelming: objects near TESS depth floor (0.8x TNO-2) will need multi-season ZTF archives or deep stacking, not single seasons",

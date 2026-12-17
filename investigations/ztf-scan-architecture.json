@@ -6,7 +6,9 @@
   "done_criteria": "Scan+chain pipeline runs on the new archive with injection-calibrated gates; noise-floor and oracle benchmarks committed.",
   "status": "pending",
   "outcome": null,
-  "evidence": [],
+  "evidence": [
+    "Scoping note: scan machinery (shift-stack, noise characterization, controls) oracle-validated in round-4. Remaining build: (1) fan-targeted IRSA acquisition \u2014 cubes must center on candidate posterior cloud, not external truth; (2) per-candidate TESS-only posterior fitting glue (machinery proven in oracle: scan_lambert_chain init + run_state_posterior, 12 min/candidate); (3) injection-calibrated confirmation gates on fan-scale scans; (4) multi-epoch chain scoring."
+  ],
   "depends_on": [
     "closing-report-v3"
   ],

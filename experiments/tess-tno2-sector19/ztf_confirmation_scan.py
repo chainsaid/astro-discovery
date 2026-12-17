@@ -161,6 +161,10 @@ def main():
     for row in rows:
         jd = float(row["obsjd"])
         pos = propagate_state(center_state, geo, tangent_reference, jd - 2457000.0)
+        # silicon prefilter: the cutout service errors (500) for positions outside the
+        # quadrant; checking the footprint first saves a doomed HTTP round trip each
+        if not footprint_contains(row, pos["ra_deg"], pos["dec_deg"]):
+            continue
         try:
             path = download_cutout(row, pos["ra_pred"] if False else pos["ra_deg"], pos["dec_deg"], CUTOUT_SIZE_ARCSEC, CUTOUT_CACHE, product="scimrefdiffimg.fits.fz")
         except Exception as exc:

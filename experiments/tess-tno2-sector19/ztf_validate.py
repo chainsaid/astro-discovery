@@ -341,10 +341,12 @@ def download_cutout(row, ra, dec, size_arcsec, cache_dir, product="sciimg.fits")
                 break
             except urllib.error.HTTPError as exc:
                 last_error = exc
-                # 4xx is permanent for a fixed URL (no such product / off-silicon
-                # position): retrying just burns 15s of backoff per missing exposure,
-                # which dominated batch throughput. Negative-cache and move on.
-                if 400 <= exc.code < 500:
+                # 4xx is permanent for a fixed URL, and the cutout service answers 500
+                # for off-silicon positions (verified: the same product exists with 200
+                # when no cutout params are given). Both are position/URL-permanent, so
+                # retrying just burns backoff per missing exposure — the dominant batch
+                # throughput cost. Negative-cache and move on. 502/503 stay retryable.
+                if 400 <= exc.code < 500 or exc.code == 500:
                     cache_dir.mkdir(parents=True, exist_ok=True)
                     missing_marker.write_text(str(exc.code))
                     raise

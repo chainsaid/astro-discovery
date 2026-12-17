@@ -6,7 +6,9 @@
   "done_criteria": "Every candidate terminally resolved; answer the density/yield question the power model posed, whichever way it comes out.",
   "status": "pending",
   "outcome": null,
-  "evidence": [],
+  "evidence": [
+    "Pilot-defining unknown identified: posterior cloud width at ZTF epochs for MARGINAL candidates (TNO-2 oracle was a strong chain at z 8.8/epoch with cloud radius median 5.6 arcsec; typical v3 candidates are far weaker, so clouds will be wider \u2014 potentially degrees, which would explode download coverage economics). Must measure on one real cost_skipped candidate before sizing the campaign. Blocker found: v3 campaign-outcome.json files carry only summary fields (status/score/distance/window_count), not chain positions+rates \u2014 extraction must dig into followup-batch per-candidate artifacts; SkyObservation-format conversion needed."
+  ],
   "depends_on": [
     "closing-report-v3"
   ],

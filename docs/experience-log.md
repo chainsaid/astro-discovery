@@ -93,3 +93,7 @@ later prove wrong are struck through with the evidence, not silently deleted.
 - Velocity tolerance scales inversely with season baseline: long ZTF seasons demand sub-arcsec/day velocity accuracy, which makes unconstrained distance grids uneconomical (sub-AU spacing). Use the discovery-side distance posterior to narrow the grid, or hierarchical short-baseline sub-stacking with second-stage linking.
 - Oracle-first validation pays for itself before compute: the naive architecture would have failed silently on every real candidate, indistinguishable from "no objects exist". Measure the transfer geometry in real archive data before any pilot.
 - Linear propagation of discovery positions across multi-year baselines is dominated by unmodeled curvature/parallax systematics (measured 2168 arcsec miss over 3.9 yr for TNO-2), not statistical fan width — fan sizing must use distance-parameterized propagation machinery.
+
+## 2026-12-17 VM-state preservation before session rollover
+
+VM 磁盘随时可能销毁。会话收尾时的状态整理规则：派生数据分层归档——(1) 不可再生的 JSON 派生层（扫描指标/响应计划/战役结果/MCMC链）体积小，打包上传到 GitHub release asset（见 tag round4-derived-layer-2026-12-17，33MB/3068文件，解压回 experiments/tess-tno2-sector19/ 即恢复）；(2) 可再生的原始数据（TESS 帧、Gaia ecsv 缓存、ZTF cutout）不归档，重新下载即可；(3) 扫描 npz 数组（4.1GB）可重跑扫描再生，不归档。教训：gaia-cache.ecsv 类缓存文件体积会淹没真正有价值的小 JSON，打包前必须先按类型分层统计大小，不能整目录打。

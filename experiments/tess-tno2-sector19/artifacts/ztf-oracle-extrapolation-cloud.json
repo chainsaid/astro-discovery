@@ -1,0 +1,36 @@
+{
+  "schema": "ztf-oracle-extrapolation-cloud-v2",
+  "truth_epoch_jd": 2460291.4450836848,
+  "results": {
+    "s19_s59_s73": {
+      "labels": [
+        "s19",
+        "s59",
+        "s73"
+      ],
+      "baseline_days": -5.230548752937466,
+      "cloud_width_arcsec": {
+        "median": 3.1533248481651044,
+        "q90": 5.663695222422777,
+        "max": 7.641048273743464
+      },
+      "centroid_offset_from_truth_arcsec": 4.448647456497119,
+      "acceptance": 0.481015625
+    },
+    "s19_s59": {
+      "labels": [
+        "s19",
+        "s59"
+      ],
+      "baseline_days": 367.24150315951556,
+      "cloud_width_arcsec": {
+        "median": 5.282531222182034,
+        "q90": 11.509726905242047,
+        "max": 18.245526814303293
+      },
+      "centroid_offset_from_truth_arcsec": 5.832073731216918,
+      "acceptance": 0.4703125
+    }
+  },
+  "runtime_seconds": 184.11212730407715
+}

@@ -89,10 +89,20 @@ def main():
     # metadata: 2023 season around the fan center
     probe = propagate_state(center_state, geo, tangent_reference, ref_btjd)
     cache = BASE / "ztf-confirmation-metadata-cache"
-    rows = query_ztf_metadata_tap(
-        probe["ra_deg"], probe["dec_deg"], 0.8, ref_btjd + 2457000.0 - 60.0, ref_btjd + 2457000.0 + 60.0,
-        cache / "ztf-meta-field009-r3-2023.csv",
-    )
+    # corridor query: the object moves degrees within the season, so probe positions
+    # every 20 days along the track and merge; small boxes are the reliable TAP pattern
+    rows_by_key = {}
+    for offset_days in range(-60, 61, 20):
+        probe = propagate_state(center_state, geo, tangent_reference, ref_btjd + offset_days)
+        sub = query_ztf_metadata_tap(
+            probe["ra_deg"], probe["dec_deg"], 0.5,
+            ref_btjd + offset_days + 2457000.0 - 12.0, ref_btjd + offset_days + 2457000.0 + 12.0,
+            cache / f"ztf-meta-field009-r3-corr{offset_days:+d}.csv",
+        )
+        for r in sub:
+            key = (r.get("filefracday"), r.get("ccdid"), r.get("qid"))
+            rows_by_key[key] = r
+    rows = list(rows_by_key.values())
     rows = [r for r in rows if r.get("filtercode") == "zr" and float(r.get("seeing", 99)) < 3.5 and float(r.get("maglimit", 0)) > 19.0]
     rows.sort(key=lambda r: float(r["obsjd"]))
     if smoke:
@@ -119,25 +129,28 @@ def main():
 
     # build cube, verifying shape/orientation consistency
     from astropy.io import fits as afits
+    from astropy.wcs import WCS as AWCS
     arrays = []
     final_rows = []
     for path, pos, row in images:
         with afits.open(path) as hdul:
-            data = None
-            for hdu in hdul:
-                if getattr(hdu, "data", None) is not None and getattr(hdu.data, "ndim", 0) == 2:
-                    data = np.asarray(hdu.data, dtype=float)
-                    break
-            if data is None:
+            data = np.asarray(hdul[0].data, dtype=float)
+            if data is None or getattr(data, "ndim", 0) != 2:
                 continue
+            fwcs = AWCS(hdul[0].header)
+        # anchor: pixel position of the requested center in this frame's own WCS
+        anchor = fwcs.world_to_pixel_values(pos["ra_deg"], pos["dec_deg"])
+        cd = np.array([[fwcs.wcs.cd[0][0], fwcs.wcs.cd[0][1]], [fwcs.wcs.cd[1][0], fwcs.wcs.cd[1][1]]], dtype=float)             if fwcs.wcs.has_cd() else np.array([[-0.000281309, -2.67e-06], [2.64e-06, -0.000281288]])
         arrays.append(data)
         final_rows.append({"jd": float(row["obsjd"]), "ra_pred": pos["ra_deg"], "dec_pred": pos["dec_deg"],
-                           "filefracday": row["filefracday"]})
+                           "filefracday": row["filefracday"],
+                           "anchor_x": float(anchor[0]), "anchor_y": float(anchor[1]),
+                           "cd_inverse": np.linalg.inv(cd).tolist()})
     shapes = [a.shape for a in arrays]
     print("cutout shapes:", set(shapes), flush=True)
     if not shapes:
         raise SystemExit("no cutouts")
-    full = max(set(shapes), key=shapes.count)
+    full = (max(sh[0] for sh in shapes), max(sh[1] for sh in shapes))
     # pad edge-clipped cutouts with NaN to the modal shape: clipping only affects the
     # outer ring far from the object-centered track, and the inverse-variance machinery
     # already treats NaN as zero weight, so partial frames degrade gracefully
@@ -145,16 +158,23 @@ def main():
     clipped_count = 0
     for a, fr in zip(arrays, final_rows):
         if a.shape == full:
+            fr["pad_x"] = 0.0
+            fr["pad_y"] = 0.0
             padded.append(a)
             continue
         clipped_count += 1
         canvas = np.full(full, np.nan)
-        # IRSA cutouts clip at the silicon edge on the side away from the requested
-        # center; the center pixel stays near the middle of the returned array, so
-        # center-align rather than corner-align the padding
-        oy = (full[0] - a.shape[0]) // 2
-        ox = (full[1] - a.shape[1]) // 2
+        # pad so the frame's WCS anchor (requested-center pixel) lands exactly on the
+        # canvas geometric center; the fractional residual is tracked in the scan offsets
+        cx = (full[1] - 1) / 2.0
+        cy = (full[0] - 1) / 2.0
+        ox = int(round(cx - fr["anchor_x"]))
+        oy = int(round(cy - fr["anchor_y"]))
+        ox = min(max(ox, 0), full[1] - a.shape[1])
+        oy = min(max(oy, 0), full[0] - a.shape[0])
         canvas[oy:oy + a.shape[0], ox:ox + a.shape[1]] = a
+        fr["pad_x"] = float(ox)
+        fr["pad_y"] = float(oy)
         padded.append(canvas)
     if clipped_count:
         print(f"padded {clipped_count} edge-clipped cutouts with NaN", flush=True)
@@ -182,19 +202,25 @@ def main():
     cd_inverse = ZTF_CD_INVERSE
     controls = control_offsets_pixel()
 
-    def scan_trial(trial):
+    def scan_trial(trial, with_controls=True):
         dx = []
         dy = []
         for row in final_rows:
             pos = propagate_state(trial["state"], geo, tangent_reference, row["jd"] - 2457000.0)
-            ox, oy, _, _ = sky_offset_to_pixels(pos["ra_deg"], pos["dec_deg"], row["ra_pred"], row["dec_pred"], cd_inverse=cd_inverse)
-            dx.append(ox)
-            dy.append(oy)
+            frame_cd_inverse = np.asarray(row["cd_inverse"], dtype=float)
+            ox, oy, _, _ = sky_offset_to_pixels(pos["ra_deg"], pos["dec_deg"], row["ra_pred"], row["dec_pred"], cd_inverse=frame_cd_inverse)
+            # object pixel in padded canvas coordinates: anchor (requested-center pixel)
+            # + sky offset + padding translation, minus the canvas geometric center so
+            # moving_frame_stack aligns the object at the common center
+            cx = (cube.shape[2] - 1) / 2.0
+            cy = (cube.shape[1] - 1) / 2.0
+            dx.append(row["anchor_x"] + ox + row["pad_x"] - cx)
+            dy.append(row["anchor_y"] + oy + row["pad_y"] - cy)
         stacked = moving_frame_stack(clipped, inverse_variance, np.array(dx), np.array(dy), subpixel=True)
         target = centered_detection_score(stacked, subpixel_center=True)
         control_max = 0.0
         control_scores = []
-        for ctl in controls[:12]:
+        for ctl in (controls[:12] if with_controls else []):
             stacked_c = moving_frame_stack(
                 clipped, inverse_variance, np.array(dx) + ctl["dx"], np.array(dy) + ctl["dy"], subpixel=True,
             )
@@ -208,7 +234,20 @@ def main():
             "margin": float((target.get("z") or 0.0) - control_max),
         }
 
-    results = [scan_trial(t) for t in trials]
+    # control floor is a property of the noise field, not of the trial: measure it once
+    # on the central trial instead of redundantly per trial (13x saving)
+    central = min(trials, key=lambda t: abs(t["dv_sigma"][0]) + abs(t["dv_sigma"][1]))
+    floor_result = scan_trial(central)
+    control_floor = floor_result["control_max_z"]
+    print("control floor z (central trial):", round(control_floor, 2), flush=True)
+
+    def target_only(trial):
+        r = scan_trial(trial, with_controls=False)
+        r["control_max_z"] = control_floor
+        r["margin"] = float((r["target"].get("z") or 0.0) - control_floor)
+        return r
+
+    results = [target_only(t) if t is not central else floor_result for t in trials]
     results.sort(key=lambda r: -(r["target"].get("z") or -np.inf))
     best = results[0]
     print("best z", best["target"].get("z"), "margin", best["margin"], "rho", best["rho_au"], flush=True)

@@ -1,0 +1,174 @@
+{
+ "candidate": "field-029 rank-5 (s46 discovery)",
+ "epochs": {
+  "s46": {
+   "ra_deg": 157.29967468777977,
+   "dec_deg": 4.098541533362433,
+   "east_rate_deg_day": -0.0076192697759279605,
+   "north_rate_deg_day": -0.0030555837883637785,
+   "reference_epoch_btjd": 2566.6667112550695
+  },
+  "s45": {
+   "ra_deg": 157.49934472160416,
+   "dec_deg": 4.351125773739212,
+   "east_rate_deg_day": 0.0030608163643690237,
+   "north_rate_deg_day": -0.00729856128977654,
+   "reference_epoch_btjd": 2537.7986744843274
+  },
+  "s72": {
+   "ra_deg": 158.48014682517848,
+   "dec_deg": 1.3065860999258676,
+   "east_rate_deg_day": 0.002455955893890133,
+   "north_rate_deg_day": -0.0073039654491553994,
+   "reference_epoch_btjd": 3270.8608408800355
+  }
+ },
+ "orbital_fit": {
+  "model": "least-squares two-body fit over geocentric distance, radial velocity, and tangential angular rates at the discovery epoch; all epoch positions and rates fitted simultaneously",
+  "chi2": 4826.290145571949,
+  "dof": 6,
+  "chi2_per_dof": 804.3816909286583,
+  "parameters": {
+   "geocentric_distance_au": 32.49478449516803,
+   "heliocentric_radial_velocity_along_los_au_day": 0.005485599952062339,
+   "heliocentric_east_angular_coefficient_deg_day": 0.0017360083925934682,
+   "heliocentric_north_angular_coefficient_deg_day": -0.004535675337537239
+  },
+  "parameters_note": "velocity coefficients parametrize the object's heliocentric velocity in the (line-of-sight, east, north) basis at the discovery epoch; because the basis is complete the fit explores the full velocity space, but the coefficients are not observer-relative rates: the geocentric distance rate is rho_dot minus the observer velocity projected on the line of sight",
+  "elements": {
+   "semimajor_axis_au": -15.061994080227825,
+   "eccentricity": 1.727268437208226,
+   "inclination_deg": 45.56953252101582,
+   "perihelion_au": 10.954112895966842,
+   "heliocentric_distance_au": 32.82086207482968,
+   "speed_au_day": 0.006138260500729147,
+   "angular_momentum_z": 0.06582014163437105
+  },
+  "epochs": [
+   {
+    "label": "s45",
+    "position_residual_arcsec": [
+     -574.9665261068361,
+     -283.1367882744573
+    ],
+    "rate_residual_deg_day": [
+     0.001944854290018382,
+     -0.0013276167652918457
+    ],
+    "normalized": [
+     -57.49665261068361,
+     -28.313678827445727,
+     19.448542900183817,
+     -13.276167652918456
+    ],
+    "prediction": {
+     "ra_deg": 157.33917014766126,
+     "dec_deg": 4.272476665885196,
+     "east_rate_deg_day": 0.005005670654387406,
+     "north_rate_deg_day": -0.008626178055068386
+    },
+    "measured": {
+     "ra_deg": 157.49934472160416,
+     "dec_deg": 4.351125773739212,
+     "east_rate_deg_day": 0.0030608163643690237,
+     "north_rate_deg_day": -0.00729856128977654
+    }
+   },
+   {
+    "label": "s46",
+    "position_residual_arcsec": [
+     0.0,
+     0.0
+    ],
+    "rate_residual_deg_day": [
+     -0.0008345323827837307,
+     -0.0002738282273718655
+    ],
+    "normalized": [
+     0.0,
+     0.0,
+     -8.345323827837307,
+     -2.738282273718655
+    ],
+    "prediction": {
+     "ra_deg": 157.29967468777977,
+     "dec_deg": 4.098541533362433,
+     "east_rate_deg_day": -0.008453802158711691,
+     "north_rate_deg_day": -0.003329412015735644
+    },
+    "measured": {
+     "ra_deg": 157.29967468777977,
+     "dec_deg": 4.098541533362433,
+     "east_rate_deg_day": -0.0076192697759279605,
+     "north_rate_deg_day": -0.0030555837883637785
+    }
+   },
+   {
+    "label": "s72",
+    "position_residual_arcsec": [
+     -33.664288409831016,
+     -2.5288844228339435
+    ],
+    "rate_residual_deg_day": [
+     0.0005045822875792178,
+     -0.0007089321766173308
+    ],
+    "normalized": [
+     -3.366428840983102,
+     -0.25288844228339435,
+     5.045822875792178,
+     -7.089321766173308
+    ],
+    "prediction": {
+     "ra_deg": 158.47079320196312,
+     "dec_deg": 1.305883632030636,
+     "east_rate_deg_day": 0.002960538181469351,
+     "north_rate_deg_day": -0.00801289762577273
+    },
+    "measured": {
+     "ra_deg": 158.48014682517848,
+     "dec_deg": 1.3065860999258676,
+     "east_rate_deg_day": 0.002455955893890133,
+     "north_rate_deg_day": -0.0073039654491553994
+    }
+   }
+  ],
+  "normalized_residuals": [
+   -57.49665261068361,
+   -28.313678827445727,
+   19.448542900183817,
+   -13.276167652918456,
+   0.0,
+   0.0,
+   -8.345323827837307,
+   -2.738282273718655,
+   -3.366428840983102,
+   -0.25288844228339435,
+   5.045822875792178,
+   -7.089321766173308
+  ],
+  "optimizer": {
+   "success": true,
+   "message": "Optimization terminated successfully.",
+   "evaluations": 528
+  },
+  "position_sigma_arcsec": 10.0,
+  "rate_sigma_deg_day": 0.0001,
+  "initial_state_equatorial": {
+   "epoch_btjd": 2566.6667112550695,
+   "position_au": [
+    -29.833581825119943,
+    13.409280160850628,
+    2.712487490604063
+   ],
+   "velocity_au_day": [
+    -0.0055972845623751205,
+    0.001274198385142948,
+    -0.0021737216882360766
+   ]
+  }
+ },
+ "verdict": "falsified_noise_coincidence",
+ "verdict_reasoning": "least-squares two-body orbital fit over the s46/s45/s72 chain positions+rates yields chi2 4826 with normalized position residuals up to -57 sigma (s45 east) and rate residuals up to 19 sigma; no bound orbit connects the three epoch measurements. Compare TNO-2 oracle passing the same test and field-008 falsified at 14.7x oracle. The chain was a sub-threshold linear-linking artifact (score 18.6) built from two consistency-failed noise-level peaks; the production triage correctly held it at unconfirmed_or_rejected via the consistency and distance-boundary flags even before this test.",
+ "method": "same oracle-controlled orbital-linking verdict machinery as field008_orbital_linking_verdict (fit_orbital_chain, all epochs in fit)"
+}

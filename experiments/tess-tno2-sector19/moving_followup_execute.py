@@ -11,6 +11,7 @@ import argparse
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -28,7 +29,10 @@ def sha256_file(path):
 
 
 def compact_write(payload, path):
-    Path(path).write_text(json.dumps(payload, sort_keys=True, separators=(",", ":")) + "\n", encoding="utf-8")
+    path = Path(path)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(json.dumps(payload, sort_keys=True, separators=(",", ":")) + "\n", encoding="utf-8")
+    tmp.replace(path)
 
 
 def window_directory(output_root, epoch_label, window_index):
@@ -122,15 +126,39 @@ class PlannedWindowCoverageError(ValueError):
         super().__init__(f"planned moving-followup window centers outside target-sector coverage: {labels}")
 
 
+def restore_compressed_cutout(fits_path):
+    """The operations supervisor gzip-compresses cold window cutouts to keep the
+    campaign disk viable; transparently decompress before cache validation so a
+    compressed cache hit costs seconds of CPU instead of minutes of re-download."""
+    fits_path = Path(fits_path)
+    if fits_path.exists():
+        return
+    gz_path = fits_path.with_suffix(fits_path.suffix + ".gz")
+    if not gz_path.exists():
+        return
+    import gzip  # noqa: PLC0415
+
+    with gzip.open(gz_path, "rb") as src, open(fits_path, "wb") as dst:
+        shutil.copyfileobj(src, dst, length=1024 * 1024)
+
+
 def acquire_window(window, epoch_label, output_root, sector, size_px, available_sectors=None):
     workdir = window_directory(output_root, epoch_label, window["window_index"])
     workdir.mkdir(parents=True, exist_ok=True)
     fits_path = workdir / "cutout.fits"
     sidecar_path = workdir / "acquisition.json"
+    restore_compressed_cutout(fits_path)
     inputs = acquisition_inputs(window, epoch_label, size_px)
     if not acquisition_matches(sidecar_path, inputs, sector, fits_path):
         if fits_path.exists():
-            raise RuntimeError(f"existing followup cutout does not match current planned inputs: {fits_path}")
+            # stale cutout (e.g. plan refined by response-driven replanning): the plan
+            # is the source of truth, so re-acquire rather than reuse or deadlock
+            fits_path.unlink()
+            gz = fits_path.with_name(fits_path.name + ".gz")
+            if gz.exists():
+                gz.unlink()
+            if sidecar_path.exists():
+                sidecar_path.unlink()
         from astro_discovery.mining.tesscut import acquire_tess_cutout  # noqa: PLC0415
 
         acquire_tess_cutout(

@@ -17,7 +17,10 @@ from gaia_starfield import sha256_file  # noqa: E402
 
 
 def compact_write(payload, path):
-    Path(path).write_text(json.dumps(payload, sort_keys=True, separators=(",", ":"), allow_nan=False) + "\n", encoding="utf-8")
+    path = Path(path)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(json.dumps(payload, sort_keys=True, separators=(",", ":"), allow_nan=False) + "\n", encoding="utf-8")
+    tmp.replace(path)
 
 
 def circular_distance_and_grid(detection, scan_metrics, velocity_covariance, distance_coverage_sigma=3.0, distance_samples=5):

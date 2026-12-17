@@ -85,12 +85,21 @@ def scan_metrics_for(field_dir, label):
     return path if path.is_file() else None
 
 
+def atomic_write_json(path, payload, indent=2):
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_text(json.dumps(payload, indent=indent, sort_keys=True) + "\n")
+    tmp.replace(path)
+
+
 def v2_completed_ranks(field_label, discovery_label):
     """Ranks already processed by the v2 campaign for this field/epoch."""
     batch = V2_ROOT / "campaign" / field_label / f"followup-batch-{discovery_label}" / "moving-followup-candidate-batch.json"
     if not batch.is_file():
         return set()
-    summary = json.loads(batch.read_text())
+    try:
+        summary = json.loads(batch.read_text())
+    except json.JSONDecodeError:
+        return set()  # truncated write (disk-full episode): nothing is reliably covered
     done = set()
     for outcome in summary.get("outcomes") or []:
         status = outcome.get("chain_status") or outcome.get("status")
@@ -239,11 +248,28 @@ def _epoch_campaign_impl(field, discovery, targets, config):
     log_path.parent.mkdir(parents=True, exist_ok=True)
     rerun = True
     if batch_summary.is_file():
-        summary = json.loads(batch_summary.read_text())
+        try:
+            summary = json.loads(batch_summary.read_text())
+        except json.JSONDecodeError:
+            summary = {}  # truncated write during disk-full: force rerun below
+        # cost_skipped is an economic verdict tied to the window cap at the time:
+        # it counts as coverage only when it was decided at a cap at least as high
+        # as the current one, so a cap lift re-evaluates the candidate (cheaply:
+        # the skip decision happens before any window acquisition) without
+        # re-running it forever at an unchanged cap
+        def _covered(outcome):
+            status = str(outcome.get("chain_status") or outcome.get("status") or "")
+            if "error" in status:
+                return False
+            if "cost_skipped" not in status:
+                return True
+            import re as _re
+            m = _re.search(r"limit (\d+)", str(outcome.get("reason") or ""))
+            return m is not None and int(m.group(1)) >= MAX_WINDOWS
         covered = {
             int(o.get("candidate_rank"))
             for o in summary.get("outcomes") or []
-            if "error" not in str(o.get("chain_status") or o.get("status") or "")
+            if _covered(o)
         }
         # ranks index into the scan's candidate list: after a provenance-healing
         # rescan the same rank can be a different candidate, so cached outcomes
@@ -327,7 +353,18 @@ def main():
             if cached is not None:
                 ep_statuses = {ep.get("status") for ep in cached.get("epoch_campaigns", [])}
                 co_statuses = {c.get("status") for c in cached.get("candidate_outcomes", [])}
-                if not ((ep_statuses | co_statuses) & retriable):
+                # a cost_skipped verdict is only terminal while the cap stays at or
+                # below the limit it was decided at: a higher cap must re-evaluate,
+                # so cached fields carrying cap-bound skips are not cache-valid
+                def _cap_pending(c):
+                    if "cost_skipped" not in str(c.get("status") or ""):
+                        return False
+                    wc = c.get("window_count")
+                    # unknown fan size (legacy record) or a fan that now fits the
+                    # cap: the skip must be re-evaluated, so the cache is invalid
+                    return wc is None or int(wc) <= MAX_WINDOWS
+                cap_bound = any(_cap_pending(c) for c in cached.get("candidate_outcomes", []))
+                if not ((ep_statuses | co_statuses) & retriable) and not cap_bound:
                     results.append(cached)
                     print(f"{field['label']}: cached", flush=True)
                     continue
@@ -338,7 +375,7 @@ def main():
         result["runtime_seconds"] = round(time.time() - started, 1)
         out_path.parent.mkdir(parents=True, exist_ok=True)
         if result["status"] != "scans_incomplete":
-            out_path.write_text(json.dumps(result, indent=2, sort_keys=True) + "\n")
+            atomic_write_json(out_path, result)
         results.append(result)
         print(f"{field['label']}: {result['status']}", flush=True)
     # shards process disjoint field subsets but share one summary: merge every
@@ -360,7 +397,7 @@ def main():
         "fields": all_rows,
         "status_counts": {status: sum(1 for r in all_rows if r["status"] == status) for status in sorted({r["status"] for r in all_rows})},
     }
-    (CAMPAIGN_ROOT / "campaign-summary.json").write_text(json.dumps(summary, indent=2, sort_keys=True) + "\n")
+    atomic_write_json(CAMPAIGN_ROOT / "campaign-summary.json", summary)
     print(json.dumps(summary["status_counts"], sort_keys=True))
 
 

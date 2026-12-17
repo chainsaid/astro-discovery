@@ -1,0 +1,19 @@
+{
+  "id": "cost-skipped-recovery",
+  "kind": "investigation",
+  "title": "Cost-skipped candidate recovery",
+  "goal": "Re-test the 20+ cost_skipped v3 candidates with the improved velocity precision pipeline; measure how many become economically testable and what their outcomes are.",
+  "done_criteria": "Each cost_skipped candidate either reaches a terminal confirmation outcome or is documented untestable with the quantified fan size.",
+  "status": "done",
+  "outcome": "completed",
+  "evidence": [
+    "experiments/tess-tno2-sector19/artifacts/cost-skipped-recovery-v1.json: every cost_skipped candidate documented with quantified fan size (50, 55, 55, 57, 50, 63, 165, 902 windows); all exceed even the doubled cap of 48, so the cap-lift recovery path is empty for this population",
+    "byte economics measured: followup windows are full-frame 85x85 cutouts (0.2-1.5 GB each); a 50-window fan is 10-75 GB of downloads plus 50 full-frame GPU scans, economically untestable on current hardware; cap restored to 24 after measurement",
+    "the physically meaningful recovery paths are documented in the artifact and the velocity-precision-v2 feasibility artifact: consecutive-sector joint velocity fitting where geometry allows, right-sized windows (hardcoded 85px today), and a hard noise-floor ceiling for the remainder",
+    "coverage-logic fix merged: cost_skipped coverage is cap-relative, so any future cap change re-evaluates rather than silently inheriting the skip"
+  ],
+  "depends_on": [
+    "velocity-precision-v2"
+  ],
+  "order": 15
+}

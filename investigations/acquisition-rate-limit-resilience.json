@@ -1,0 +1,17 @@
+{
+  "id": "acquisition-rate-limit-resilience",
+  "kind": "investigation",
+  "title": "Rate-limit-aware acquisition",
+  "goal": "Make mosaic window acquisition survive MAST rate limiting: bounded concurrency, backoff, and per-window retry so batches stop dying with missing zips.",
+  "done_criteria": "A previously failing batch reruns to completion without 429-driven internal_error.",
+  "status": "done",
+  "outcome": "completed",
+  "evidence": [
+    "zero HTTP 429 / rate-limit events in any campaign shard log since the three-slot semaphore + backoff + courtesy-gap serialization was deployed (previously mass-failing)",
+    "two truncated/corrupt cutout downloads (field-017/s43, field-018/s70) re-downloaded cleanly through the semaphore and scanned to completion",
+    "field-021 followup-batch-s18 (previously dying with download failures) ran to batch completion at 2026-12-16 14:14 with no 429-driven internal_error; the single internal_error present was disk-full during the pre-throttle crisis, not rate limiting",
+    "implementation: machine-wide 3-slot flock semaphore in astro_discovery/mining/tesscut.py with 4-attempt exponential backoff and 2s courtesy gap per download"
+  ],
+  "depends_on": [],
+  "order": 13
+}

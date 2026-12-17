@@ -99,8 +99,33 @@ def acquire_tess_cutout(ra_deg: float, dec_deg: float, size, sector: int, out: s
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
     import time as _time
+    import fcntl as _fcntl
+    # MAST rate-limits parallel cutout campaigns (HTTP 429 at ~6 concurrent
+    # downloads): a machine-wide three-slot semaphore bounds concurrency while
+    # keeping throughput. Retries with backoff are the second layer.
+    # user-private lock dir: a predictable shared-/tmp path lets any local account
+    # reserve the slots and block every download on this machine
+    lock_dir = Path.home() / ".cache" / "tesscut-download-slots"
+    lock_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        lock_dir.chmod(0o700)
+    except OSError:
+        pass
+    slot_paths = [lock_dir / f"slot-{i}.lock" for i in range(3)]
     last_exc = None
-    for attempt in range(3):
+    for attempt in range(4):
+        lock = None
+        for slot_path in slot_paths:
+            handle = open(slot_path, "w")
+            try:
+                _fcntl.flock(handle, _fcntl.LOCK_EX | _fcntl.LOCK_NB)
+                lock = handle
+                break
+            except OSError:
+                handle.close()
+        if lock is None:
+            lock = open(slot_paths[0], "w")
+            _fcntl.flock(lock, _fcntl.LOCK_EX)
         try:
             with tempfile.TemporaryDirectory(prefix=".tesscut-download-", dir=out.parent) as download_dir:
                 download = Tesscut.download_cutouts(
@@ -109,9 +134,18 @@ def acquire_tess_cutout(ra_deg: float, dec_deg: float, size, sector: int, out: s
                     sector=int(sector),
                     path=download_dir,
                 )
-                return materialize_tesscut_download(download, out)
-        except Exception as exc:  # MAST downloads are flaky under load; retry before failing the window
+                result = materialize_tesscut_download(download, out)
+            _time.sleep(2)
+            return result
+        except Exception as exc:  # downloads are flaky under load; retry before failing the window
             last_exc = exc
-            if attempt < 2:
+            if attempt < 3:
                 _time.sleep(20 * (attempt + 1))
+        finally:
+            try:
+                _fcntl.flock(lock, _fcntl.LOCK_UN)
+            except OSError:
+                pass
+            lock.close()
     raise last_exc
+

@@ -1,0 +1,20 @@
+{
+  "id": "closing-report-v3",
+  "kind": "investigation",
+  "title": "Round-3 closing report",
+  "goal": "Summarize round-3 verdicts, update the experience log, define the next pause point.",
+  "done_criteria": "One-page committed report; experience-log updated; explicit pause point.",
+  "status": "done",
+  "outcome": "completed",
+  "evidence": [
+    "docs/mining-pilot-v3-round3-report.md committed: zero reviewable leads; field-029 falsification; cost-ceiling economics in bytes/scan-time; pause-point priorities.",
+    "docs/experience-log.md round-3 sweep additions appended (atomic writes, session-sleep kills, terminal classification of deterministic ceilings, recovery paths for guards, control-loop cycle budgets, verify monitoring queries).",
+    "Explicit pause point recorded in the report: right-sized windows first, then consecutive-sector joint velocity, then orbital validation as pipeline step."
+  ],
+  "depends_on": [
+    "velocity-precision-v2",
+    "residual-candidate-sweep",
+    "cost-skipped-recovery"
+  ],
+  "order": 16
+}

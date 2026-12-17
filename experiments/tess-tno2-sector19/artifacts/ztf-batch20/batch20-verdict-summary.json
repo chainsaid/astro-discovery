@@ -1,0 +1,293 @@
+{
+ "positives": [],
+ "marginal": [
+  {
+   "tag": "field-023-s20-r1",
+   "z": 5.82,
+   "margin": 3.11,
+   "rho": 160.1,
+   "med": -0.02,
+   "frac": 0.07,
+   "consistent": false,
+   "exposures": 43,
+   "control_floor": 2.72
+  }
+ ],
+ "table": [
+  {
+   "tag": "field-001-s42-r3",
+   "z": 4.08,
+   "margin": 1.03,
+   "rho": 24.8,
+   "med": 0.41,
+   "frac": 0.024,
+   "consistent": false,
+   "exposures": 50,
+   "control_floor": 3.05
+  },
+  {
+   "tag": "field-004-s71-r1",
+   "z": 3.56,
+   "margin": 0.43,
+   "rho": 125.5,
+   "med": -0.01,
+   "frac": 0.0,
+   "consistent": false,
+   "exposures": 36,
+   "control_floor": 3.13
+  },
+  {
+   "tag": "field-007-s43-r1",
+   "z": 4.08,
+   "margin": 0.96,
+   "rho": 16.5,
+   "med": -0.01,
+   "frac": 0.0,
+   "consistent": false,
+   "exposures": 65,
+   "control_floor": 3.12
+  },
+  {
+   "tag": "field-008-s44-r2",
+   "z": 4.08,
+   "margin": 1.11,
+   "rho": 15.5,
+   "med": 0.02,
+   "frac": 0.182,
+   "consistent": false,
+   "exposures": 44,
+   "control_floor": 2.96
+  },
+  {
+   "tag": "field-014-s42-r3",
+   "z": 4.97,
+   "margin": 1.77,
+   "rho": 153.4,
+   "med": 0.36,
+   "frac": 0.051,
+   "consistent": false,
+   "exposures": 43,
+   "control_floor": 3.2
+  },
+  {
+   "tag": "field-019-s17-r1",
+   "z": 4.26,
+   "margin": 1.29,
+   "rho": 83.5,
+   "med": 0.08,
+   "frac": 0.0,
+   "consistent": false,
+   "exposures": 121,
+   "control_floor": 2.96
+  },
+  {
+   "tag": "field-020-s17-r1",
+   "z": 3.85,
+   "margin": 1.03,
+   "rho": 66.4,
+   "med": 0.22,
+   "frac": 0.0,
+   "consistent": false,
+   "exposures": 104,
+   "control_floor": 2.82
+  },
+  {
+   "tag": "field-020-s17-r2",
+   "z": 4.33,
+   "margin": 0.85,
+   "rho": 63.1,
+   "med": 0.0,
+   "frac": 0.0,
+   "consistent": false,
+   "exposures": 103,
+   "control_floor": 3.47
+  },
+  {
+   "tag": "field-021-s18-r5",
+   "z": 3.86,
+   "margin": 0.96,
+   "rho": 154.3,
+   "med": 0.09,
+   "frac": 0.0,
+   "consistent": false,
+   "exposures": 118,
+   "control_floor": 2.91
+  },
+  {
+   "tag": "field-021-s18-r7",
+   "z": 3.83,
+   "margin": 0.59,
+   "rho": 88.0,
+   "med": 0.24,
+   "frac": 0.009,
+   "consistent": false,
+   "exposures": 107,
+   "control_floor": 3.24
+  },
+  {
+   "tag": "field-022-s19-r2",
+   "z": 3.99,
+   "margin": 1.8,
+   "rho": 159.3,
+   "med": 0.08,
+   "frac": 0.017,
+   "consistent": false,
+   "exposures": 234,
+   "control_floor": 2.2
+  },
+  {
+   "tag": "field-022-s86-r1",
+   "z": 4.23,
+   "margin": 0.73,
+   "rho": 96.6,
+   "med": 0.22,
+   "frac": 0.028,
+   "consistent": false,
+   "exposures": 36,
+   "control_floor": 3.5
+  },
+  {
+   "tag": "field-023-s20-r1",
+   "z": 5.82,
+   "margin": 3.11,
+   "rho": 160.1,
+   "med": -0.02,
+   "frac": 0.07,
+   "consistent": false,
+   "exposures": 43,
+   "control_floor": 2.72
+  },
+  {
+   "tag": "field-023-s20-r2",
+   "z": 4.2,
+   "margin": 0.92,
+   "rho": 143.0,
+   "med": 0.05,
+   "frac": 0.0,
+   "consistent": false,
+   "exposures": 44,
+   "control_floor": 3.27
+  },
+  {
+   "tag": "field-028-s45-r1",
+   "z": 3.36,
+   "margin": 0.32,
+   "rho": 6.3,
+   "med": 0.09,
+   "frac": 0.0,
+   "consistent": false,
+   "exposures": 52,
+   "control_floor": 3.03
+  },
+  {
+   "tag": "field-028-s45-r2",
+   "z": 3.54,
+   "margin": 0.43,
+   "rho": 9.0,
+   "med": 0.69,
+   "frac": 0.029,
+   "consistent": false,
+   "exposures": 35,
+   "control_floor": 3.11
+  },
+  {
+   "tag": "field-028-s46-r3",
+   "z": 3.79,
+   "margin": 0.58,
+   "rho": 58.2,
+   "med": 0.04,
+   "frac": 0.091,
+   "consistent": false,
+   "exposures": 16,
+   "control_floor": 3.21
+  },
+  {
+   "tag": "field-029-s72-r3",
+   "z": 3.07,
+   "margin": -0.12,
+   "rho": 6.5,
+   "med": 0.2,
+   "frac": 0.0,
+   "consistent": false,
+   "exposures": 35,
+   "control_floor": 3.19
+  },
+  {
+   "tag": "field-030-s72-r1",
+   "z": 3.31,
+   "margin": 0.3,
+   "rho": 13.3,
+   "med": 0.0,
+   "frac": 0.0,
+   "consistent": false,
+   "exposures": 34,
+   "control_floor": 3.01
+  },
+  {
+   "tag": "field-031-s72-r1",
+   "z": 3.83,
+   "margin": 0.45,
+   "rho": 9.2,
+   "med": 0.37,
+   "frac": 0.0,
+   "consistent": false,
+   "exposures": 39,
+   "control_floor": 3.38
+  },
+  {
+   "tag": "field-032-s9-r3",
+   "z": 3.92,
+   "margin": 1.19,
+   "rho": 116.3,
+   "med": 0.18,
+   "frac": 0.0,
+   "consistent": false,
+   "exposures": 14,
+   "control_floor": 2.73
+  },
+  {
+   "tag": "field-032-s9-r6",
+   "z": 3.92,
+   "margin": 0.45,
+   "rho": 79.2,
+   "med": 0.55,
+   "frac": 0.0,
+   "consistent": false,
+   "exposures": 14,
+   "control_floor": 3.46
+  },
+  {
+   "tag": "field-035-s72-r1",
+   "z": 8.19,
+   "margin": 1.89,
+   "rho": 42.8,
+   "med": -0.01,
+   "frac": 0.0,
+   "consistent": false,
+   "exposures": 46,
+   "control_floor": 6.29
+  },
+  {
+   "tag": "field-043-s42-r1",
+   "z": 3.35,
+   "margin": 0.51,
+   "rho": 129.0,
+   "med": 0.01,
+   "frac": 0.043,
+   "consistent": false,
+   "exposures": 46,
+   "control_floor": 2.84
+  },
+  {
+   "tag": "field-043-s42-r2",
+   "z": 4.09,
+   "margin": 0.7,
+   "rho": 102.8,
+   "med": 0.68,
+   "frac": 0.02,
+   "consistent": false,
+   "exposures": 50,
+   "control_floor": 3.39
+  }
+ ]
+}

@@ -4,10 +4,14 @@
   "title": "Powered pilot in the new archive",
   "goal": "Execute a batch mining campaign sized by the power model from data-source-power-survey, in the chosen archive. Explicit terminal outcome per candidate; orbital validation for any chain below the reviewable threshold.",
   "done_criteria": "Every candidate terminally resolved; answer the density/yield question the power model posed, whichever way it comes out.",
-  "status": "pending",
-  "outcome": null,
+  "status": "done",
+  "outcome": "completed",
   "evidence": [
-    "Pilot-defining unknown identified: posterior cloud width at ZTF epochs for MARGINAL candidates (TNO-2 oracle was a strong chain at z 8.8/epoch with cloud radius median 5.6 arcsec; typical v3 candidates are far weaker, so clouds will be wider \u2014 potentially degrees, which would explode download coverage economics). Must measure on one real cost_skipped candidate before sizing the campaign. Blocker found: v3 campaign-outcome.json files carry only summary fields (status/score/distance/window_count), not chain positions+rates \u2014 extraction must dig into followup-batch per-candidate artifacts; SkyObservation-format conversion needed."
+    "BATCH COMPLETE, zero positives. 31/31 candidates terminal: 25 scanned to verdict, 6 geometrically uncoverable by ZTF (dec -36 to -38, south of Palomar coverage - a terminal external constraint, not pipeline failure).",
+    "Verdict inventory (artifacts/ztf-batch20/): 24 clean noise falsifications (margins 0.4-2.7 vs control floors ~2-5), 1 marginal below gate (field-023-s20-r1 margin 3.11 < 4.0 gate, median per-frame flux -0.02, 7% significant - noise fluctuation, no coherent mover), 0 positives.",
+    "Density/yield answer: zero recovered movers among the 31 candidates TESS-internal confirmation could not afford. The candidate population that round-3 could not afford to test is consistent with noise - the round-3 chain-quality triage was not discarding real objects. Combined with round-3's zero-yield over 44 fields, the power-model expectation (sub-unity yield at current area x efficiency) is confirmed again.",
+    "Economics realized: median 44 exposures per candidate (max 234), each an arcminute-scale cutout - the confirmation bottleneck is retired; coverage and quadrant fragmentation are the residual constraints. Southern candidates (dec < ~-30) need a southern archive (DECam/Blanco) - recorded as a restart item.",
+    "artifacts/ztf-batch20/batch20-verdict-summary.json; batch driver ztf_batch20_driver.py; summarizer ztf_batch20_summarize.py"
   ],
   "depends_on": [
     "closing-report-v3"

@@ -1,0 +1,50 @@
+{
+  "schema": "ztf-coverage-probe-v1",
+  "question": "does ZTF archive coverage exist at v3 ecliptic field positions across seasons?",
+  "method": "IRSA metadata query, 0.3 deg radius per point, 2018-2024, no quality cuts (raw counts, both filters, all overlapping quadrants)",
+  "results": {
+    "tno2-reference": {
+      "ra": 81.3,
+      "dec": 38.9,
+      "exposure_count": 3121,
+      "per_year": {
+        "2024": 231,
+        "2023": 420,
+        "2018": 445,
+        "2021": 473,
+        "2022": 423,
+        "2020": 587,
+        "2019": 542
+      }
+    },
+    "001": {
+      "ra": 36.23704564872707,
+      "dec": 8.75091751738236,
+      "exposure_count": 2704,
+      "per_year": {
+        "2018": 346,
+        "2019": 757,
+        "2022": 328,
+        "2021": 374,
+        "2024": 199,
+        "2020": 371,
+        "2023": 329
+      }
+    },
+    "004": {
+      "ra": 66.66781958424745,
+      "dec": 16.383339766127655,
+      "exposure_count": 2827,
+      "per_year": {
+        "2022": 422,
+        "2024": 234,
+        "2019": 713,
+        "2018": 394,
+        "2023": 348,
+        "2021": 350,
+        "2020": 366
+      }
+    }
+  },
+  "verdict": "Coverage luck is NOT a blocker: every probed position has 150-750 exposures per year in every year 2018-2024. Multiple usable seasons per candidate means multi-season stacking is available \u2014 which the flux-transfer analysis requires for marginal objects. This retires the third risk flagged in the archive power survey. Caveat: raw counts precede quality cuts and per-fan footprint geometry; usable-per-season numbers will be smaller but the order of magnitude is safe."
+}

@@ -353,7 +353,18 @@ def main():
             if cached is not None:
                 ep_statuses = {ep.get("status") for ep in cached.get("epoch_campaigns", [])}
                 co_statuses = {c.get("status") for c in cached.get("candidate_outcomes", [])}
-                if not ((ep_statuses | co_statuses) & retriable):
+                # a cost_skipped verdict is only terminal while the cap stays at or
+                # below the limit it was decided at: a higher cap must re-evaluate,
+                # so cached fields carrying cap-bound skips are not cache-valid
+                def _cap_pending(c):
+                    if "cost_skipped" not in str(c.get("status") or ""):
+                        return False
+                    wc = c.get("window_count")
+                    # unknown fan size (legacy record) or a fan that now fits the
+                    # cap: the skip must be re-evaluated, so the cache is invalid
+                    return wc is None or int(wc) <= MAX_WINDOWS
+                cap_bound = any(_cap_pending(c) for c in cached.get("candidate_outcomes", []))
+                if not ((ep_statuses | co_statuses) & retriable) and not cap_bound:
                     results.append(cached)
                     print(f"{field['label']}: cached", flush=True)
                     continue

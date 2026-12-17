@@ -103,7 +103,15 @@ def acquire_tess_cutout(ra_deg: float, dec_deg: float, size, sector: int, out: s
     # MAST rate-limits parallel cutout campaigns (HTTP 429 at ~6 concurrent
     # downloads): a machine-wide three-slot semaphore bounds concurrency while
     # keeping throughput. Retries with backoff are the second layer.
-    slot_paths = [Path(f"/tmp/tesscut-download-slot-{i}.lock") for i in range(3)]
+    # user-private lock dir: a predictable shared-/tmp path lets any local account
+    # reserve the slots and block every download on this machine
+    lock_dir = Path.home() / ".cache" / "tesscut-download-slots"
+    lock_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        lock_dir.chmod(0o700)
+    except OSError:
+        pass
+    slot_paths = [lock_dir / f"slot-{i}.lock" for i in range(3)]
     last_exc = None
     for attempt in range(4):
         lock = None

@@ -94,12 +94,17 @@ def throttle_drivers():
     that otherwise aborts every in-flight download, scan, and batch at once."""
     global stopped, stopped_since
     free = shutil.disk_usage("/").free / 1e9
+    if time.time() < globals().get("resume_grace_until", 0):
+        return
     if free < 4.0:
         if not stopped:
             stopped_since = time.time()
         for pid in driver_pids():
             try:
-                os.kill(pid, signal.SIGSTOP)
+                # drivers start in their own session, so their pgid covers batch
+                # subprocesses and mosaic scans too; signaling only the driver pid
+                # leaves the actual disk growth running
+                os.killpg(os.getpgid(pid), signal.SIGSTOP)
                 stopped.add(pid)
             except OSError:
                 pass
@@ -108,20 +113,25 @@ def throttle_drivers():
         stopped.add(pid)
     if stopped and stopped_since is None:
         stopped_since = time.time()
-    if stopped and free < 4.0:
-        pass
-    elif stopped and (free > 6.0 or (stopped_since and time.time() - stopped_since > 900)):
-        # resume on headroom, or unconditionally after 15 minutes stopped: with
-        # drivers frozen no new compressible data appears, so a pure pressure
-        # threshold can deadlock the campaign
+    # the timeout escape must take precedence over the low-space branch:
+    # if cleanup cannot lift free space above the stop threshold, a pressure-only
+    # resume condition never fires and the campaign freezes forever
+    timed_out = stopped_since is not None and time.time() - stopped_since > 900
+    if stopped and (free > 6.0 or timed_out):
         for pid in list(stopped):
             try:
-                os.kill(pid, signal.SIGCONT)
+                os.killpg(os.getpgid(pid), signal.SIGCONT)
             except OSError:
                 pass
             stopped.discard(pid)
         if not stopped:
             stopped_since = None
+            if timed_out and free <= 6.0:
+                # grace period before the next stop so a timed resume actually
+                # gets a run interval instead of freezing again one cycle later
+                stopped_since = None
+                global resume_grace_until
+                resume_grace_until = time.time() + 300
 
 
 def supervise_shards():
@@ -213,8 +223,12 @@ def free_disk_pressure():
     # bytes transparently on cache revalidation, so compression is always safe
     # once the active scan pulse (minutes) has passed
     now = time.time()
+    active = active_batch_fields()
     for fits in CAMPAIGN.glob("field-*/followup-batch-*/**/cutout.fits"):
         try:
+            field_label = fits.relative_to(CAMPAIGN).parts[0]
+            if field_label in active:
+                continue
             if now - fits.stat().st_mtime < 180:
                 continue
             subprocess.run(["gzip", "-1", "-f", str(fits)], capture_output=True, timeout=300)
@@ -252,7 +266,10 @@ def main():
     # singleton: duplicate supervisors spawn duplicate drivers (restart storms did
     # this repeatedly); a flock makes the second instance exit instead
     import fcntl
-    lockfd = open("/tmp/v3-campaign-supervisor.lock", "w")
+    lockdir = Path.home() / ".cache" / "v3-campaign"
+    lockdir.mkdir(parents=True, exist_ok=True)
+    os.chmod(lockdir, 0o700)
+    lockfd = open(lockdir / "supervisor.lock", "w")
     try:
         fcntl.flock(lockfd, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError:

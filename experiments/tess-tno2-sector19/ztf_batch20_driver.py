@@ -7,7 +7,10 @@ from pathlib import Path
 BASE = Path(__file__).parent
 OUTDIR = BASE / "artifacts" / "ztf-batch20"
 OUTDIR.mkdir(exist_ok=True)
-targets = json.loads((BASE / "mining-runs/powered-pilot-v3/ztf-confirmation-targets.json").read_text())
+targets_path = BASE / "artifacts" / "ztf-batch20-targets.json"
+if not targets_path.exists():
+    targets_path = BASE / "mining-runs/powered-pilot-v3/ztf-confirmation-targets.json"
+targets = json.loads(targets_path.read_text())
 only = sys.argv[1:] if len(sys.argv) > 1 else None
 done, failed, skipped = 0, 0, 0
 for t in targets:

@@ -1,0 +1,152 @@
+{
+  "schema": "ztf-oracle-tess-only-recovery-v1",
+  "strictness": "scan inputs derived ONLY from the three blind TESS chain epochs; no PS1/INT/MPEC information",
+  "tess_observations": [
+    "s19",
+    "s59",
+    "s73"
+  ],
+  "lambert_chain": {
+    "best_chi2": 0.07627604726939075,
+    "best_rho1_au": 57.12226537153978,
+    "best_rho2_au": 55.828737193476925,
+    "elements": {
+      "semimajor_axis_au": 67.47597548390506,
+      "eccentricity": 0.5026922029497436,
+      "inclination_deg": 16.417170106796743,
+      "perihelion_au": 33.55632872171793,
+      "heliocentric_distance_au": 58.06834064758574,
+      "speed_au_day": 0.0024096503657075204,
+      "angular_momentum_z": 0.1171726152838909
+    },
+    "grid_best_physical": {
+      "rho1_au": 60.0,
+      "rho2_au": 60.0,
+      "chi2": 63.548450032127626,
+      "physical": true,
+      "elements": {
+        "semimajor_axis_au": 64.33836453254109,
+        "eccentricity": 0.05275369437701041,
+        "inclination_deg": 16.382958014440014,
+        "perihelion_au": 60.944278113274734,
+        "heliocentric_distance_au": 60.94604460370387,
+        "speed_au_day": 0.002260822166463075,
+        "angular_momentum_z": 0.13219348921254823
+      }
+    }
+  },
+  "ztf_scan": {
+    "group": "2023zr",
+    "exposure_count": 13,
+    "target": {
+      "z": 1.4774732045898282,
+      "x": 0.5,
+      "y": 4.5,
+      "center_z": -0.33537757683503305,
+      "noise_mad": 0.24723555852079743
+    },
+    "control_max_z": 9.738471134912297,
+    "mean_abs_shift_pixel": 34.12400656371798,
+    "max_abs_shift_pixel": 39.41639045007063,
+    "track": [
+      {
+        "jd": 2460251.9049789235,
+        "ra_deg": 83.79848135349084,
+        "dec_deg": 38.786392123099915,
+        "dx_pixel": -29.335852167812124,
+        "dy_pixel": 2.0064389572220387
+      },
+      {
+        "jd": 2460253.888103924,
+        "ra_deg": 83.77057352203929,
+        "dec_deg": 38.79135145654025,
+        "dx_pixel": -29.567581612504817,
+        "dy_pixel": 2.029061889985676
+      },
+      {
+        "jd": 2460257.9081039247,
+        "ra_deg": 83.71072143478204,
+        "dec_deg": 38.80054484964458,
+        "dx_pixel": -30.04564440030212,
+        "dy_pixel": 2.0694353712201514
+      },
+      {
+        "jd": 2460259.949400225,
+        "ra_deg": 83.67873145390604,
+        "dec_deg": 38.80475365253719,
+        "dx_pixel": -30.292240016528368,
+        "dy_pixel": 2.087066272135144
+      },
+      {
+        "jd": 2460261.9499905254,
+        "ra_deg": 83.64641345901305,
+        "dec_deg": 38.80856843023603,
+        "dx_pixel": -30.536074304357367,
+        "dy_pixel": 2.102450611243545
+      },
+      {
+        "jd": 2460288.9101757323,
+        "ra_deg": 83.14270220003743,
+        "dec_deg": 38.82743937076418,
+        "dx_pixel": -33.91797743024061,
+        "dy_pixel": 2.1258460134474624
+      },
+      {
+        "jd": 2460290.903046133,
+        "ra_deg": 83.10244245398894,
+        "dec_deg": 38.826309115908835,
+        "dx_pixel": -34.16666783012077,
+        "dy_pixel": 2.114438177043033
+      },
+      {
+        "jd": 2460295.7579535344,
+        "ra_deg": 83.00404091652888,
+        "dec_deg": 38.822075426177214,
+        "dx_pixel": -34.76631932288271,
+        "dy_pixel": 2.07973881568223
+      },
+      {
+        "jd": 2460308.6161595387,
+        "ra_deg": 82.74671312084814,
+        "dec_deg": 38.80098219812178,
+        "dx_pixel": -36.2932567160723,
+        "dy_pixel": 1.9451349674955805
+      },
+      {
+        "jd": 2460325.7218887447,
+        "ra_deg": 82.43334009424478,
+        "dec_deg": 38.752545462114966,
+        "dx_pixel": -38.120462465122856,
+        "dy_pixel": 1.6925338009631652
+      },
+      {
+        "jd": 2460325.8078146446,
+        "ra_deg": 82.43187786496219,
+        "dec_deg": 38.75224747553398,
+        "dx_pixel": -38.12897912262703,
+        "dy_pixel": 1.6910996812272352
+      },
+      {
+        "jd": 2460327.7140067453,
+        "ra_deg": 82.40044839043162,
+        "dec_deg": 38.745570354580664,
+        "dx_pixel": -38.31416165748796,
+        "dy_pixel": 1.6594300734351517
+      },
+      {
+        "jd": 2460339.764874849,
+        "ra_deg": 82.22288145196342,
+        "dec_deg": 38.6985313268354,
+        "dx_pixel": -39.38966196453349,
+        "dy_pixel": 1.4513326400942173
+      }
+    ]
+  },
+  "runtime_seconds": 5.966176986694336,
+  "interpretation": {
+    "result": "NON-RECOVERY with the best-fit single orbit: target z 1.48 vs control max 9.74",
+    "meaning": "Even an excellent TESS-only Lambert fit (chi2 0.08, rho 56-57 AU) does not localize the object within a 220px ZTF cube at the confirmation epoch: orbit uncertainty perpendicular to the TESS arcs projects to tens of pixels. Single-best-orbit scanning is INSUFFICIENT \u2014 the confirmation scan must cover the orbit posterior cloud, exactly as the production ztf_posterior_scan does (it recovered TNO-2 scanning 41 orbit samples). The strict end-to-end demo therefore requires a TESS-ONLY posterior (MCMC) \u2014 the existing posteriors are joint with decade-old PS1 anchors and unrealistically tight.",
+    "architecture_conclusion": "confirmation scan cost model must include posterior-cloud coverage: samples needed scale with cloud spread / per-sample track coherence. Scan cost per sample measured trivial (8.6s for 41 samples in the oracle), so even hundreds of TESS-only samples stay minutes-scale \u2014 but the cube coverage of the fan (download footprint) grows with the cloud spread and becomes the real cost driver.",
+    "next_build": "TESS-only MCMC posterior (filter joint inputs to s19/s59/s73, run_state_posterior) then scan_posterior on z2023zr; verdict: recovery if any sample z exceeds scan-control maximum"
+  }
+}

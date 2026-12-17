@@ -59,3 +59,30 @@ later prove wrong are struck through with the evidence, not silently deleted.
 - 2026-12-16 — **Parallelism that doesn't parallelize the bottleneck only multiplies the working set.** Downloads were already machine-serialized by the rate-limit semaphore and scans serialize on the single GPU, so three campaign shards produced no throughput but tripled the disk working set — repeatedly filling the disk. One shard is strictly better here. (v3 shard reduction)
 - 2026-12-16 — **Stopped-process management needs adoption semantics.** A SIGSTOP-based disk-pressure throttle deadlocked because with drivers frozen no new compressible data appeared, so the resume threshold never fired; and a restarted supervisor orphaned already-stopped drivers it didn't know it owned. Any throttle needs a time-based forced resume and must adopt processes stopped before it started. (v3 throttle deadlock)
 - 2026-12-16 — **Economic verdicts must record the price they were decided at.** `cost_skipped` outcomes counted as coverage regardless of the window cap in force, which would have made the cap-48 lift a silent no-op for exactly the candidates it meant to recover; the coverage check now parses the cap out of the recorded reason. Any skip/pass decision whose validity depends on a tunable parameter is only terminal relative to that parameter's value. (round-3 coverage logic)
+
+## Round-3 sweep additions (2026-12-17)
+
+- **Write every machine-read JSON atomically (tmp + rename).** VMs die
+  mid-write; a truncated outcome/batch file silently invalidates hours of
+  completed work and can deadlock retries. Non-atomic writes are corruption
+  bugs waiting for the next kill.
+- **Session sleep kills compute campaigns.** Batch units were tens of
+  minutes; VM restarts were hourly. Progress was net-negative until the
+  session stayed continuously active. Long-running local compute must
+  either fit inside wake windows or be kept alive deliberately.
+- **A retry loop that cannot succeed is worse than a terminal failure.**
+  Provenance-mismatched cutouts and deterministic GPU OOM both produced
+  infinite internal_error cycles that looked like "transient" for days.
+  Classify deterministic physical ceilings (hardware memory, noise-floor
+  velocity precision) as terminal outcomes with the reason recorded.
+- **Safety guards need a production recovery path.** The provenance
+  mismatch raise was correct for development but in production it must
+  re-acquire, not deadlock: the plan is the source of truth, caches are
+  disposable.
+- **Control loops are only as fast as their slowest cycle.** A supervisor
+  whose cycle is dominated by multi-GB gzip cannot throttle/resume drivers
+  responsively; size cycle budgets to the control requirements.
+- **Verify monitoring queries against real data before trusting them.**
+  The sub-threshold chain watch read keys that exist only at batch level,
+  not outcome level — the watch was silently blind. Any automated guard
+  must be tested against a known-positive fixture.

@@ -4,9 +4,15 @@
   "title": "v3 residual candidate sweep",
   "goal": "Complete the ~20 v3 candidates left in retriable error states with the hardened pipeline.",
   "done_criteria": "Every v3 candidate has an explicit terminal outcome; campaign summary regenerates cleanly.",
-  "status": "pending",
-  "outcome": null,
-  "evidence": [],
+  "status": "done",
+  "outcome": "completed",
+  "evidence": [
+    "All 44/44 v3 campaign fields carry terminal campaign-outcome.json files with zero candidates in error statuses (verified 2026-12-17).",
+    "Final candidate inventory: 63 outcomes — linked 21, cost_skipped 22, gpu_memory_exceeded 9, target_coverage_incomplete 7, unchainable_response 4.",
+    "All 21 linked chains score above the reviewable threshold except the already-falsified field-029 rank-5 (18.6); zero reviewable leads.",
+    "Production bugs fixed during sweep: atomic JSON writes (VM-kill corruption), stale-cutout re-acquisition (provenance deadlock), gpu_memory_exceeded terminal classification (deterministic T4 OOM ceiling).",
+    "docs/mining-pilot-v3-round3-report.md section residual-candidate-sweep."
+  ],
   "depends_on": [
     "acquisition-rate-limit-resilience"
   ],

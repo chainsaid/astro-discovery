@@ -20,8 +20,8 @@ BASE = Path(__file__).parent
 OUT = BASE / "artifacts" / "ztf-oracle-extrapolation-cloud.json"
 
 
-def cloud_radius_at(states, jd, ra_true, dec_true, cosd):
-    radii = []
+def cloud_positions_at(states, jd):
+    positions = []
     for s in states:
         jd0 = float(s["jd"]); r0 = np.array(s["r_au"]); v0 = np.array(s["v_au_day"])
         dense = dense_two_body_span(r0, v0, jd - jd0 - 1, jd - jd0 + 1, planetary=True, reference_jd=jd0)
@@ -30,11 +30,23 @@ def cloud_radius_at(states, jd, ra_true, dec_true, cosd):
             observer_position_ecliptic_au=tuple(float(x) for x in pos),
             observer_velocity_ecliptic_au_day=tuple(float(x) for x in vel))
         direction, _ = direction_light_time(dense, jd0, jd, observation=obs)
-        ra, dec = ra_dec(direction)
-        east = (ra - ra_true) * cosd * 3600
-        north = (dec - dec_true) * 3600
-        radii.append(float(np.hypot(east, north)))
-    return radii
+        positions.append(ra_dec(direction))
+    return positions
+
+
+def cloud_geometry(positions, ra_true, dec_true, cosd):
+    east = np.array([(ra - ra_true) * cosd * 3600 for ra, dec in positions])
+    north = np.array([(dec - dec_true) * 3600 for ra, dec in positions])
+    centroid_e = float(np.median(east)); centroid_n = float(np.median(north))
+    about_centroid = np.hypot(east - centroid_e, north - centroid_n)
+    return {
+        "cloud_width_arcsec": {
+            "median": float(np.median(about_centroid)),
+            "q90": float(np.quantile(about_centroid, 0.9)),
+            "max": float(about_centroid.max()),
+        },
+        "centroid_offset_from_truth_arcsec": float(np.hypot(centroid_e, centroid_n)),
+    }
 
 
 def fit_and_measure(labels, tag, truth):
@@ -53,17 +65,15 @@ def fit_and_measure(labels, tag, truth):
     samples = posterior["thinned_state_samples"][::max(1, len(posterior["thinned_state_samples"]) // 60)]
     ref_jd = float(posterior["best_state_vector"]["jd"])
     states = [{"jd": ref_jd, "r_au": s[:3], "v_au_day": s[3:]} for s in samples]
-    radii = cloud_radius_at(states, truth["jd"], truth["ra"], truth["dec"], truth["cosd"])
-    arr = np.array(radii)
+    positions = cloud_positions_at(states, truth["jd"])
+    geometry = cloud_geometry(positions, truth["ra"], truth["dec"], truth["cosd"])
     result = {
         "labels": labels,
         "baseline_days": truth["jd"] - max(r["jd"] for r in rows),
-        "cloud_radius_arcsec": {
-            "median": float(np.median(arr)), "q90": float(np.quantile(arr, 0.9)), "max": float(arr.max()),
-        },
+        **geometry,
         "acceptance": posterior.get("acceptance_fraction_mean"),
     }
-    print(tag, result["cloud_radius_arcsec"], flush=True)
+    print(tag, geometry, flush=True)
     return result
 
 
@@ -83,7 +93,7 @@ def main():
     # extrapolation: s19+s59 only, z2023 is ~1.3yr beyond s59 — the realistic pilot case
     results["s19_s59"] = fit_and_measure(["s19", "s59"], "2epoch-extrapolated", truth)
     artifact = {
-        "schema": "ztf-oracle-extrapolation-cloud-v1",
+        "schema": "ztf-oracle-extrapolation-cloud-v2",
         "truth_epoch_jd": jd_mid,
         "results": results,
         "runtime_seconds": time.time() - started,

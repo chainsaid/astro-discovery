@@ -1,5 +1,5 @@
 {
-  "schema": "ztf-oracle-extrapolation-cloud-v1",
+  "schema": "ztf-oracle-extrapolation-cloud-v2",
   "truth_epoch_jd": 2460291.4450836848,
   "results": {
     "s19_s59_s73": {
@@ -9,11 +9,12 @@
         "s73"
       ],
       "baseline_days": -5.230548752937466,
-      "cloud_radius_arcsec": {
-        "median": 5.519047193177979,
-        "q90": 7.9564947034981435,
-        "max": 11.722618181760044
+      "cloud_width_arcsec": {
+        "median": 3.1533248481651044,
+        "q90": 5.663695222422777,
+        "max": 7.641048273743464
       },
+      "centroid_offset_from_truth_arcsec": 4.448647456497119,
       "acceptance": 0.481015625
     },
     "s19_s59": {
@@ -22,24 +23,14 @@
         "s59"
       ],
       "baseline_days": 367.24150315951556,
-      "cloud_radius_arcsec": {
-        "median": 7.664780876319349,
-        "q90": 12.51452185099571,
-        "max": 21.306925498632097
+      "cloud_width_arcsec": {
+        "median": 5.282531222182034,
+        "q90": 11.509726905242047,
+        "max": 18.245526814303293
       },
+      "centroid_offset_from_truth_arcsec": 5.832073731216918,
       "acceptance": 0.4703125
     }
   },
-  "runtime_seconds": 160.34864115715027,
-  "interpretation": {
-    "headline": "pilot-defining geometry result: extrapolation does NOT explode the confirmation cloud",
-    "key_numbers": "2-epoch chain extrapolated 1.3yr beyond last epoch: cloud radius median 7.7 arcsec q90 12.5 max 21.3 \u2014 vs 5.5/8.0/11.7 contemporaneous. Growth factor ~1.4-1.8x, both far inside cube economics (half-width 111 arcsec for even small 220px cutouts)",
-    "structural_conclusion": "the feared degrees-wide cloud catastrophe is falsified for TNO-2-like geometry and precision: even sparse 2-epoch TESS chains keep confirmation clouds at 10-20 arcsec scale after multi-year extrapolation. Coverage cost per candidate stays in the small-cutout regime.",
-    "honest_caveats": [
-      "TNO-2 is a strong chain (z~8.8/epoch); marginal-candidate measurement noise is worse and cloud width scales roughly linearly with input precision \u2014 even 3-4x worse noise keeps clouds under ~60 arcsec, still economic",
-      "2-epoch MCMC convergence is less certain than 3-epoch; degeneracy capture depends on prior widths (position 0.3 AU, velocity 1e-4 AU/day) \u2014 cloud widths are plausible but the 2-epoch case should be treated as optimistic",
-      "geometry is object-dependent: objects near stationary points or with poor orbital leverage may deviate",
-      "the measurement does not include the dominant noise-candidate failure mode: FALSE chains whose positions are noise coincidences \u2014 their fits may fail to converge or produce inconsistent clouds, which is itself a discrimination signal"
-    ]
-  }
+  "runtime_seconds": 184.11212730407715
 }

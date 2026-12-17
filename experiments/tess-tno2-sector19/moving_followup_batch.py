@@ -25,6 +25,7 @@ from moving_followup_closed_loop import (  # noqa: E402
 from gaia_starfield import sha256_file  # noqa: E402
 from moving_followup_execute import PlannedWindowCoverageError  # noqa: E402
 from moving_followup_mosaic import compact_write  # noqa: E402
+from moving_followup_mosaic_execute import MosaicGpuMemoryExceeded  # noqa: E402
 from moving_followup_scan_reuse import (  # noqa: E402
     evaluate_preexisting_scan_link,
     infer_response_rho_grid,
@@ -293,6 +294,12 @@ def run_candidate_batch(output_root=DEFAULT_BATCH_OUTPUT_ROOT, discovery_scan_pa
                 # distance, so retrying would redownload the same windows and refail forever
                 row = internal_error_outcome(rank, exc)
                 row["status"] = "unchainable_response"
+                outcomes.append(row)
+            elif isinstance(exc, MosaicGpuMemoryExceeded):
+                # terminal hardware ceiling on the T4: retrying the same mosaic
+                # deterministically OOMs, so this is a documented physical limit
+                row = internal_error_outcome(rank, exc)
+                row["status"] = "gpu_memory_exceeded"
                 outcomes.append(row)
             else:
                 outcomes.append(internal_error_outcome(rank, exc))

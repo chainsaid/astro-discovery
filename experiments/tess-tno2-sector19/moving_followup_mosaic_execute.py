@@ -16,6 +16,10 @@ from moving_followup_link import sha256_file  # noqa: E402
 from moving_followup_mosaic import assemble_binned_mosaic, compact_write  # noqa: E402
 
 
+class MosaicGpuMemoryExceeded(RuntimeError):
+    """Mosaic scan exceeds GPU memory deterministically; retrying cannot help."""
+
+
 def load_json(path):
     return json.loads(Path(path).read_text())
 
@@ -112,6 +116,10 @@ def run_mosaic_scan(experiment_dir, epoch_label, mosaic_sidecar, output_root, py
         (workdir / "scan.stdout.log").write_text(completed.stdout)
         (workdir / "scan.stderr.log").write_text(completed.stderr)
         if completed.returncode != 0:
+            if "OutOfMemoryError" in completed.stderr:
+                raise MosaicGpuMemoryExceeded(
+                    f"mosaic scan exceeds GPU memory for {workdir}; see scan.stderr.log"
+                )
             raise RuntimeError(f"mosaic scan failed for {workdir}; see scan.stderr.log")
         if scan_code_fingerprint(script_path) != code_fingerprint_before:
             raise RuntimeError(f"scan code changed while scanning {workdir}; not recording provenance")

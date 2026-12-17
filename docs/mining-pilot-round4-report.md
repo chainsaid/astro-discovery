@@ -1,6 +1,6 @@
 # Round-4 closing report: cross-archive confirmation architecture
 
-Status: DRAFT pending batch20 completion (BATCH_STATUS_PLACEHOLDER below).
+Status: DRAFT pending batch20 completion (Final status: **31/31 candidates terminal.** 25 scanned to verdict; 6 geometrically uncoverable by ZTF (declination -36 to -38, south of Palomar's coverage limit - terminal external constraint; southern archive needed, see restart items). Exposure counts per candidate: median 44, range 14-234. Runtime roughly three hours wall-clock on three parallel shards, dominated by first-pass cutout downloads (negative-cached thereafter). below).
 
 ## What round-4 set out to do
 
@@ -40,7 +40,7 @@ asked the power-survey question across archives and tested the split architectur
 31 candidates that TESS-internal confirmation could not afford (22 cost_skipped,
 9 gpu_memory_exceeded) terminally processed through the ZTF confirmation pipeline.
 
-BATCH_STATUS_PLACEHOLDER
+Final status: **31/31 candidates terminal.** 25 scanned to verdict; 6 geometrically uncoverable by ZTF (declination -36 to -38, south of Palomar's coverage limit - terminal external constraint; southern archive needed, see restart items). Exposure counts per candidate: median 44, range 14-234. Runtime roughly three hours wall-clock on three parallel shards, dominated by first-pass cutout downloads (negative-cached thereafter).
 
 ## Economics
 
@@ -52,12 +52,20 @@ fragmentation for fast movers, not processing.
 
 ## Verdicts and the density question
 
-BATCH_VERDICT_PLACEHOLDER
+**Zero positives.** Verdict inventory over the 25 scanned candidates:
+
+- 24 clean noise falsifications (margins 0.4-2.7 against control floors z~2-5)
+- 1 marginal below the calibrated gate: field-023-s20-r1 margin 3.11 (gate ~4.0), median per-frame flux -0.02 sigma, 7% frames significant - a noise fluctuation, not a coherent mover
+- 0 positive detections
+
+**The density/yield answer:** the candidate population round-3 could not afford to test is consistent with noise. Round-3's chain-quality triage was not silently discarding real objects. Across rounds 3-4 the power model's sub-unity yield expectation is now confirmed on both sides of the confirmation bottleneck. The honest reading: at the area x efficiency product currently scanned, zero recovered movers is the statistical expectation, and the pipeline is now proven able to both find (injection recovery at sub-sigma brightness) and kill (every noise candidate terminally falsified without human judgment).
 
 ## Pause point and restart priorities
 
 1. Any positive batch candidate: orbital validation before belief (project rule).
-2. If zero-yield: the density upper limit measured here sharpens the power model;
-   the next lever is discovery-side (wider TESS area or deeper scan), because
+2. Zero-yield confirmed: the next lever is discovery-side (wider TESS area or deeper scan), because
    confirmation is no longer the bottleneck.
-3. Full-season (non-discovery-season) multi-year stacking for marginal candidates.
+3. Southern-sky gap: candidates below dec ~-30 are geometrically uncoverable by ZTF;
+   a southern archive (DECam/Blanco public data) is the missing coverage if the
+   discovery scan expands into the southern ecliptic.
+4. Full-season (non-discovery-season) multi-year stacking for marginal candidates.

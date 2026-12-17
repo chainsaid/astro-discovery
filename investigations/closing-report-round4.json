@@ -4,9 +4,13 @@
   "title": "Round-4 closing report",
   "goal": "One-page committed report; experience-log updated; explicit pause point.",
   "done_criteria": "Report committed; lessons appended; pause point explicit.",
-  "status": "pending",
-  "outcome": null,
-  "evidence": [],
+  "status": "done",
+  "outcome": "completed",
+  "evidence": [
+    "docs/mining-pilot-round4-report.md committed with final batch table",
+    "experience-log appended: wrong-data-product rule, gh-merge branch-switch operational gotcha",
+    "explicit pause point: confirmation no longer bottleneck; next lever is discovery-side area/depth; southern-archive gap identified"
+  ],
   "depends_on": [
     "closing-report-v3"
   ],

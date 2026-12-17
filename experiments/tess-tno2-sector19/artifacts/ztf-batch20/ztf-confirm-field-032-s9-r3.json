@@ -1,0 +1,260 @@
+{
+  "schema": "ztf-confirmation-scan-v1",
+  "candidate": {
+    "field": "field-032",
+    "batch": "followup-batch-s9",
+    "rank": 3,
+    "discovery_sector": 9
+  },
+  "smoke": false,
+  "exposures": 14,
+  "cutout_size_arcsec": 400,
+  "velocity_sigma_px_day": {
+    "major": 0.02077047200271316,
+    "minor": 0.01684942353674264
+  },
+  "trials": 125,
+  "best": {
+    "rho_au": 116.34863542220916,
+    "dv_sigma": [
+      -2.0,
+      -2.0
+    ],
+    "target": {
+      "z": 3.9206199716573007,
+      "x": -1.5,
+      "y": -4.5,
+      "center_z": -0.8131259636744264,
+      "noise_mad": 0.7771853164258395,
+      "consistency": {
+        "frame_fluxes_sigma": [
+          0.12,
+          1.67,
+          -0.62,
+          0.75,
+          -0.0,
+          0.02,
+          0.25,
+          -0.9,
+          0.59,
+          0.0,
+          0.73,
+          1.52,
+          -0.28,
+          2.06
+        ],
+        "frames_measured": 14,
+        "frames_positive_gt3sigma": 0,
+        "fraction_significant": 0.0,
+        "median_flux_sigma": 0.18,
+        "top_flux_share": 0.26678615969186337,
+        "consistent": false
+      }
+    },
+    "control_max_z": 2.726064868435944,
+    "margin": 1.1945551032213566
+  },
+  "top5": [
+    {
+      "rho_au": 116.34863542220916,
+      "dv_sigma": [
+        -2.0,
+        -2.0
+      ],
+      "target": {
+        "z": 3.9206199716573007,
+        "x": -1.5,
+        "y": -4.5,
+        "center_z": -0.8131259636744264,
+        "noise_mad": 0.7771853164258395,
+        "consistency": {
+          "frame_fluxes_sigma": [
+            0.12,
+            1.67,
+            -0.62,
+            0.75,
+            -0.0,
+            0.02,
+            0.25,
+            -0.9,
+            0.59,
+            0.0,
+            0.73,
+            1.52,
+            -0.28,
+            2.06
+          ],
+          "frames_measured": 14,
+          "frames_positive_gt3sigma": 0,
+          "fraction_significant": 0.0,
+          "median_flux_sigma": 0.18,
+          "top_flux_share": 0.26678615969186337,
+          "consistent": false
+        }
+      },
+      "control_max_z": 2.726064868435944,
+      "margin": 1.1945551032213566
+    },
+    {
+      "rho_au": 113.88652316692816,
+      "dv_sigma": [
+        0.0,
+        0.0
+      ],
+      "target": {
+        "z": 3.7359544476055966,
+        "x": 1.5,
+        "y": 1.5,
+        "center_z": -0.901622728678185,
+        "noise_mad": 0.7883700275713873,
+        "consistency": {
+          "frame_fluxes_sigma": [
+            -1.07,
+            0.71,
+            1.71,
+            1.59,
+            -1.22,
+            -0.01,
+            0.06,
+            0.44,
+            1.13,
+            1.89,
+            0.2,
+            0.09,
+            0.83,
+            0.33
+          ],
+          "frames_measured": 14,
+          "frames_positive_gt3sigma": 0,
+          "fraction_significant": 0.0,
+          "median_flux_sigma": 0.39,
+          "top_flux_share": 0.21043365095584973,
+          "consistent": false
+        }
+      },
+      "control_max_z": 2.726064868435944,
+      "margin": 1.0098895791696525
+    },
+    {
+      "rho_au": 111.42441091164716,
+      "dv_sigma": [
+        -1.0,
+        -1.0
+      ],
+      "target": {
+        "z": 3.5089873954479183,
+        "x": -0.5,
+        "y": -2.5,
+        "center_z": 0.40075772510624785,
+        "noise_mad": 0.7861528081991451,
+        "consistency": {
+          "frame_fluxes_sigma": [
+            0.78,
+            0.34,
+            -0.48,
+            1.83,
+            0.03,
+            -0.0,
+            -0.2,
+            0.02,
+            0.62,
+            -1.79,
+            -0.16,
+            0.54,
+            0.59,
+            2.18
+          ],
+          "frames_measured": 14,
+          "frames_positive_gt3sigma": 0,
+          "fraction_significant": 0.0,
+          "median_flux_sigma": 0.19,
+          "top_flux_share": 0.31488629234564536,
+          "consistent": false
+        }
+      },
+      "control_max_z": 2.726064868435944,
+      "margin": 0.7829225270119742
+    },
+    {
+      "rho_au": 111.42441091164716,
+      "dv_sigma": [
+        0.0,
+        0.0
+      ],
+      "target": {
+        "z": 3.362871435026796,
+        "x": 0.5,
+        "y": 4.5,
+        "center_z": -1.452684062391783,
+        "noise_mad": 0.7716272895509201,
+        "consistency": {
+          "frame_fluxes_sigma": [
+            -0.51,
+            -1.05,
+            1.59,
+            1.02,
+            -0.9,
+            0.02,
+            -0.19,
+            -0.9,
+            1.37,
+            2.53,
+            1.2,
+            0.45,
+            -0.01,
+            1.06
+          ],
+          "frames_measured": 14,
+          "frames_positive_gt3sigma": 0,
+          "fraction_significant": 0.0,
+          "median_flux_sigma": 0.24,
+          "top_flux_share": 0.27320434082756384,
+          "consistent": false
+        }
+      },
+      "control_max_z": 2.726064868435944,
+      "margin": 0.636806566590852
+    },
+    {
+      "rho_au": 116.34863542220916,
+      "dv_sigma": [
+        0.0,
+        0.0
+      ],
+      "target": {
+        "z": 3.2224843457753574,
+        "x": -2.5,
+        "y": 2.5,
+        "center_z": 0.7497140592467724,
+        "noise_mad": 0.8050012961211988,
+        "consistency": {
+          "frame_fluxes_sigma": [
+            0.52,
+            1.18,
+            -1.31,
+            4.67,
+            -0.04,
+            -0.01,
+            -1.43,
+            -0.99,
+            0.15,
+            1.71,
+            1.23,
+            0.71,
+            1.94,
+            2.3
+          ],
+          "frames_measured": 14,
+          "frames_positive_gt3sigma": 1,
+          "fraction_significant": 0.071,
+          "median_flux_sigma": 0.61,
+          "top_flux_share": 0.324158000430588,
+          "consistent": false
+        }
+      },
+      "control_max_z": 2.726064868435944,
+      "margin": 0.4964194773394133
+    }
+  ],
+  "runtime_seconds": 199.14753103256226
+}

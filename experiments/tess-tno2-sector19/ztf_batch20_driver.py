@@ -1,6 +1,11 @@
 """Item-20 batch driver: run ZTF confirmation scans over the 31 v3 candidates
 that TESS-internal confirmation could not afford (cost_skipped/gpu_memory_exceeded).
-Sequential, resumable: skips candidates whose artifact already exists."""
+Sequential, resumable: skips candidates whose artifact already exists.
+
+Inputs: the response plans and scan metrics live in the v3 campaign tree, which is
+not committed to git (size); on a fresh checkout restore the derived-data layer from
+the repo release asset round4-derived-layer-2026-12-17 into experiments/tess-tno2-sector19/
+before running. The driver preflights all inputs and exits nonzero listing any missing."""
 import json, subprocess, sys, time
 from pathlib import Path
 
@@ -11,6 +16,12 @@ targets_path = BASE / "artifacts" / "ztf-batch20-targets.json"
 if not targets_path.exists():
     targets_path = BASE / "mining-runs/powered-pilot-v3/ztf-confirmation-targets.json"
 targets = json.loads(targets_path.read_text())
+missing = [f"{t['field']}-s{t['epoch']}-r{t['rank']}" for t in targets
+           if not (BASE / t["plan"]).exists() or not (BASE / t["metrics"]).exists()]
+if missing:
+    print(f"missing campaign inputs for {len(missing)} targets (restore the release derived-data layer): "
+          + ", ".join(missing[:8]) + (" ..." if len(missing) > 8 else ""), flush=True)
+    raise SystemExit(2)
 only = sys.argv[1:] if len(sys.argv) > 1 else None
 done, failed, skipped = 0, 0, 0
 for t in targets:

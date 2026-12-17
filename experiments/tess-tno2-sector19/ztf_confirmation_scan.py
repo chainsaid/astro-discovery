@@ -34,9 +34,31 @@ V2 = BASE / "mining-runs" / "ecliptic-multiepoch-pilot-v2"
 EPHEMERIS_CACHE = BASE / "tess-ephemeris-cache"
 CUTOUT_CACHE = BASE / "ztf-confirmation-cutout-cache"
 OUT = BASE / "artifacts" / "ztf-confirmation-scan-field009-rank3.json"
+if "--inject-flux-sigma" in sys.argv:
+    OUT = BASE / "artifacts" / "ztf-confirmation-injection-field009-rank3.json"
 CUTOUT_SIZE_ARCSEC = 400
 ZTF_PIXEL_ARCSEC = 1.01
 
+
+
+def confirmation_inverse_variance(cube, rows, local_noise_size=11):
+    """Noise weighting for confirmation scanning. Unlike the oracle prep
+    (masked_local_inverse_variance), this does NOT mask single-frame bright pixels:
+    confirmation targets can be bright in individual exposures, and the oracle's
+    strong_residual_mask silently deleted exactly the signal we look for (proven by
+    the 5-sigma injection test: perfect per-frame flux, zero stacked z). Static-sky
+    repeats are still masked; single-frame transients survive to be judged by the
+    per-frame consistency gate, which is the correct discriminator."""
+    from ztf_orbit_refine import prepare_cube
+    from ztf_posterior_scan import local_noise_maps, sky_aligned_static_mask
+    clipped, _, noise = prepare_cube(cube)
+    noise_for_mask = local_noise_maps(cube, noise, size=local_noise_size) if local_noise_size > 1 else noise
+    mask = sky_aligned_static_mask(cube, noise_for_mask, rows, repeated_sigma=3.0, min_count=2)
+    clipped[mask] = np.nan
+    inverse_variance = np.where(
+        np.isfinite(noise_for_mask), 1.0 / np.maximum(noise_for_mask, 1e-12) ** 2, 0.0
+    )
+    return clipped, inverse_variance, mask
 
 def propagate_state(state, geo, tangent_reference, target_btjd):
     """Linear+parallax apparent position of one scan-inverted state at target epoch."""
@@ -117,7 +139,7 @@ def main():
         jd = float(row["obsjd"])
         pos = propagate_state(center_state, geo, tangent_reference, jd - 2457000.0)
         try:
-            path = download_cutout(row, pos["ra_deg"], pos["dec_deg"], CUTOUT_SIZE_ARCSEC, CUTOUT_CACHE)
+            path = download_cutout(row, pos["ra_pred"] if False else pos["ra_deg"], pos["dec_deg"], CUTOUT_SIZE_ARCSEC, CUTOUT_CACHE, product="scimrefdiffimg.fits.fz")
         except Exception as exc:
             print("download failed", row.get("filefracday"), type(exc).__name__, flush=True)
             continue
@@ -134,10 +156,12 @@ def main():
     final_rows = []
     for path, pos, row in images:
         with afits.open(path) as hdul:
-            data = np.asarray(hdul[0].data, dtype=float)
-            if data is None or getattr(data, "ndim", 0) != 2:
+            hdu = hdul[0] if getattr(hdul[0].data, "ndim", 0) == 2 else next(
+                (h for h in hdul[1:] if getattr(h.data, "ndim", 0) == 2), None)
+            if hdu is None:
                 continue
-            fwcs = AWCS(hdul[0].header)
+            data = np.asarray(hdu.data, dtype=float)
+            fwcs = AWCS(hdu.header)
         # anchor: pixel position of the requested center in this frame's own WCS
         anchor = fwcs.world_to_pixel_values(pos["ra_deg"], pos["dec_deg"])
         cd = np.array([[fwcs.wcs.cd[0][0], fwcs.wcs.cd[0][1]], [fwcs.wcs.cd[1][0], fwcs.wcs.cd[1][1]]], dtype=float)             if fwcs.wcs.has_cd() else np.array([[-0.000281309, -2.67e-06], [2.64e-06, -0.000281288]])
@@ -179,8 +203,35 @@ def main():
     if clipped_count:
         print(f"padded {clipped_count} edge-clipped cutouts with NaN", flush=True)
     arrays = padded
+    # optional injection validation: add a synthetic constant-brightness mover along the
+    # central-rho track (--inject-flux-sigma N, flux in units of local background sigma).
+    # Pipeline must then recover it with high z AND pass the consistency gate — validates
+    # scan machinery and gate thresholds end-to-end on real noise/artifacts.
+    inject_sigma = 0.0
+    if "--inject-flux-sigma" in sys.argv:
+        inject_sigma = float(sys.argv[sys.argv.index("--inject-flux-sigma") + 1])
+    if inject_sigma > 0:
+        rng = np.random.default_rng(7)
+        yy0, xx0 = np.indices(arrays[0].shape)
+        for i, row in enumerate(final_rows):
+            pos = propagate_state(center_state, geo, tangent_reference, row["jd"] - 2457000.0)
+            fcd = np.asarray(row["cd_inverse"], dtype=float)
+            ox, oy, _, _ = sky_offset_to_pixels(pos["ra_deg"], pos["dec_deg"], row["ra_pred"], row["dec_pred"], cd_inverse=fcd)
+            cx = (arrays[i].shape[1] - 1) / 2.0
+            cy = (arrays[i].shape[0] - 1) / 2.0
+            obj_x = row["anchor_x"] + ox + row["pad_x"]
+            obj_y = row["anchor_y"] + oy + row["pad_y"]
+            finite = arrays[i][np.isfinite(arrays[i])]
+            local_sigma = float(np.percentile(np.abs(finite - np.median(finite)), 68)) or 1.0
+            flux_total = inject_sigma * local_sigma * 9.0  # spread over ~9px aperture
+            yy, xx = np.indices(arrays[i].shape)
+            r2 = (xx - obj_x) ** 2 + (yy - obj_y) ** 2
+            psf = np.exp(-r2 / (2 * 1.3 ** 2))
+            psf /= psf.sum()
+            arrays[i] = arrays[i] + flux_total * psf
+        print(f"injected synthetic mover at {inject_sigma}x local sigma along central track", flush=True)
     cube = np.stack(arrays)
-    clipped, inverse_variance, mask = masked_local_inverse_variance(cube, final_rows)
+    clipped, inverse_variance, mask = confirmation_inverse_variance(cube, final_rows)
 
     # trials: rho grid x velocity perturbations along both covariance eigen-directions
     trials = []
@@ -219,6 +270,13 @@ def main():
         sigma = float(np.std(ann_vals))
         if not np.isfinite(sigma) or sigma <= 0:
             return None
+        # floor the noise normalization: in difference images the annulus can land on
+        # an unusually quiet patch, inflating flux/sigma to meaningless values (one frame
+        # measured 1.9 million sigma). Half the frame-global robust noise is the floor.
+        finite = data[np.isfinite(data)]
+        if len(finite) > 500:
+            global_mad = float(np.median(np.abs(finite - np.median(finite)))) / 0.6744897501960817
+            sigma = max(sigma, 0.5 * global_mad)
         return float(np.nansum(data[ap] - bg)) / sigma
 
     def scan_trial(trial, with_controls=True):
@@ -254,14 +312,26 @@ def main():
         total_pos = float(sum(positive))
         top_share = float(max(positive) / total_pos) if positive and total_pos > 0 else None
         n_significant = sum(1 for f in positive if f > 3.0)
+        measured = [f for f in frame_fluxes if f is not None]
+        median_sigma = float(np.median(measured)) if measured else None
+        frac_significant = float(n_significant / n_measured) if n_measured else 0.0
         consistency = {
-            "frame_fluxes_sigma": [None if f is None else round(float(f), 2) for f in frame_fluxes],
+            # winsorized for reporting; raw values can explode when the aperture overlaps
+            # a bright subtraction artifact, which is a weighting problem, not evidence
+            "frame_fluxes_sigma": [None if f is None else round(min(float(f), 200.0), 2) for f in frame_fluxes],
             "frames_measured": n_measured,
             "frames_positive_gt3sigma": n_significant,
+            "fraction_significant": round(frac_significant, 3),
+            "median_flux_sigma": None if median_sigma is None else round(min(median_sigma, 200.0), 2),
             "top_flux_share": top_share,
-            # heuristic pre-injection-calibration gate: real object over ~15-20 frames
-            # has top share ~0.05-0.2; the falsified artifact measured 0.96
-            "consistent": bool(top_share is not None and top_share < 0.5 and n_significant >= 3),
+            # gate forged by the injection test: the injected mover measured median +44
+            # sigma with 11/11 frames significant; the falsified artifact measured median
+            # ~0 with the entire stack z carried by one frame. Constant-brightness movers
+            # are positive in most frames; contaminants concentrate in one.
+            "consistent": bool(
+                median_sigma is not None and median_sigma > 3.0
+                and n_measured >= 5 and frac_significant >= 0.5
+            ),
         }
         target["consistency"] = consistency
         control_max = 0.0

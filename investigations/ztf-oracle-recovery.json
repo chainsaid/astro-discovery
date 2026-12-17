@@ -4,8 +4,8 @@
   "title": "ZTF oracle recovery validation",
   "goal": "Blind-recover a known object through the generalized scan/lineage pipeline in the chosen archive (TNO-2 opposition tracks already have ZTF difference coverage registered). Oracle-first rule: no real-data mining before the pipeline proves it can recover what is known to be there.",
   "done_criteria": "Known-object blind recovery demonstrated end to end in the chosen archive, with detection significance and completeness-vs-flux injection calibration.",
-  "status": "pending",
-  "outcome": null,
+  "status": "in_progress",
+  "outcome": "Partial \u2014 three decisive verdicts measured and committed (artifacts/ztf-oracle-flux-transfer.json, artifacts/ztf-confirmation-economics.json): (1) flux transfer marginal-positive \u2014 TESS-depth objects overlap ZTF confirmation reach but need multi-season stacking near the floor; ~7+ exposures/season required; (2) scan compute is trivial (oracle scan 8.6 s); cost is data acquisition, with ZTF cutouts 10-40x smaller than TESS full-frame downloads; (3) median v3 confirmation fan 2.78 deg2 \u2014 fans exceed TESS window footprints, falsifying the right-sized-window rescue and establishing cross-archive confirmation as the only viable path. REMAINING for strict done-criteria: end-to-end scan demonstration from TESS-only inputs \u2014 requires a strict TESS-only orbit/track posterior (existing posteriors are joint TESS+PS1+INT) propagated into a ZTF fan scan. Design: fit strong-track-only TESS chain to orbit samples, propagate to z2023 zr epoch, scan fan cone with scan_posterior machinery, verify truth containment and detection z vs scan controls. Estimated hours-scale build.",
   "evidence": [],
   "depends_on": [
     "closing-report-v3"

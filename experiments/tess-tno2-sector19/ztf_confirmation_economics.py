@@ -21,13 +21,19 @@ ZTF_CUTOUT_MB_PER_1000PX = 4.0     # ~4 MB per 1000x1000 diff cutout incl. overh
 
 rows = []
 plans_by_candidate = {}
-for plan in sorted(ROOT.glob("field-*/followup-batch-*/candidate-rank-*/moving-followup-response-plan-*.json")):
+for plan in sorted(ROOT.glob("field-*/followup-batch-*/candidate-rank-*/moving-followup-response-plan*.json"), key=lambda p: (p.parts[-4], p.parts[-3], p.parts[-2], p.name != "moving-followup-response-plan.json", p.stat().st_mtime)):
     parts = plan.parts
     key = (parts[-4], parts[-3], parts[-2])
     # campaign preserves content-hash snapshots of revisions; the canonical mutable
     # moving-followup-response-plan.json is always the current plan, hash-suffixed
-    # copies are immutable history. Prefer the canonical file per candidate.
-    if key not in plans_by_candidate or plan.name == "moving-followup-response-plan.json":
+    # copies are immutable history. Prefer the canonical file; among snapshots
+    # (canonical absent) fall back to latest mtime, which tracks revision creation.
+    existing = plans_by_candidate.get(key)
+    if existing is None:
+        plans_by_candidate[key] = plan
+    elif plan.name == "moving-followup-response-plan.json":
+        plans_by_candidate[key] = plan
+    elif existing.name != "moving-followup-response-plan.json" and plan.stat().st_mtime > existing.stat().st_mtime:
         plans_by_candidate[key] = plan
 for plan in sorted(plans_by_candidate.values()):
     parts = plan.parts

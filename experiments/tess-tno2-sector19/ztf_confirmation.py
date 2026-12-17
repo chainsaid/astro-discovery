@@ -73,7 +73,10 @@ def ensure_discovery_wcs(scan_metrics, cache_dir=ACQUIRE_CACHE):
         # response plan epochs record it per target. Caller passes discovery sector.
         raise ValueError("scan metrics lack sector id; pass discovery_sector")
     size = int(scan_metrics["cutout_shape"][0])
-    out = cache_dir / f"discovery-s{sector}-{size}px.fits"
+    # cache key must include the sky center: different fields share sector+size, and
+    # reusing another field's tesscut silently applies its WCS to the wrong sky
+    # (Devin Review finding, would have poisoned every same-sector batch scan)
+    out = cache_dir / f"discovery-s{sector}-{size}px-{float(scan_metrics['center_ra']):.4f}-{float(scan_metrics['center_dec']):.4f}.fits"
     if not out.exists():
         acquire_tess_cutout(
             float(scan_metrics["center_ra"]), float(scan_metrics["center_dec"]),

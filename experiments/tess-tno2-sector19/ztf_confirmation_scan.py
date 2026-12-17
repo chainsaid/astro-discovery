@@ -111,8 +111,9 @@ def main():
     ref_btjd = float(scan_metrics["reference_epoch_btjd"])
 
     discovery_wcs, _ = ensure_discovery_wcs(scan_metrics)
+    ref_jd = ref_btjd + 2457000.0
     tess_ephemeris = TessEphemeris.load_windows(
-        [(ref_btjd + 2457000.0 - 15.0, 2460600.0)],
+        [(ref_jd - 40.0, ref_jd + 40.0)],
         cache_dir=EPHEMERIS_CACHE, step_hours=3.0, cache_only=False,
     )
     geo = GeocentricEphemeris()

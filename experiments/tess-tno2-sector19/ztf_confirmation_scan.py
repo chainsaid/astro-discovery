@@ -34,7 +34,11 @@ V2 = BASE / "mining-runs" / "ecliptic-multiepoch-pilot-v2"
 EPHEMERIS_CACHE = BASE / "tess-ephemeris-cache"
 CUTOUT_CACHE = BASE / "ztf-confirmation-cutout-cache"
 OUT = BASE / "artifacts" / "ztf-confirmation-scan-field009-rank3.json"
-if "--inject-flux-sigma" in sys.argv:
+if "--smoke" in sys.argv:
+    OUT = OUT.with_name(OUT.stem + "-smoke" + OUT.suffix)
+if "--out" in sys.argv:
+    OUT = Path(sys.argv[sys.argv.index("--out") + 1])
+if "--inject-flux-sigma" in sys.argv and "--out" not in sys.argv:
     OUT = BASE / "artifacts" / "ztf-confirmation-injection-field009-rank3.json"
 CUTOUT_SIZE_ARCSEC = 400
 ZTF_PIXEL_ARCSEC = 1.01
@@ -49,6 +53,11 @@ def confirmation_inverse_variance(cube, rows, local_noise_size=11):
     the 5-sigma injection test: perfect per-frame flux, zero stacked z). Static-sky
     repeats are still masked; single-frame transients survive to be judged by the
     per-frame consistency gate, which is the correct discriminator."""
+    # NOTE limitation: sky_aligned_static_mask is applied to the padded canvas, which
+    # registers frames only at integer-pixel precision (padding) and ignores the small
+    # rotation/scale differences between cutout WCS transforms. Residuals slipping through
+    # are caught downstream by the per-frame consistency gate (static residuals do not
+    # follow the moving track consistently); fractional-pixel registration is future work.
     from ztf_orbit_refine import prepare_cube
     from ztf_posterior_scan import local_noise_maps, sky_aligned_static_mask
     clipped, _, noise = prepare_cube(cube)
@@ -78,11 +87,24 @@ def propagate_state(state, geo, tangent_reference, target_btjd):
 def main():
     started = time.time()
     smoke = "--smoke" in sys.argv
-    cand = {"field": "field-009", "batch": "followup-batch-s69", "rank": 3, "discovery_sector": 69}
-    cand_dir = V2 / "campaign" / cand["field"] / cand["batch"] / f"candidate-rank-{cand['rank']}"
-    plan = load_json(cand_dir / "moving-followup-response-plan.json")
-    scan_metrics = load_json(V2 / "fields" / cand["field"] / "scans" / "s69" / "matched-filter-scan-metrics-s69.json")
-    scan_metrics["sector"] = cand["discovery_sector"]
+    def argval(flag, default=None):
+        return sys.argv[sys.argv.index(flag) + 1] if flag in sys.argv else default
+    if "--plan" in sys.argv:
+        plan_path = Path(argval("--plan"))
+        metrics_path = Path(argval("--metrics"))
+        sector = int(argval("--sector"))
+        cand = {"field": argval("--field", plan_path.parts[-4]), "batch": plan_path.parts[-3],
+                "rank": int(plan_path.parts[-2].split("-")[-1]), "discovery_sector": sector}
+        cand_dir = plan_path.parent
+        plan = load_json(plan_path)
+        scan_metrics = load_json(metrics_path)
+        scan_metrics["sector"] = sector
+    else:
+        cand = {"field": "field-009", "batch": "followup-batch-s69", "rank": 3, "discovery_sector": 69}
+        cand_dir = V2 / "campaign" / cand["field"] / cand["batch"] / f"candidate-rank-{cand['rank']}"
+        plan = load_json(cand_dir / "moving-followup-response-plan.json")
+        scan_metrics = load_json(V2 / "fields" / cand["field"] / "scans" / "s69" / "matched-filter-scan-metrics-s69.json")
+        scan_metrics["sector"] = cand["discovery_sector"]
     detection = plan["detection"]
     rho_grid = [float(v) for v in plan["rho_grid_au"]]
     tangent_reference = {"ra_deg": float(scan_metrics["center_ra"]), "dec_deg": float(scan_metrics["center_dec"])}
@@ -119,7 +141,7 @@ def main():
         sub = query_ztf_metadata_tap(
             probe["ra_deg"], probe["dec_deg"], 0.5,
             ref_btjd + offset_days + 2457000.0 - 12.0, ref_btjd + offset_days + 2457000.0 + 12.0,
-            cache / f"ztf-meta-field009-r3-corr{offset_days:+d}.csv",
+            cache / f"ztf-meta-{cand['field']}-s{cand['discovery_sector']}-r{cand['rank']}-corr{offset_days:+d}.csv",
         )
         for r in sub:
             key = (r.get("filefracday"), r.get("ccdid"), r.get("qid"))
@@ -277,7 +299,12 @@ def main():
         if len(finite) > 500:
             global_mad = float(np.median(np.abs(finite - np.median(finite)))) / 0.6744897501960817
             sigma = max(sigma, 0.5 * global_mad)
-        return float(np.nansum(data[ap] - bg)) / sigma
+        # the aperture SUMS n_ap pixels: noise of the sum scales with sqrt(n_ap)
+        # (independent-pixel approximation; correlated difference-image noise only
+        # inflates it further, so this stays conservative)
+        n_ap = int(np.count_nonzero(ap & np.isfinite(data)))
+        sigma_sum = sigma * np.sqrt(max(n_ap, 1))
+        return float(np.nansum(data[ap] - bg)) / sigma_sum
 
     def scan_trial(trial, with_controls=True):
         dx = []
@@ -301,11 +328,14 @@ def main():
         # positive flux / total positive flux; artifacts approach 1.0, real objects
         # spread over the exposure count.
         frame_fluxes = []
+        peak_dx = float(target.get("x") or 0.0)
+        peak_dy = float(target.get("y") or 0.0)
         for i, row in enumerate(final_rows):
             # dx/dy are defined as object-pixel minus canvas center, so the object's
-            # pixel in the padded canvas is simply dx + center
-            obj_x = dx[i] + (cube.shape[2] - 1) / 2.0
-            obj_y = dy[i] + (cube.shape[1] - 1) / 2.0
+            # pixel in the padded canvas is dx + center; the detected peak can sit off
+            # the exact center, and consistency must be measured at THE PEAK's pixels
+            obj_x = dx[i] + (cube.shape[2] - 1) / 2.0 + peak_dx
+            obj_y = dy[i] + (cube.shape[1] - 1) / 2.0 + peak_dy
             frame_fluxes.append(measure_frame_flux(arrays[i], obj_x, obj_y))
         positive = [f for f in frame_fluxes if f is not None and f > 0]
         n_measured = sum(1 for f in frame_fluxes if f is not None)
@@ -352,7 +382,7 @@ def main():
 
     # control floor is a property of the noise field, not of the trial: measure it once
     # on the central trial instead of redundantly per trial (13x saving)
-    central = min(trials, key=lambda t: abs(t["dv_sigma"][0]) + abs(t["dv_sigma"][1]))
+    central = min(trials, key=lambda t: (abs(t["rho_au"] - center_rho), abs(t["dv_sigma"][0]) + abs(t["dv_sigma"][1])))
     floor_result = scan_trial(central)
     control_floor = floor_result["control_max_z"]
     print("control floor z (central trial):", round(control_floor, 2), flush=True)

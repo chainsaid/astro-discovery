@@ -34,12 +34,12 @@ V2 = BASE / "mining-runs" / "ecliptic-multiepoch-pilot-v2"
 EPHEMERIS_CACHE = BASE / "tess-ephemeris-cache"
 CUTOUT_CACHE = BASE / "ztf-confirmation-cutout-cache"
 OUT = BASE / "artifacts" / "ztf-confirmation-scan-field009-rank3.json"
+if "--inject-flux-sigma" in sys.argv:
+    OUT = BASE / "artifacts" / "ztf-confirmation-injection-field009-rank3.json"
 if "--smoke" in sys.argv:
     OUT = OUT.with_name(OUT.stem + "-smoke" + OUT.suffix)
 if "--out" in sys.argv:
     OUT = Path(sys.argv[sys.argv.index("--out") + 1])
-if "--inject-flux-sigma" in sys.argv and "--out" not in sys.argv:
-    OUT = BASE / "artifacts" / "ztf-confirmation-injection-field009-rank3.json"
 CUTOUT_SIZE_ARCSEC = 400
 ZTF_PIXEL_ARCSEC = 1.01
 

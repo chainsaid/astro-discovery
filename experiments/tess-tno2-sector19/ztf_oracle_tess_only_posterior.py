@@ -64,7 +64,7 @@ def main():
     result = {
         "schema": "tno2-tess-only-planetary-posterior-oracle-v1",
         "mode": "TESS-only planetary Cartesian posterior for the strict cross-archive oracle",
-        "planetary_state_least_squares": {"initial_state_ecliptic": initial_state, "light_time": True, "source": "scan_lambert_chain best"},
+        "planetary_state_least_squares": {"initial_state_ecliptic": initial_state, "state_vector": {"r_au": initial_state["r_au"], "v_au_day": initial_state["v_au_day"]}, "light_time": True, "source": "scan_lambert_chain best"},
         "planetary_state_posterior": posterior,
         "input_observations": [observation.__dict__ for observation in observations],
     }
@@ -79,7 +79,9 @@ def main():
     )
     cube, inverse_variance, mask = masked_local_inverse_variance(cube_raw, rows)
     states, light_time, planetary = posterior_states_from(result, 60)
-    scan = scan_posterior(cube, inverse_variance, rows, states, light_time=light_time, workers=8, planetary=planetary)
+    scan_results, scan_runtime = scan_posterior(cube, inverse_variance, rows, states, light_time=light_time, workers=8, planetary=planetary)
+    finite_controls = [r["control_max_z"] for r in scan_results if r.get("control_max_z") is not None]
+    scan = {"best": scan_results[0], "scan_control_max_z": max(finite_controls) if finite_controls else None, "runtime_seconds": scan_runtime}
     best_scan = scan["best"]
     artifact = {
         "schema": "ztf-oracle-tess-only-posterior-scan-v1",

@@ -36,7 +36,7 @@ scan = {
   'state_results': results,
 }
 out = {
- 'schema': 'ztf-oracle-tess-only-posterior-scan-v1',
+ 'schema': 'ztf-oracle-tess-only-posterior-scan-v1-global-control-superseded',
  'strictness': 'posterior fit ONLY to the three blind TESS chain observations; scan of posterior-cloud orbit samples in real z2023zr archive cube',
  'state_count': len(states),
  'best': best,
@@ -49,5 +49,5 @@ out = {
 bz = best['target']['z'] if best and best.get('target') else None
 cm = scan.get('scan_control_max_z')
 out['verdict'] = 'recovered' if (bz is not None and cm is not None and bz > cm) else 'not_recovered'
-Path('artifacts/ztf-oracle-tess-only-posterior-scan.json').write_text(json.dumps(json_ready(out), indent=2, allow_nan=True))
+Path('artifacts/ztf-oracle-tess-only-posterior-scan-global-control.json').write_text(json.dumps(json_ready(out), indent=2, allow_nan=True))
 print('VERDICT:', out['verdict'], 'best z', bz, 'control max', cm)

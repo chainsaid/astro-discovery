@@ -24,8 +24,10 @@ plans_by_candidate = {}
 for plan in sorted(ROOT.glob("field-*/followup-batch-*/candidate-rank-*/moving-followup-response-plan-*.json")):
     parts = plan.parts
     key = (parts[-4], parts[-3], parts[-2])
-    # campaign preserves response-plan revisions; keep only the latest per candidate
-    if key not in plans_by_candidate or plan.name > plans_by_candidate[key].name:
+    # campaign preserves content-hash snapshots of revisions; the canonical mutable
+    # moving-followup-response-plan.json is always the current plan, hash-suffixed
+    # copies are immutable history. Prefer the canonical file per candidate.
+    if key not in plans_by_candidate or plan.name == "moving-followup-response-plan.json":
         plans_by_candidate[key] = plan
 for plan in sorted(plans_by_candidate.values()):
     parts = plan.parts

@@ -1,0 +1,14 @@
+{
+  "id": "ztf-oracle-recovery",
+  "kind": "investigation",
+  "title": "ZTF oracle recovery validation",
+  "goal": "Blind-recover a known object through the generalized scan/lineage pipeline in the chosen archive (TNO-2 opposition tracks already have ZTF difference coverage registered). Oracle-first rule: no real-data mining before the pipeline proves it can recover what is known to be there.",
+  "done_criteria": "Known-object blind recovery demonstrated end to end in the chosen archive, with detection significance and completeness-vs-flux injection calibration.",
+  "status": "pending",
+  "outcome": null,
+  "evidence": [],
+  "depends_on": [
+    "closing-report-v3"
+  ],
+  "order": 18
+}

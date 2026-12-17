@@ -1,0 +1,14 @@
+{
+  "id": "ztf-scan-architecture",
+  "kind": "investigation",
+  "title": "Archive-general scan architecture port",
+  "goal": "Adapt shift-stack scanning, noise characterization, consistency filtering and chain scoring to the chosen archive's PSF/noise/cadence properties. Injection-calibrated gates, truth-free production parameters.",
+  "done_criteria": "Scan+chain pipeline runs on the new archive with injection-calibrated gates; noise-floor and oracle benchmarks committed.",
+  "status": "pending",
+  "outcome": null,
+  "evidence": [],
+  "depends_on": [
+    "closing-report-v3"
+  ],
+  "order": 19
+}

@@ -297,10 +297,15 @@ def query_ztf_metadata_tap(ra, dec, size_deg, jd_min, jd_max, cache_path, fields
 
 
 def footprint_contains(row, ra, dec):
+    cos_dec = np.cos(np.radians(dec))
     corners = []
     for i in range(1, 5):
-        corners.append((float(row[f"ra{i}"]) * np.cos(np.radians(dec)), float(row[f"dec{i}"])))
-    return bool(MplPath(corners).contains_point((ra * np.cos(np.radians(dec)), dec)))
+        corner_ra = float(row[f"ra{i}"])
+        # unwrap near the query RA: quadrants straddling 0/360 otherwise produce
+        # inside-out polygons and valid exposures get skipped before download
+        corner_ra = ra + ((corner_ra - ra + 180.0) % 360.0 - 180.0)
+        corners.append((corner_ra * cos_dec, float(row[f"dec{i}"])))
+    return bool(MplPath(corners).contains_point((ra * cos_dec, dec)))
 
 
 def ztf_product_url(row, ra, dec, size_arcsec, product="sciimg.fits"):
@@ -329,6 +334,9 @@ def download_cutout(row, ra, dec, size_arcsec, cache_dir, product="sciimg.fits")
         f"c{row['ccdid']:02d}_q{row['qid']}_{ra:.5f}_{dec:.5f}_{size_arcsec}_{product_tag}.fits"
     )
     path = cache_dir / name
+    missing_marker = cache_dir / (name + ".missing")
+    if missing_marker.exists():
+        raise FileNotFoundError(f"previously missing: {name}")
     if not path.exists():
         url = ztf_product_url(row, ra, dec, size_arcsec, product=product)
         last_error = None
@@ -336,6 +344,19 @@ def download_cutout(row, ra, dec, size_arcsec, cache_dir, product="sciimg.fits")
             try:
                 data = urllib.request.urlopen(url, timeout=120).read()
                 break
+            except urllib.error.HTTPError as exc:
+                last_error = exc
+                # 4xx is permanent for a fixed URL, and the cutout service answers 500
+                # for off-silicon positions (verified: the same product exists with 200
+                # when no cutout params are given). Both are position/URL-permanent, so
+                # retrying just burns backoff per missing exposure — the dominant batch
+                # throughput cost. Negative-cache and move on. 502/503 stay retryable.
+                # 429 (rate limit) and 408 are transient: never negative-cache them
+                if (400 <= exc.code < 500 and exc.code not in (408, 429)) or exc.code == 500:
+                    cache_dir.mkdir(parents=True, exist_ok=True)
+                    missing_marker.write_text(str(exc.code))
+                    raise
+                time.sleep(1.5 * (attempt + 1))
             except Exception as exc:
                 last_error = exc
                 time.sleep(1.5 * (attempt + 1))

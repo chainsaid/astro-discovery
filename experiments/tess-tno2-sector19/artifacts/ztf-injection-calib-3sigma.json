@@ -1,0 +1,266 @@
+{
+  "schema": "ztf-confirmation-scan-v1",
+  "candidate": {
+    "field": "field-009",
+    "batch": "followup-batch-s69",
+    "rank": 3,
+    "discovery_sector": 69
+  },
+  "smoke": true,
+  "exposures": 15,
+  "cutout_size_arcsec": 400,
+  "velocity_sigma_px_day": {
+    "major": 0.03624111565297836,
+    "minor": 0.025707229160532655
+  },
+  "trials": 5,
+  "best": {
+    "rho_au": 34.815574396315185,
+    "dv_sigma": [
+      0.0,
+      0.0
+    ],
+    "target": {
+      "z": 17.847629729082744,
+      "x": 0.5,
+      "y": 0.0,
+      "center_z": 17.560825592344052,
+      "noise_mad": 1.6119500819060328,
+      "consistency": {
+        "frame_fluxes_sigma": [
+          23.26,
+          20.82,
+          31.29,
+          null,
+          200.0,
+          20.42,
+          null,
+          34.52,
+          null,
+          null,
+          200.0,
+          42.56,
+          29.36,
+          26.54,
+          22.82
+        ],
+        "frames_measured": 11,
+        "frames_positive_gt3sigma": 11,
+        "fraction_significant": 1.0,
+        "median_flux_sigma": 29.36,
+        "top_flux_share": 0.9959025290136734,
+        "consistent": true
+      }
+    },
+    "control_max_z": 4.081460439608024,
+    "margin": 13.766169289474721
+  },
+  "top5": [
+    {
+      "rho_au": 34.815574396315185,
+      "dv_sigma": [
+        0.0,
+        0.0
+      ],
+      "target": {
+        "z": 17.847629729082744,
+        "x": 0.5,
+        "y": 0.0,
+        "center_z": 17.560825592344052,
+        "noise_mad": 1.6119500819060328,
+        "consistency": {
+          "frame_fluxes_sigma": [
+            23.26,
+            20.82,
+            31.29,
+            null,
+            200.0,
+            20.42,
+            null,
+            34.52,
+            null,
+            null,
+            200.0,
+            42.56,
+            29.36,
+            26.54,
+            22.82
+          ],
+          "frames_measured": 11,
+          "frames_positive_gt3sigma": 11,
+          "fraction_significant": 1.0,
+          "median_flux_sigma": 29.36,
+          "top_flux_share": 0.9959025290136734,
+          "consistent": true
+        }
+      },
+      "control_max_z": 4.081460439608024,
+      "margin": 13.766169289474721
+    },
+    {
+      "rho_au": 35.31591419212057,
+      "dv_sigma": [
+        0.0,
+        0.0
+      ],
+      "target": {
+        "z": 8.757986308281332,
+        "x": 0.5,
+        "y": -1.0,
+        "center_z": 8.004072547889018,
+        "noise_mad": 1.5716396320116772,
+        "consistency": {
+          "frame_fluxes_sigma": [
+            25.03,
+            21.05,
+            32.56,
+            null,
+            200.0,
+            14.71,
+            null,
+            32.29,
+            null,
+            null,
+            0.59,
+            -11.31,
+            -0.1,
+            -12.45,
+            -9.45
+          ],
+          "frames_measured": 11,
+          "frames_positive_gt3sigma": 6,
+          "fraction_significant": 0.545,
+          "median_flux_sigma": 14.71,
+          "top_flux_share": 0.9255518510858399,
+          "consistent": true
+        }
+      },
+      "control_max_z": 4.081460439608024,
+      "margin": 4.676525868673308
+    },
+    {
+      "rho_au": 34.3152346005098,
+      "dv_sigma": [
+        0.0,
+        0.0
+      ],
+      "target": {
+        "z": 8.346107517141172,
+        "x": 0.5,
+        "y": 0.0,
+        "center_z": 8.03607097256832,
+        "noise_mad": 1.5694506835777282,
+        "consistency": {
+          "frame_fluxes_sigma": [
+            25.16,
+            18.75,
+            27.11,
+            null,
+            200.0,
+            19.8,
+            null,
+            18.53,
+            null,
+            null,
+            0.33,
+            -10.65,
+            -1.22,
+            -2.72,
+            4.53
+          ],
+          "frames_measured": 11,
+          "frames_positive_gt3sigma": 7,
+          "fraction_significant": 0.636,
+          "median_flux_sigma": 18.53,
+          "top_flux_share": 0.9303880836310561,
+          "consistent": true
+        }
+      },
+      "control_max_z": 4.081460439608024,
+      "margin": 4.264647077533149
+    },
+    {
+      "rho_au": 35.816253987925954,
+      "dv_sigma": [
+        0.0,
+        0.0
+      ],
+      "target": {
+        "z": 8.311331508118629,
+        "x": 1.5,
+        "y": -1.0,
+        "center_z": 6.117720689111136,
+        "noise_mad": 1.5524218185173797,
+        "consistency": {
+          "frame_fluxes_sigma": [
+            21.42,
+            20.62,
+            25.04,
+            null,
+            200.0,
+            6.28,
+            null,
+            15.56,
+            null,
+            null,
+            -0.0,
+            4.23,
+            -0.99,
+            0.79,
+            4.95
+          ],
+          "frames_measured": 11,
+          "frames_positive_gt3sigma": 8,
+          "fraction_significant": 0.727,
+          "median_flux_sigma": 6.28,
+          "top_flux_share": 0.87958166007209,
+          "consistent": true
+        }
+      },
+      "control_max_z": 4.081460439608024,
+      "margin": 4.229871068510605
+    },
+    {
+      "rho_au": 33.814894804704416,
+      "dv_sigma": [
+        0.0,
+        0.0
+      ],
+      "target": {
+        "z": 6.191836046503208,
+        "x": -2.5,
+        "y": 3.0,
+        "center_z": 5.948386760171733,
+        "noise_mad": 1.5037654297025391,
+        "consistency": {
+          "frame_fluxes_sigma": [
+            25.78,
+            18.66,
+            16.73,
+            null,
+            200.0,
+            13.85,
+            null,
+            6.52,
+            null,
+            null,
+            0.0,
+            7.0,
+            -7.61,
+            1.29,
+            9.35
+          ],
+          "frames_measured": 11,
+          "frames_positive_gt3sigma": 8,
+          "fraction_significant": 0.727,
+          "median_flux_sigma": 9.35,
+          "top_flux_share": 0.8344897336654831,
+          "consistent": true
+        }
+      },
+      "control_max_z": 4.081460439608024,
+      "margin": 2.110375606895184
+    }
+  ],
+  "runtime_seconds": 416.73066091537476
+}

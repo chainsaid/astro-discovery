@@ -97,3 +97,24 @@ later prove wrong are struck through with the evidence, not silently deleted.
 ## 2026-12-17 VM-state preservation before session rollover
 
 VM 磁盘随时可能销毁。会话收尾时的状态整理规则：派生数据分层归档——(1) 不可再生的 JSON 派生层（扫描指标/响应计划/战役结果/MCMC链）体积小，打包上传到 GitHub release asset（见 tag round4-derived-layer-2026-12-17，33MB/3068文件，解压回 experiments/tess-tno2-sector19/ 即恢复）；(2) 可再生的原始数据（TESS 帧、Gaia ecsv 缓存、ZTF cutout）不归档，重新下载即可；(3) 扫描 npz 数组（4.1GB）可重跑扫描再生，不归档。教训：gaia-cache.ecsv 类缓存文件体积会淹没真正有价值的小 JSON，打包前必须先按类型分层统计大小，不能整目录打。
+
+## 2026-12-17 ztf-confirmation pipeline build traps (item 19)
+
+1. tesscut FITS 的 WCS 在 hdul[2]（aperture ImageHDU）里；hdul[1] 是 BinTable，对它建 WCS 不报错但会静默输出"像素坐标原样返回"的假天体位置——xi/eta 直接变成几十度的荒谬值。凡是从 FITS 取 WCS 必须断言输出是真实天球坐标（crude check: pixel_to_world 中心像素应落在 center_ra/dec 角分级以内）。
+2. tesscut 重下载不是比特一致的（fits_sha 对不上原始记录），但天体测量学内容确定——provenance 上 sha 只能当参考，不能当校验。
+3. 跨档案传播的星历必须分裂：反演用 TESS 星历（扫描在 TESS 像素系），传播到 ZTF 历元必须换地心/站心星历。TESS 轨道离地心最远 0.0025AU，TNO 距离上误差 10 角秒级，超扫描容差。
+4. 快移动体（~90"/day）一季内跨多个 ZTF 象限：单象限获取天然碎片化，边缘裁剪普遍存在。NaN 填充到统一形状比丢弃好——中心区域完整即不损目标，逆方差机制天然把 NaN 当零权重。footprint 预检和下载失败要结合用：传播位置在参考历元验证（应复现检测位置，角秒级）后才可信。
+5. IRSA TAP 大时间跨度查询服务端超时；按季/年切片小盒查询是可靠模式（记忆中原有，本次再次验证）。
+
+## 2026-12-17 ztf-confirmation scan artifact mode (field-009 rank-3)
+
+z=93 margin +89 的"强信号"被逐帧通量检验证伪：全部信号来自单一帧（+55d 通量 24000，其余帧噪声级 ±100）。移动取景机制的结构性强弱点：切片中心跟踪轨迹，亮星只要在某一晚靠近轨迹就会在该帧中心叠出假峰。教训制度化：**shift-stack 的 z 分在低帧数下被单帧污染物主导，z 本身永不构成证据；每候选必须出逐帧通量一致性统计（真实移动源在所有帧亮度近似恒定，污染物只在一帧）**。这同 field-029 的教训同构——显著性统计在任何档案里都不等于证据，全局一致性才是。另外曝光选择必须验证传播位置在硅片内（本轮有 2/21 帧位置出界仍入了 cube）。
+
+## 2026-12-17 wrong-data-product root cause (the session's deepest bug)
+
+ZTF 确认扫描最初下载的是科学像(sciimg)而非差分像(scimrefdiffimg)。科学像 median 2670 ADU 满天星，
+±5σ clip 把整帧削成平顶、强单帧 mask 逻辑是为"低于单帧极限的暗目标+差分像"设计的，两个机制叠加导致：
+注入的合成移动体被当假源 mask/clip 干净（z≈0），静态亮星反而叠出 z93 假信号。注入测试把这个不可见 bug 逼到明处——
+又一次验证"没有注入对照的扫描结果不可信"。规则制度化：**接入任何新数据产品时，先验证像素统计量（中位数/噪声分布）
+符合该产品类型的预期（差分像中位数应≈0），再相信任何扫描输出；注入恢复测试是扫描器改动的强制验收。**
+二审判决：换差分像后 z93 塌缩到 z4（噪声水平），单帧"亮星"实为未减去的静态星——同一候选在正确数据上终审证伪。

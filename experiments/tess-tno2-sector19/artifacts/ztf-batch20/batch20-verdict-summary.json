@@ -13,6 +13,14 @@
    "control_floor": 2.72
   }
  ],
+ "uncoverable_by_ztf": [
+  "field-039-s39-r1",
+  "field-039-s39-r2",
+  "field-039-s65-r2",
+  "field-039-s65-r3",
+  "field-040-s66-r1",
+  "field-041-s27-r1"
+ ],
  "table": [
   {
    "tag": "field-001-s42-r3",
@@ -266,6 +274,78 @@
    "consistent": false,
    "exposures": 46,
    "control_floor": 6.29
+  },
+  {
+   "tag": "field-039-s39-r1",
+   "terminal": "uncoverable_by_ztf",
+   "z": null,
+   "margin": null,
+   "consistent": false,
+   "exposures": 0,
+   "control_floor": null,
+   "med": null,
+   "frac": null,
+   "rho": null
+  },
+  {
+   "tag": "field-039-s39-r2",
+   "terminal": "uncoverable_by_ztf",
+   "z": null,
+   "margin": null,
+   "consistent": false,
+   "exposures": 0,
+   "control_floor": null,
+   "med": null,
+   "frac": null,
+   "rho": null
+  },
+  {
+   "tag": "field-039-s65-r2",
+   "terminal": "uncoverable_by_ztf",
+   "z": null,
+   "margin": null,
+   "consistent": false,
+   "exposures": 0,
+   "control_floor": null,
+   "med": null,
+   "frac": null,
+   "rho": null
+  },
+  {
+   "tag": "field-039-s65-r3",
+   "terminal": "uncoverable_by_ztf",
+   "z": null,
+   "margin": null,
+   "consistent": false,
+   "exposures": 0,
+   "control_floor": null,
+   "med": null,
+   "frac": null,
+   "rho": null
+  },
+  {
+   "tag": "field-040-s66-r1",
+   "terminal": "uncoverable_by_ztf",
+   "z": null,
+   "margin": null,
+   "consistent": false,
+   "exposures": 0,
+   "control_floor": null,
+   "med": null,
+   "frac": null,
+   "rho": null
+  },
+  {
+   "tag": "field-041-s27-r1",
+   "terminal": "uncoverable_by_ztf",
+   "z": null,
+   "margin": null,
+   "consistent": false,
+   "exposures": 0,
+   "control_floor": null,
+   "med": null,
+   "frac": null,
+   "rho": null
   },
   {
    "tag": "field-043-s42-r1",

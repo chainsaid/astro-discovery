@@ -1,0 +1,25 @@
+{
+ "schema": "ztf-confirmation-scan-v1",
+ "candidate": {
+  "field": "field-039",
+  "epoch": 65,
+  "rank": 2
+ },
+ "terminal_verdict": "uncoverable_by_ztf",
+ "reason": "declination -36.3 deg is south of ZTF/Palomar coverage (practical limit ~-30); corridor query returns zero usable exposures at any season. Terminal external constraint, not a pipeline failure. Southern-archive (DECam/Blanco) required.",
+ "center_dec": -36.32989533222505,
+ "center_ra": 242.6964122978865,
+ "best": {
+  "target": {
+   "z": null,
+   "consistency": {
+    "consistent": false,
+    "median_flux_sigma": null,
+    "fraction_significant": null
+   }
+  },
+  "margin": null,
+  "rho_au": null,
+  "control_max_z": null
+ }
+}

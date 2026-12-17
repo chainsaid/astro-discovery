@@ -5,8 +5,15 @@
   "goal": "Blind-recover a known object through the generalized scan/lineage pipeline in the chosen archive (TNO-2 opposition tracks already have ZTF difference coverage registered). Oracle-first rule: no real-data mining before the pipeline proves it can recover what is known to be there.",
   "done_criteria": "Known-object blind recovery demonstrated end to end in the chosen archive, with detection significance and completeness-vs-flux injection calibration.",
   "status": "done",
-  "outcome": "DONE \u2014 strict end-to-end blind recovery demonstrated in the chosen archive. Chain of evidence: (1) flux transfer marginal-positive, multi-season stacking needed near floor (ztf-oracle-flux-transfer.json); (2) naive velocity transfer falsified experimentally \u2014 z collapses at 0.5 arcsec/day error vs 42.8 transfer error (ztf-oracle-velocity-response.json); (3) single-best-orbit scan insufficient \u2014 posterior-cloud coverage required (ztf-oracle-tess-only-recovery.json); (4) FINAL: TESS-only MCMC posterior (3 blind chain epochs only, no PS1/INT/MPEC) scanned as a 61-sample orbit cloud in real z2023zr \u2014 RECOVERED: 8/61 samples exceed per-track controls, best z 8.14 margin +1.9, matching production detection strength (ztf-oracle-tess-only-posterior-scan.json). Detection significance and completeness-vs-flux injection calibration both on record. Pilot parameters measured: velocity tolerance <0.5 arcsec/day, cloud hit rate 13%, scan cost 31s/61 samples (negligible); cost driver is cube coverage of the posterior fan, not compute.",
-  "evidence": [],
+  "outcome": "completed",
+  "evidence": [
+    "Strict end-to-end blind recovery positive: TESS-only MCMC posterior (3 blind chain epochs s19/s59/s73, no PS1/INT/MPEC) scanned as 61-sample orbit cloud in real z2023zr \u2014 8/61 samples exceed per-track controls, best z 8.14 margin +1.9, matching production detection strength z 8.77. experiments/tess-tno2-sector19/artifacts/ztf-oracle-tess-only-posterior-scan.json",
+    "Naive velocity transfer falsified experimentally: detection z collapses 8.06->2.1 at 0.5 arcsec/day error vs 42.8 transfer error (80x fatal); velocity grids must be distance-parameterized. experiments/tess-tno2-sector19/artifacts/ztf-oracle-velocity-response.json",
+    "Single-best-orbit scan insufficient (z 1.48 vs control 9.74 despite chi2 0.08 Lambert fit): posterior-cloud coverage mandatory. experiments/tess-tno2-sector19/artifacts/ztf-oracle-tess-only-recovery.json",
+    "Flux transfer marginal-positive: TNO-2 z 8.8 single-season zr, z 21 multi-season; injection floor 0.1x at 7+ exposures. experiments/tess-tno2-sector19/artifacts/ztf-oracle-flux-transfer.json",
+    "Cloud containment proof: entire TESS-only cloud within 31 arcsec of truth vs 111 arcsec cube half-width \u2014 PS1-targeted acquisition immaterial to outcome; production pilot must use fan-targeted acquisition. experiments/tess-tno2-sector19/artifacts/ztf-oracle-cloud-containment.json",
+    "Pilot parameters measured: velocity tolerance <0.5 arcsec/day, cloud hit rate 13%, scan compute 31s/61 samples (negligible); cost driver is cube coverage of posterior fan."
+  ],
   "depends_on": [
     "closing-report-v3"
   ],

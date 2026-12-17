@@ -1,6 +1,6 @@
 {
   "schema": "ztf-oracle-tess-only-posterior-scan-v2-perstate",
-  "strictness": "posterior fit ONLY to three blind TESS chain observations; posterior-cloud scan of real z2023zr cube",
+  "strictness": "posterior fit ONLY to the three blind TESS chain observations (no PS1/INT/MPEC inputs to the orbit); cutout acquisition was centered on joint-posterior predictions \u2014 proven immaterial by cloud containment (entire TESS-only cloud within 31 arcsec of truth vs 111 arcsec cube half-width, see ztf-oracle-cloud-containment.json); production pilot acquisition must be fan-targeted from the candidate posterior",
   "state_count": 61,
   "best_state": {
     "state_name": "posterior_40",

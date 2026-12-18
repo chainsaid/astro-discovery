@@ -10,7 +10,10 @@
     "campaign launched 2026-12-18 02:30 UTC: 420 fields x 3 epochs (1260 scans), ~87.5 deg2 nominal, sectors 42-46/70-72 multi-year, 3 parallel shards x 140 fields",
     "streaming validated before launch: per-field driver runs acquire-scan-chain-triage then deletes raw (2.6GB freed per field in mechanics test); peak disk bounded at in-flight fields",
     "per-field end-to-end cost measured 4.8min single-shard; parallel throughput CPU-bound by ePSF fitting (load avg ~20 with 3 shards)",
-    "runner hardened with --continue-on-failure after pilot proved single-epoch data-quality failures (cupy nanmedian ZeroDivisionError on empty/all-NaN inputs) must not kill the campaign"
+    "runner hardened with --continue-on-failure after pilot proved single-epoch data-quality failures (cupy nanmedian ZeroDivisionError on empty/all-NaN inputs) must not kill the campaign",
+    "COURSE CORRECTION 02:55 UTC: initial campaign launch ran with default scan options \u2014 slow rank-revealing epsf solver, max_flux_chi2_per_dof 2.5, no oriented velocity grid; killed at ~3 fields in progress (no loss) and relaunched with v3 production scan options",
+    "IMPLICATION for pilot validation: the zero-chain pilot outcome used the strict 2.5 consistency gate that kills 44% of true objects \u2014 it cannot be read as clean science; the campaign rerun with correct config is the real measurement",
+    "GAP: field selection machinery did not propagate scan options into generated pilot configs; selection config now carries them explicitly"
   ],
   "depends_on": [
     "discovery-area-power"

@@ -37,7 +37,7 @@ def load_config(path: Path) -> dict:
 
 
 def field_work_root(config: dict, field_label: str) -> Path:
-    return BASE / config["paths"]["work_root"] / "fields" / field_label
+    return BASE / config["paths"]["work_root"] / f"{field_label}-run" / "fields" / field_label
 
 
 def triage_done(config: dict, field_label: str) -> bool:
@@ -53,6 +53,17 @@ def write_field_config(config: dict, field: dict, out: Path) -> Path:
     single = dict(config)
     single["fields"] = [field]
     single["name"] = f"{config['name']}-{field['label']}"
+    # Absolutize every path: relative paths in the generated config resolve
+    # against the config file location, so a config written inside the work root
+    # double-nests paths. Per-field work roots also avoid stage-name collisions:
+    # single-field plans drop the field label from stage names (scan:s44), which
+    # would clobber state across fields sharing one root.
+    paths = dict(config["paths"])
+    paths["experiment_dir"] = str(BASE)
+    if "ephemeris_cache" in paths:
+        paths["ephemeris_cache"] = str((BASE / paths["ephemeris_cache"]).resolve())
+    paths["work_root"] = str((BASE / config["paths"]["work_root"] / f"{field['label']}-run").resolve())
+    single["paths"] = paths
     path = out / f".field-config-{field['label']}.json"
     path.write_text(json.dumps(single, separators=(",", ":")) + "\n", encoding="utf-8")
     return path

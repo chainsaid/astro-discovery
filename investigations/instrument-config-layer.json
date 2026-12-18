@@ -1,0 +1,14 @@
+{
+  "id": "instrument-config-layer",
+  "kind": "investigation",
+  "title": "Instrument-agnostic scan/confirmation configuration layer",
+  "goal": "Extract instrument-specific constants (pixel scale, noise properties, PSF size, cutout products, footprint rules) from the scan and confirmation pipelines into per-instrument config objects, so the same machinery runs on TESS/ZTF/DECam/LSST-like data by configuration rather than code edits.",
+  "done_criteria": "TESS and ZTF paths run through the config layer with unchanged outputs (regression-verified on committed benchmarks); adding a new instrument requires only a config block.",
+  "status": "pending",
+  "outcome": null,
+  "evidence": [],
+  "depends_on": [
+    "closing-report-round4"
+  ],
+  "order": 23
+}

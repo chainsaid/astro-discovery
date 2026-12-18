@@ -1,0 +1,14 @@
+{
+  "id": "discovery-area-power",
+  "kind": "investigation",
+  "title": "Round-5 discovery-area power analysis",
+  "goal": "Measure the cost and coverage geometry of widening the TESS discovery scan: unique sky area scanned in v3, per-scan GPU/wall cost measured empirically, full-ecliptic tiling requirement, expected yield from the power model. Incremental: measure one new scan end-to-end before sizing the campaign.",
+  "done_criteria": "Cost per scan measured; v3 unique area computed; full-ecliptic campaign size and expected yield quantified; go/no-go recommendation committed.",
+  "status": "pending",
+  "outcome": null,
+  "evidence": [],
+  "depends_on": [
+    "closing-report-round4"
+  ],
+  "order": 22
+}

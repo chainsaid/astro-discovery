@@ -1,0 +1,15 @@
+{
+  "id": "closing-report-round5",
+  "kind": "investigation",
+  "title": "Round-5 closing report",
+  "goal": "One-page committed report; experience log updated; explicit pause point.",
+  "done_criteria": "Report committed; lessons appended; pause point explicit.",
+  "status": "pending",
+  "outcome": null,
+  "evidence": [],
+  "depends_on": [
+    "wide-area-tess-campaign",
+    "instrument-config-layer"
+  ],
+  "order": 25
+}

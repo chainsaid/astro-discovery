@@ -59,6 +59,18 @@
    "screen": false,
    "measurement": false,
    "archive": false
+  },
+  "scan_options": {
+   "velocity_step": 0.04,
+   "min_speed": 1.0,
+   "max_speed": 6.0,
+   "parallactic_cone_deg": 30.0,
+   "epsf_solver": "fast-normal-equations-v1",
+   "max_flux_chi2_per_dof": 4.0,
+   "gpu_chunk_size": 16
+  },
+  "scan_flags": {
+   "oriented_velocity_grid": true
   }
  }
 }

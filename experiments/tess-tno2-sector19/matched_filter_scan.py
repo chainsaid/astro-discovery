@@ -15,11 +15,18 @@ import numpy as np
 from numba import njit, prange
 from scipy.ndimage import correlate1d
 
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
 import blind_search
 import pilot
+from astro_discovery.mining.instruments import load_instrument
 from gaia_pilot import load_residuals, quality_bins
 from gaia_starfield import EPSF_SOLVER_RANK_REVEALING, EPSF_SOLVERS
 from tess_ephemeris import TessEphemeris
+
+TESS_INSTRUMENT = load_instrument("tess")
 
 
 def gaussian_kernel1d(sigma=0.8, radius=None):
@@ -1177,8 +1184,8 @@ def main():
     parser.add_argument("--metrics-name", default="matched-filter-scan-metrics.json")
     parser.add_argument("--bin-hours", type=float, default=3.0)
     parser.add_argument("--epsf-solver", choices=sorted(EPSF_SOLVERS), default=EPSF_SOLVER_RANK_REVEALING)
-    parser.add_argument("--background-outlier-sigma", type=float, default=3.0)
-    parser.add_argument("--filter-sigma", type=float, default=0.8)
+    parser.add_argument("--background-outlier-sigma", type=float, default=TESS_INSTRUMENT.background_outlier_sigma)
+    parser.add_argument("--filter-sigma", type=float, default=TESS_INSTRUMENT.filter_sigma_px)
     parser.add_argument("--velocity-step", type=float, default=0.04)
     parser.add_argument("--oriented-velocity-grid", action="store_true")
     parser.add_argument("--min-speed", type=float, default=1.0)

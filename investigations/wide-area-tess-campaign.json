@@ -20,7 +20,8 @@
   "5 initially-incomplete fields root-caused to whole-epoch quality rejection ('no usable residual bins remain after quality rejection') - bad data not pipeline bug; 4 rescued by running chain validation directly on their 2 healthy epochs (zero/noise chains), field-349 hard loss",
   "cron watchdog (round5_shard_watchdog.sh, 5-min tick) auto-relaunched shards after VM restarts; removed after completion",
   "scan metrics json + chain metrics archived to release asset (npz cubes and raw fits excluded as recomputable); raw deleted per-field by streaming driver",
-  "FOLLOW-UP GAP: campaign-scale injection completeness never measured - the zero yield cannot be converted into a quantitative density upper limit until end-to-end recovery rate on campaign fields is known; this is the top priority if the project continues"
+  "FOLLOW-UP GAP: campaign-scale injection completeness never measured - the zero yield cannot be converted into a quantitative density upper limit until end-to-end recovery rate on campaign fields is known; this is the top priority if the project continues",
+  "completeness note (post-campaign review): chains link within a single fixed-center field only. Cross-year integer-baseline chaining is the operative geometry (annual parallax cancellation brings a distant mover back inside the same cutout); a mover whose 2-year proper motion carries it across a field boundary leaks out of the chainable population - cross-field linking is unbuilt architecture, a known completeness limitation inherited from v3"
  ],
  "depends_on": [
   "discovery-area-power"

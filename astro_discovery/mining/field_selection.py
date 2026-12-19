@@ -492,7 +492,14 @@ def generate_pilot(selection_path: str | Path, out: str | Path, metrics_out: str
     )
     from .config import load_config
 
-    write_json_atomic(output_path, pilot, validate=load_config)
+    try:
+        write_json_atomic(output_path, pilot, validate=load_config)
+    except Exception as exc:
+        # survey metrics are the primary product and must survive pilot validation
+        # failures (e.g. configs that select epochs without FITS while disabling acquire)
+        result["pilot_config_status"] = f"generated-invalid: {exc}"
+        write_json(metrics_path, result)
+        raise
     result["pilot_config_status"] = "generated-and-validated"
     write_json(metrics_path, result)
     return {"pilot_config": pilot, "selection_result": result}

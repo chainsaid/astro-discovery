@@ -177,10 +177,25 @@ def run_plan(plan: PilotPlan, force: bool = False, only: Iterable[str] | None = 
     stage_results = []
     failed = None
     state_cache = {}
+    failed_outputs = set()
     for stage in select_stages(plan, only=only):
-        result = run_stage(plan, stage, force=force, state_cache=state_cache)
+        upstream_failures = sorted(failed_outputs.intersection(stage.inputs))
+        if upstream_failures:
+            # A failed stage's outputs are either missing or stale (run_stage restores
+            # pre-existing outputs on failure). Downstream stages must not consume them,
+            # or triage/chain artifacts can silently reflect an older run.
+            result = {
+                "name": stage.name,
+                "status": "failed-upstream",
+                "upstream_failed_outputs": upstream_failures,
+                "returncode": None,
+                "elapsed_seconds": 0.0,
+            }
+        else:
+            result = run_stage(plan, stage, force=force, state_cache=state_cache)
         stage_results.append(result)
         if result["status"].startswith("failed"):
+            failed_outputs.update(stage.outputs)
             if failed is None:
                 failed = result
             if not continue_on_failure:

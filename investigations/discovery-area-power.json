@@ -1,0 +1,21 @@
+{
+  "id": "discovery-area-power",
+  "kind": "investigation",
+  "title": "Round-5 discovery-area power analysis",
+  "goal": "Measure the cost and coverage geometry of widening the TESS discovery scan: unique sky area scanned in v3, per-scan GPU/wall cost measured empirically, full-ecliptic tiling requirement, expected yield from the power model. Incremental: measure one new scan end-to-end before sizing the campaign.",
+  "done_criteria": "Cost per scan measured; v3 unique area computed; full-ecliptic campaign size and expected yield quantified; go/no-go recommendation committed.",
+  "status": "done",
+  "outcome": "completed",
+  "evidence": [
+    "per-scan GPU cost measured: 0.32s per epoch for 11454 velocity trials (gpu-cupy-float32, T4) \u2014 scanning compute is negligible",
+    "end-to-end per-epoch cost measured on round-5 pilot validation (8 new fields x 3 epochs, all previously unscanned): download 44s mean (~1GB per 85px epoch \u2014 twice the pre-measurement 500MB estimate), scan stage 50s wall dominated by Gaia ePSF residual preparation not the scan itself; all-in ~1.6 min/epoch sequential",
+    "v3 unique scanned area ~11 deg2 = 0.15% of the +/-10 deg ecliptic band (7200 deg2)",
+    "coverage survey (600-point ecliptic grid, tesscut-sector-coverage-cache-round5-survey.json): 363/540 probed points have 3+ sector coverage, 426/540 have 2+ \u2014 multi-epoch linking geometry is available across most of the band; coverage is NOT the campaign constraint",
+    "100 deg2 campaign sizing: ~410-500 pointings x 3 epochs = ~1500 epochs = 1.5TB downloads, ~40h sequential all-in (18h download + scan overlap parallelizable), mandatory scan-then-delete disk streaming (raw FITS redownloadable, scan metrics retained); expected yield 4-10 objects at the pessimistic-corner density 0.04-0.1/deg2 implied by round-3/4 zero-yield evidence",
+    "GO/NO-GO: GO for a 100 deg2 first phase sized at 2-3 days unattended sequential operation; full-ecliptic (7200 deg2) is years at this architecture and explicitly out of scope; bottleneck is download throughput and confirmation pipeline cadence, never compute"
+  ],
+  "depends_on": [
+    "closing-report-round4"
+  ],
+  "order": 22
+}

@@ -1,0 +1,63 @@
+{
+ "schema": "astro-mining-field-selection-v1",
+ "name": "round5-pilot-validation",
+ "grid": {
+  "ecliptic_longitude_deg": {
+   "start": 30.0,
+   "stop": 390.0,
+   "step": 45.0
+  },
+  "ecliptic_latitude_deg": {
+   "values": [
+    -5.0,
+    0.0,
+    5.0
+   ]
+  }
+ },
+ "coverage": {
+  "cache": "tesscut-sector-coverage-cache-round5-pilot.json",
+  "query_delay_seconds": 0.15,
+  "query_retries": 2
+ },
+ "selection": {
+  "min_epochs": 3,
+  "max_epochs_per_field": 3,
+  "max_fields": 8,
+  "cutout_size": 85,
+  "max_sector": 96,
+  "max_abs_ecliptic_latitude_deg": 20.0,
+  "min_abs_galactic_latitude_deg": 8.0,
+  "min_field_separation_deg": 3.0
+ },
+ "budget": {
+  "max_acquired_cutouts": 30,
+  "max_scan_gpu_hours": 24.0,
+  "max_archive_candidates": 10,
+  "stop_criteria": [
+   "stop scale-up after five completed fields if none yields a physical chain",
+   "stop expansion if most physical chains are unavailable to known-object screening or are artifact-risk",
+   "do not exceed the configured archive validation-job budget without human triage review"
+  ],
+  "max_archive_validation_jobs": 30
+ },
+ "pilot": {
+  "name": "round5-pilot-validation",
+  "paths": {
+   "experiment_dir": ".",
+   "work_root": "mining-runs/round5-pilot-validation",
+   "ephemeris_cache": "tess-ephemeris-cache"
+  },
+  "stages": {
+   "acquire": true,
+   "scan": true,
+   "injection": false,
+   "truth_score": false,
+   "chain": true,
+   "triage": true,
+   "screen": false,
+   "measurement": false,
+   "archive": false
+  }
+ }
+}

@@ -40,8 +40,13 @@ if "--smoke" in sys.argv:
     OUT = OUT.with_name(OUT.stem + "-smoke" + OUT.suffix)
 if "--out" in sys.argv:
     OUT = Path(sys.argv[sys.argv.index("--out") + 1])
-CUTOUT_SIZE_ARCSEC = 400
-ZTF_PIXEL_ARCSEC = 1.01
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from astro_discovery.mining.instruments import load_instrument  # noqa: E402
+
+INSTRUMENT = load_instrument("ztf")
+CUTOUT_SIZE_ARCSEC = INSTRUMENT.cutout_size
+ZTF_PIXEL_ARCSEC = INSTRUMENT.pixel_scale_arcsec
+DIFFERENCE_IMAGE_PRODUCT = INSTRUMENT.difference_image_product
 
 
 
@@ -166,7 +171,7 @@ def main():
         if not footprint_contains(row, pos["ra_deg"], pos["dec_deg"]):
             continue
         try:
-            path = download_cutout(row, pos["ra_pred"] if False else pos["ra_deg"], pos["dec_deg"], CUTOUT_SIZE_ARCSEC, CUTOUT_CACHE, product="scimrefdiffimg.fits.fz")
+            path = download_cutout(row, pos["ra_pred"] if False else pos["ra_deg"], pos["dec_deg"], CUTOUT_SIZE_ARCSEC, CUTOUT_CACHE, product=DIFFERENCE_IMAGE_PRODUCT)
         except Exception as exc:
             print("download failed", row.get("filefracday"), type(exc).__name__, flush=True)
             continue

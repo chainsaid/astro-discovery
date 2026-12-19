@@ -1,0 +1,20 @@
+{
+ "id": "closing-report-round5",
+ "kind": "investigation",
+ "title": "Round-5 closing report",
+ "goal": "One-page committed report; experience log updated; explicit pause point.",
+ "done_criteria": "Report committed; lessons appended; pause point explicit.",
+ "status": "done",
+ "outcome": "completed",
+ "evidence": [
+  "OUTCOME: Round-5 closed. Report committed at docs/mining-pilot-round5-report.md; campaign null result quantified (zero real candidates in 87.5 deg2, best chain chi2/dof 156); follow-ups prioritized with campaign-scale injection completeness first.",
+  "docs/mining-pilot-round5-report.md committed",
+  "campaign derived metrics archived as release asset (scan+chain metrics json; npz/fits excluded as recomputable)",
+  "experience log appended: VM-sleep keep-awake economics, watchdog pattern, whole-epoch quality-rejection rescue pattern, streaming campaign validation at 1.25TB scale"
+ ],
+ "depends_on": [
+  "wide-area-tess-campaign",
+  "instrument-config-layer"
+ ],
+ "order": 25
+}

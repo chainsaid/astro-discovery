@@ -170,19 +170,36 @@ def select_stages(plan: PilotPlan, only: Iterable[str] | None = None) -> list[Pl
     return selected
 
 
-def run_plan(plan: PilotPlan, force: bool = False, only: Iterable[str] | None = None) -> dict:
+def run_plan(plan: PilotPlan, force: bool = False, only: Iterable[str] | None = None, continue_on_failure: bool = False) -> dict:
     plan.work_root.mkdir(parents=True, exist_ok=True)
     plan_path = plan.work_root / "mining-pilot-plan.json"
     plan_path.write_text(plan.dumps(), encoding="utf-8")
     stage_results = []
     failed = None
     state_cache = {}
+    failed_outputs = set()
     for stage in select_stages(plan, only=only):
-        result = run_stage(plan, stage, force=force, state_cache=state_cache)
+        upstream_failures = sorted(failed_outputs.intersection(stage.inputs))
+        if upstream_failures:
+            # A failed stage's outputs are either missing or stale (run_stage restores
+            # pre-existing outputs on failure). Downstream stages must not consume them,
+            # or triage/chain artifacts can silently reflect an older run.
+            result = {
+                "name": stage.name,
+                "status": "failed-upstream",
+                "upstream_failed_outputs": upstream_failures,
+                "returncode": None,
+                "elapsed_seconds": 0.0,
+            }
+        else:
+            result = run_stage(plan, stage, force=force, state_cache=state_cache)
         stage_results.append(result)
         if result["status"].startswith("failed"):
-            failed = result
-            break
+            failed_outputs.update(stage.outputs)
+            if failed is None:
+                failed = result
+            if not continue_on_failure:
+                break
     artifacts = []
     for stage in plan.stages:
         for output in stage.outputs:
@@ -195,9 +212,10 @@ def run_plan(plan: PilotPlan, force: bool = False, only: Iterable[str] | None = 
         "config": str(plan.config_path),
         "config_sha256": sha256_file(plan.config_path) if plan.config_path.exists() else None,
         "config_name": plan.config_name,
-        "status": "failed" if failed else "completed",
+        "status": "failed" if failed and not continue_on_failure else ("partial" if failed else "completed"),
         "failed_stage": None if failed is None else failed["name"],
         "python": sys.version.split()[0],
+        "failed_stage_count": sum(1 for row in stage_results if row["status"].startswith("failed")),
         "stages": stage_results,
         "artifacts": artifacts,
     }

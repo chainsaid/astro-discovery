@@ -86,6 +86,7 @@ def main(argv=None):
     run.add_argument("config", type=Path)
     run.add_argument("--python", default=sys.executable)
     run.add_argument("--force", action="store_true")
+    run.add_argument("--continue-on-failure", action="store_true")
     run.add_argument("--only", action="append", default=None, help="run one named stage; repeatable")
 
     args = parser.parse_args(argv)
@@ -181,7 +182,7 @@ def main(argv=None):
     if args.command == "plan":
         print(pilot_plan.dumps(), end="")
         return 0
-    result = run_plan(pilot_plan, force=args.force, only=args.only)
+    result = run_plan(pilot_plan, force=args.force, only=args.only, continue_on_failure=args.continue_on_failure)
     print(json.dumps({
         "status": result["status"],
         "manifest": result["manifest_path"],

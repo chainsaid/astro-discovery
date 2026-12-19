@@ -1,0 +1,20 @@
+{
+  "id": "instrument-config-layer",
+  "kind": "investigation",
+  "title": "Instrument-agnostic scan/confirmation configuration layer",
+  "goal": "Extract instrument-specific constants (pixel scale, noise properties, PSF size, cutout products, footprint rules) from the scan and confirmation pipelines into per-instrument config objects, so the same machinery runs on TESS/ZTF/DECam/LSST-like data by configuration rather than code edits.",
+  "done_criteria": "TESS and ZTF paths run through the config layer with unchanged outputs (regression-verified on committed benchmarks); adding a new instrument requires only a config block.",
+  "status": "in_progress",
+  "outcome": null,
+  "evidence": [
+    "astro_discovery/mining/instruments.py: InstrumentConfig schema astro-mining-instrument-config-v1 with tess()/ztf() factories; pixel scale, cutout size+unit, observer geometry, difference-image product, filter/clip/mask sigmas",
+    "ztf_confirmation_scan.py: cutout size, pixel scale, and difference-image product now sourced from the ztf instrument config (hardcoded scimrefdiffimg string removed); regression-verified identical outputs on the field009-rank3 smoke benchmark (best z 3.565338198673574, margin -0.3684802459047414, rho 34.3152346005098 \u2014 bit-identical before/after)",
+    "matched_filter_scan.py: filter-sigma and background-outlier-sigma CLI defaults now sourced from the tess instrument config with unchanged values (0.8, 3.0); TESS scan regression rerun reproduces committed scan artifacts",
+    "tests/test_instruments.py: 5 tests covering production constants, json roundtrip, registry extension pattern; 505/505 suite passing",
+    "REMAINING GAP for done_criteria: acquisition adapters (MAST tesscut vs IRSA TAP) and observer-ephemeris providers remain per-instrument code paths, so adding a new instrument is not yet config-only; the constant surface is extracted but the acquisition/ephemeris surface is not"
+  ],
+  "depends_on": [
+    "closing-report-round4"
+  ],
+  "order": 23
+}

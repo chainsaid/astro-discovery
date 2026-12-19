@@ -1,0 +1,76 @@
+{
+ "schema": "astro-mining-field-selection-v1",
+ "name": "round5-campaign-100deg2",
+ "grid": {
+  "ecliptic_longitude_deg": {
+   "start": 0.25,
+   "stop": 360.25,
+   "step": 0.5
+  },
+  "ecliptic_latitude_deg": {
+   "values": [
+    -5.0,
+    0.0,
+    5.0
+   ]
+  }
+ },
+ "coverage": {
+  "cache": "tesscut-sector-coverage-cache-round5-dense.json",
+  "query_delay_seconds": 0.1,
+  "query_retries": 2
+ },
+ "selection": {
+  "min_epochs": 3,
+  "max_epochs_per_field": 3,
+  "max_fields": 420,
+  "cutout_size": 85,
+  "max_sector": 96,
+  "max_abs_ecliptic_latitude_deg": 20.0,
+  "min_abs_galactic_latitude_deg": 8.0,
+  "min_field_separation_deg": 0.45,
+  "max_grid_points": 2500
+ },
+ "budget": {
+  "max_acquired_cutouts": 30,
+  "max_scan_gpu_hours": 24.0,
+  "max_archive_candidates": 10,
+  "stop_criteria": [
+   "stop scale-up after five completed fields if none yields a physical chain",
+   "stop expansion if most physical chains are unavailable to known-object screening or are artifact-risk",
+   "do not exceed the configured archive validation-job budget without human triage review"
+  ],
+  "max_archive_validation_jobs": 30
+ },
+ "pilot": {
+  "name": "round5-pilot-validation",
+  "paths": {
+   "experiment_dir": ".",
+   "work_root": "mining-runs/round5-campaign-100deg2",
+   "ephemeris_cache": "tess-ephemeris-cache"
+  },
+  "stages": {
+   "acquire": true,
+   "scan": true,
+   "injection": false,
+   "truth_score": false,
+   "chain": true,
+   "triage": true,
+   "screen": false,
+   "measurement": false,
+   "archive": false
+  },
+  "scan_options": {
+   "velocity_step": 0.04,
+   "min_speed": 1.0,
+   "max_speed": 6.0,
+   "parallactic_cone_deg": 30.0,
+   "epsf_solver": "fast-normal-equations-v1",
+   "max_flux_chi2_per_dof": 4.0,
+   "gpu_chunk_size": 16
+  },
+  "scan_flags": {
+   "oriented_velocity_grid": true
+  }
+ }
+}

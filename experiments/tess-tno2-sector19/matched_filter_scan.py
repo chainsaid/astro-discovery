@@ -15,11 +15,18 @@ import numpy as np
 from numba import njit, prange
 from scipy.ndimage import correlate1d
 
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
 import blind_search
 import pilot
+from astro_discovery.mining.instruments import load_instrument
 from gaia_pilot import load_residuals, quality_bins
 from gaia_starfield import EPSF_SOLVER_RANK_REVEALING, EPSF_SOLVERS
 from tess_ephemeris import TessEphemeris
+
+TESS_INSTRUMENT = load_instrument("tess")
 
 
 def gaussian_kernel1d(sigma=0.8, radius=None):
@@ -473,24 +480,36 @@ def scan_exact_matched_cube_gpu(numerator, inverse_variance, weights, tau, vxs, 
     return snr_cube
 
 
+def _nanmedian_robust(arr, axis=None):
+    """cupy nanmedian with numpy fallback. cupy 13.x sort raises
+    ZeroDivisionError on some data-dependent inputs (observed on a production
+    scan cube, field-002 s44); the numpy path is slower but always correct."""
+    import cupy as cp
+
+    try:
+        return cp.nanmedian(arr, axis=axis)
+    except ZeroDivisionError:
+        return cp.asarray(np.nanmedian(cp.asnumpy(arr), axis=axis))
+
+
 def normalize_scan_cube_two_stage(snr_cube):
     """Position-wise random-path then velocity-field robust normalization."""
     preload_cuda_libraries()
     import cupy as cp
 
-    medians = cp.nanmedian(snr_cube, axis=0)
+    medians = _nanmedian_robust(snr_cube, axis=0)
     deviations = cp.abs(snr_cube - medians[None, :])
-    scatters = 1.4826 * cp.nanmedian(deviations, axis=0)
+    scatters = 1.4826 * _nanmedian_robust(deviations, axis=0)
     finite_scatters = scatters[cp.isfinite(scatters) & (scatters > 0.0)]
-    scatter_floor = 0.5 * cp.nanmedian(finite_scatters) if finite_scatters.size else 1e-12
+    scatter_floor = 0.5 * _nanmedian_robust(finite_scatters) if finite_scatters.size else 1e-12
     scatters = cp.maximum(scatters, scatter_floor)
     corrected = (snr_cube - medians[None, :]) / scatters[None, :]
     corrected[~cp.isfinite(corrected)] = cp.nan
-    velocity_medians = cp.nanmedian(corrected, axis=1)
+    velocity_medians = _nanmedian_robust(corrected, axis=1)
     velocity_deviations = cp.abs(corrected - velocity_medians[:, None])
-    velocity_scatters = 1.4826 * cp.nanmedian(velocity_deviations, axis=1)
+    velocity_scatters = 1.4826 * _nanmedian_robust(velocity_deviations, axis=1)
     finite_velocity_scatters = velocity_scatters[cp.isfinite(velocity_scatters) & (velocity_scatters > 0.0)]
-    velocity_floor = 0.5 * cp.nanmedian(finite_velocity_scatters) if finite_velocity_scatters.size else 1e-12
+    velocity_floor = 0.5 * _nanmedian_robust(finite_velocity_scatters) if finite_velocity_scatters.size else 1e-12
     velocity_scatters = cp.maximum(velocity_scatters, velocity_floor)
     normalized = (corrected - velocity_medians[:, None]) / velocity_scatters[:, None]
     return normalized, corrected, medians, scatters, velocity_medians, velocity_scatters
@@ -1177,8 +1196,8 @@ def main():
     parser.add_argument("--metrics-name", default="matched-filter-scan-metrics.json")
     parser.add_argument("--bin-hours", type=float, default=3.0)
     parser.add_argument("--epsf-solver", choices=sorted(EPSF_SOLVERS), default=EPSF_SOLVER_RANK_REVEALING)
-    parser.add_argument("--background-outlier-sigma", type=float, default=3.0)
-    parser.add_argument("--filter-sigma", type=float, default=0.8)
+    parser.add_argument("--background-outlier-sigma", type=float, default=TESS_INSTRUMENT.background_outlier_sigma)
+    parser.add_argument("--filter-sigma", type=float, default=TESS_INSTRUMENT.filter_sigma_px)
     parser.add_argument("--velocity-step", type=float, default=0.04)
     parser.add_argument("--oriented-velocity-grid", action="store_true")
     parser.add_argument("--min-speed", type=float, default=1.0)

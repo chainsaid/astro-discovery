@@ -132,6 +132,8 @@ def main() -> int:
             continue
         print(f"[{time.strftime('%H:%M:%S')}] start {label}", flush=True)
         result = run_field(config, field, scratch)
+        # replace any earlier failed outcome for this field so retries never duplicate rows
+        results = [row for row in results if row.get("field") != label]
         results.append(result)
         results_path.write_text(json.dumps(results, indent=1) + "\n", encoding="utf-8")
         print(

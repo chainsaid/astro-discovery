@@ -122,7 +122,9 @@ def main() -> int:
     scratch.mkdir(parents=True, exist_ok=True)
     results_path = scratch / f"campaign-driver-shard{shard}-results.json"
     results = json.loads(results_path.read_text(encoding="utf-8")) if results_path.exists() else []
-    done = {row["field"] for row in results}
+    done = {row["field"] for row in results if row.get("returncode") == 0}
+    # failed fields are retried on restart: completed stages skip via fingerprints, so only the
+    # failed stage onward reruns; deterministic data-quality failures fail again cheaply
     print(f"shard {shard}/{shards}: {len(fields)} fields assigned, {len(done)} already done", flush=True)
     for field in fields:
         label = field["label"]

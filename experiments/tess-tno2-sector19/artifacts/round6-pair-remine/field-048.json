@@ -1,0 +1,129 @@
+{
+ "field": "field-048",
+ "sector_candidate_counts": {
+  "42": 1,
+  "44": 1,
+  "71": 2
+ },
+ "pairs": {
+  "s42_s44": {
+   "chains": 1,
+   "best_chi2": 11206.966611991584,
+   "chi2_lt_10": 0,
+   "top_chains": [
+    {
+     "chi2": 11206.966611991584,
+     "distance_au": null,
+     "physical_distance": false,
+     "epoch_positions": {
+      "s42": {
+       "x": 65,
+       "y": 27,
+       "z": 7.6
+      },
+      "s44": {
+       "x": 54,
+       "y": 51,
+       "z": 7.22
+      }
+     },
+     "heliocentric_rate_xi_deg_day": -0.0021585407785873908,
+     "heliocentric_rate_eta_deg_day": -0.0008296002860071248
+    }
+   ],
+   "consecutive": false
+  },
+  "s42_s71": {
+   "chains": 2,
+   "best_chi2": 1244.0375243650888,
+   "chi2_lt_10": 0,
+   "top_chains": [
+    {
+     "chi2": 1244.0375243650888,
+     "distance_au": 62.252249881851114,
+     "physical_distance": true,
+     "epoch_positions": {
+      "s42": {
+       "x": 65,
+       "y": 27,
+       "z": 7.6
+      },
+      "s71": {
+       "x": 19,
+       "y": 37,
+       "z": 7.7
+      }
+     },
+     "heliocentric_rate_xi_deg_day": 0.001024908733512928,
+     "heliocentric_rate_eta_deg_day": 0.0002595584769386594
+    },
+    {
+     "chi2": 1992.6502607352186,
+     "distance_au": 97.05115150336181,
+     "physical_distance": true,
+     "epoch_positions": {
+      "s42": {
+       "x": 65,
+       "y": 27,
+       "z": 7.6
+      },
+      "s71": {
+       "x": 11,
+       "y": 33,
+       "z": 7.06
+      }
+     },
+     "heliocentric_rate_xi_deg_day": 0.0007555049434484441,
+     "heliocentric_rate_eta_deg_day": 0.00012952981660116486
+    }
+   ],
+   "consecutive": false
+  },
+  "s44_s71": {
+   "chains": 2,
+   "best_chi2": 1236.269741101461,
+   "chi2_lt_10": 0,
+   "top_chains": [
+    {
+     "chi2": 1236.269741101461,
+     "distance_au": 69.0013921600713,
+     "physical_distance": true,
+     "epoch_positions": {
+      "s44": {
+       "x": 54,
+       "y": 51,
+       "z": 7.22
+      },
+      "s71": {
+       "x": 19,
+       "y": 37,
+       "z": 7.7
+      }
+     },
+     "heliocentric_rate_xi_deg_day": 8.299503773611283e-05,
+     "heliocentric_rate_eta_deg_day": -8.434381837708951e-05
+    },
+    {
+     "chi2": 2131.245592004645,
+     "distance_au": 88.89485666321232,
+     "physical_distance": true,
+     "epoch_positions": {
+      "s44": {
+       "x": 54,
+       "y": 51,
+       "z": 7.22
+      },
+      "s71": {
+       "x": 11,
+       "y": 33,
+       "z": 7.06
+      }
+     },
+     "heliocentric_rate_xi_deg_day": 0.00011798576542496256,
+     "heliocentric_rate_eta_deg_day": -0.00014196544271305144
+    }
+   ],
+   "consecutive": false
+  }
+ }
+}

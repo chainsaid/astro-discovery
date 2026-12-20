@@ -51,3 +51,9 @@ experiments/tess-tno2-sector19/moving-followup-closed-loop/mosaic-execution-*/
 experiments/tess-tno2-sector19/moving-followup-*/**/window-acquisitions-*/
 experiments/tess-tno2-sector19/moving-followup-*/**/mosaic-execution-*/
 experiments/tess-tno2-sector19/moving-followup-*/**/ztf-metadata-cache*
+
+# round-6 ZTF campaign working artifacts (regenerable)
+experiments/tess-tno2-sector19/artifacts/round6-ztf/
+experiments/tess-tno2-sector19/round6-ztf-shard*.log
+experiments/tess-tno2-sector19/round6-validation.log
+experiments/tess-tno2-sector19/round6-irsa-watchdog.log

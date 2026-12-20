@@ -68,6 +68,7 @@ def main():
             print(field, "epoch rows failed:", exc, flush=True)
             continue
         result = {"field": field, "sector_candidate_counts": sec_counts, "pairs": {}}
+        pair_failures = 0
         pairs = [(a, b) for i, a in enumerate(sectors) for b in sectors[i + 1:]]
         for a, b in pairs:
             pair = [rows[a], rows[b]]
@@ -76,6 +77,7 @@ def main():
             try:
                 linked = link_rows(pair)
             except Exception as exc:
+                pair_failures += 1
                 print(field, f"s{a}_s{b}", "link failed:", type(exc).__name__, flush=True)
                 continue
             chains = [{
@@ -97,7 +99,11 @@ def main():
             result["pairs"][f"s{a}_s{b}"] = entry
             if chains and chains[0]["chi2"] < 10:
                 print(f"!!! {field} s{a}_s{b}: HIT chi2={chains[0]['chi2']:.2f}", flush=True)
-        out.write_text(json.dumps(result, indent=1))
+        if pair_failures:
+            # incomplete: do not cache, so a later run retries the failed pairs
+            print(field, f"INCOMPLETE ({pair_failures} pair failures), not cached", flush=True)
+        else:
+            out.write_text(json.dumps(result, indent=1))
         print(field, "done", {k: v.get("best_chi2") for k, v in result["pairs"].items()}, flush=True)
         for s in sectors:
             f = rawdir / f"s{s}.fits"

@@ -74,6 +74,12 @@ def main():
     band = bandcounts.most_common(1)[0][0]
     sel = [i for i, m in enumerate(metas) if m["filter"] == band]
     print(f"filter subset: {band} -> {len(sel)}/{len(metas)} epochs")
+    if len(sel) < 3:
+        # with one or two epochs the cross-epoch median is the frames
+        # themselves: residuals collapse to zero or pairwise noise and every
+        # finite pixel counts as valid — a garbage cube that looks clean.
+        print(f"aborting: need >=3 epochs in one filter, have {len(sel)} in {band}")
+        return
     cube = cube[sel]
     metas = [metas[i] for i in sel]
     # per-frame sky subtraction and exposure-time scaling so the cross-epoch

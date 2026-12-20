@@ -102,3 +102,31 @@ CCDs): reproject frame B onto frame A's grid, sky-subtract both, difference.
   in 28 minutes, far beyond the PSF.
 
 The intra-night detection premise is empirically validated on real data.
+
+## Velocity-grid scaling: why hierarchy is forced, not optional
+
+First-principles input to the scan-integration design (0.263 arcsec/px,
+opposition-dominated westward rates):
+
+| distance | px/day | px in 28 min | px over 30 d |
+|---|---|---|---|
+| 30 AU | ~410 | 7.9 | 12200 |
+| 60 AU | ~200 | 3.9 | 6000 |
+| 100 AU | ~120 | 2.4 | 3700 |
+| 200 AU | ~61 | 1.2 | 1800 |
+
+Required velocity-grid step vs. baseline (shift error < 1 px):
+
+- intra-night 30 min: step can be as coarse as 50 px/day — the grid is
+  nearly free computationally, and 30-100 AU movers displace several pixels
+  per night (2.4-7.9 px in 28 min), well above the ~2 px PSF.
+- one opposition season (30 d): step ~0.03 px/day, ~12000 grid points in vx
+  alone — heavy but GPU-manageable.
+- multi-year direct shift-stack: step ~0.002 px/day, >100k grid points —
+  computationally explosive and alias-dominated. Dead on arrival.
+
+Conclusion: hierarchical linking is forced by the geometry, not a design
+preference — exhaustive cheap intra-night detection first, then cross-night
+linking of tracklets, then orbit-scale validation. Encouragingly this is
+the hierarchy the project already built for TESS; the DECam adaptation is
+a re-instantiation, not a new architecture.

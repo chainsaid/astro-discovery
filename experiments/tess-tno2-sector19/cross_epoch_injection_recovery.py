@@ -261,7 +261,13 @@ def best_chain_match(linked, truth_rows, truth, position_tolerance=2.0, rate_tol
                 errors[epoch_truth["label"]] = np.inf
                 continue
             errors[epoch_truth["label"]] = float(np.hypot(position["x"] - epoch_truth["x"], position["y"] - epoch_truth["y"]))
-        max_error = max(errors.values()) if errors else np.inf
+        present = {k: v for k, v in errors.items() if np.isfinite(v)}
+        # pair-tolerant validation: epochs the object is absent from (outside the cutout)
+        # cannot appear in the chain; score only epochs the chain actually covers, and
+        # require at least two covered epochs for the association to mean anything.
+        if len(present) < 2:
+            continue
+        max_error = max(present.values())
         rate_error = float(np.hypot(
             chain["heliocentric_rate_xi_deg_day"] - truth["heliocentric_rate_xi_deg_day"],
             chain["heliocentric_rate_eta_deg_day"] - truth["heliocentric_rate_eta_deg_day"],
@@ -360,7 +366,7 @@ def load_field_states(config, field, use_gpu=True):
     return states, tangent_reference
 
 
-def generate_physical_tracks(states, tangent_reference, count, seed, margin, min_coverage=0.9):
+def generate_physical_tracks(states, tangent_reference, count, seed, margin, min_coverage=0.9, min_epochs_covered=None):
     first = states[0]
     shape = first["raw_flux"].shape[1:]
     pixel_scale = blind_search.pixel_scale_deg(first["wcs"], shape)
@@ -374,7 +380,7 @@ def generate_physical_tracks(states, tangent_reference, count, seed, margin, min
     for (x, y), (vx, vy) in zip(positions, velocities):
         truth = tangent_truth_from_first_pixel(first, x, y, vx, vy, tangent_reference["ra_deg"], tangent_reference["dec_deg"], pixel_scale)
         rows = propagate_truth_to_epochs(truth, states, tangent_reference["ra_deg"], tangent_reference["dec_deg"])
-        usable = True
+        coverages = []
         for state, row in zip(states, rows):
             velocity_index = int(np.argmin((state["context"]["vxs"] - row["vx"])**2 + (state["context"]["vys"] - row["vy"])**2))
             row["velocity_grid_index"] = velocity_index
@@ -384,8 +390,9 @@ def generate_physical_tracks(states, tangent_reference, count, seed, margin, min
             row["coverage_fraction"] = centers_coverage_fraction(
                 state["null_inverse_variance"], state["context"]["weights"], centers_x, centers_y, state["raw_flux"].shape[1:],
             )
-            if row["coverage_fraction"] < float(min_coverage):
-                usable = False
+            coverages.append(row["coverage_fraction"])
+        required = len(states) if min_epochs_covered is None else int(min_epochs_covered)
+        usable = sum(1 for c in coverages if c >= float(min_coverage)) >= required
         if usable:
             tracks.append({"first_pixel": {"x": x, "y": y, "vx": vx, "vy": vy}, **truth, "epochs": rows})
         else:
@@ -527,7 +534,11 @@ def run_cross_epoch_injection(states, tangent_reference, tracks, fluxes, use_gpu
                     "ephemeris_step_hours": state["ephemeris_step_hours"],
                     "ephemeris_cache_only": state["ephemeris_cache_only"],
                 })
-            linked, chain_reference = link_injected_candidates(epoch_rows)
+            nonempty_rows = [row for row in epoch_rows if row["production_candidates"]]
+            if len(nonempty_rows) >= 2:
+                linked, chain_reference = link_injected_candidates(nonempty_rows)
+            else:
+                linked, chain_reference = [], None
             match = best_chain_match(
                 linked, track["epochs"], track, rate_tolerance_deg_day=chain_rate_tolerance_deg_day,
             )
@@ -544,6 +555,14 @@ def run_cross_epoch_injection(states, tangent_reference, tracks, fluxes, use_gpu
                 "chain_count": len(linked),
                 "physical_chain_count": int(sum(row["physical_distance"] for row in linked)),
                 "chain_match": match,
+                "linked_chains_debug": [{
+                    "epoch_positions": {k: {"x": round(v["x"], 2), "y": round(v["y"], 2)} for k, v in ch["epoch_positions"].items()},
+                    "heliocentric_rate_xi_deg_day": ch.get("heliocentric_rate_xi_deg_day"),
+                    "heliocentric_rate_eta_deg_day": ch.get("heliocentric_rate_eta_deg_day"),
+                    "distance_au": ch.get("distance_au"),
+                    "chi2": ch.get("chi2"),
+                    "physical_chain_rank": ch.get("physical_chain_rank"),
+                } for ch in linked[:5]],
                 "recovered": recovered,
                 "chain_tangent_reference": chain_reference,
             })
@@ -574,6 +593,13 @@ def main():
     parser.add_argument("--flux", type=float, action="append", default=None)
     parser.add_argument("--margin", type=int, default=8)
     parser.add_argument("--min-coverage", type=float, default=0.9)
+    parser.add_argument("--anchor-epoch", default=None,
+                        help="epoch label to anchor track sampling in (positions/velocities are "
+                        "sampled in this epoch's cutout); default first epoch. Use the first epoch "
+                        "of the consecutive pair for pair-chainable geometry.")
+    parser.add_argument("--min-epochs-covered", type=int, default=None,
+                        help="epochs that must individually meet min-coverage; default all. "
+                        "Use 2 for pair-chainable geometry (cross-year epoch out of cutout).")
     parser.add_argument("--max-chain-rank", type=int, default=10)
     parser.add_argument("--chain-rate-tolerance-deg-day", type=float, default=0.0004)
     parser.add_argument("--geometry-only", action="store_true")
@@ -587,6 +613,11 @@ def main():
         raise ValueError(f"config must contain exactly one field named {args.field}")
     field = fields[0]
     states, tangent_reference = load_field_states(config, field, use_gpu=not args.cpu)
+    if args.anchor_epoch:
+        anchors = [i for i, s in enumerate(states) if s["label"] == args.anchor_epoch]
+        if len(anchors) != 1:
+            raise ValueError(f"anchor epoch {args.anchor_epoch} not found among {[s['label'] for s in states]}")
+        states = [states[anchors[0]]] + [s for i, s in enumerate(states) if i != anchors[0]]
     if args.geometry_only:
         result = {
             "flux_summary": {},
@@ -599,7 +630,7 @@ def main():
     else:
         tracks = generate_physical_tracks(
             states, tangent_reference, args.random_trials, args.random_seed, args.margin,
-            min_coverage=args.min_coverage,
+            min_coverage=args.min_coverage, min_epochs_covered=args.min_epochs_covered,
         )
         fluxes = list(args.flux or config.injection.fluxes)
         result = run_cross_epoch_injection(

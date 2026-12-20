@@ -1,0 +1,29 @@
+{
+ "s43_s70": {
+  "candidate_counts": [
+   5,
+   0
+  ],
+  "chains": 0,
+  "note": "empty epoch"
+ },
+ "s43_s71": {
+  "candidate_counts": [
+   5,
+   2
+  ],
+  "chains": 10,
+  "physical_chains": 10,
+  "chi2_min": 254.76274656035767,
+  "chi2_median": 1254.001554569696,
+  "chi2_lt_10": 0
+ },
+ "s70_s71": {
+  "candidate_counts": [
+   0,
+   2
+  ],
+  "chains": 0,
+  "note": "empty epoch"
+ }
+}

@@ -74,9 +74,13 @@ def main():
         stamp = str(r["file_dateobs"])[:19].replace(":", "").replace(" ", "T")
         out = args.out / f"cutout-{stamp}-{name.replace('.fits.fz', '')}.npz"
         if out.exists():
-            series.append(json.loads((args.out / out.name.replace(".npz", ".json")).read_text()))
-            print("cached:", out.name, flush=True)
-            continue
+            cached = json.loads((args.out / out.name.replace(".npz", ".json")).read_text())
+            req = [round(args.ra, 6), round(args.dec, 6), int(args.size)]
+            if cached.get("request") == req:
+                series.append(cached)
+                print("cached:", out.name, flush=True)
+                continue
+            print("cache stale (position/size changed), refetching:", out.name, flush=True)
         url = f"https://astroarchive.noirlab.edu/api/retrieve/{str(r['md5sum'])}/"
         tmp = args.out / "bulk.fits.fz"
         print("downloading:", name, flush=True)
@@ -108,6 +112,7 @@ def main():
                     continue
                 cut, (x0, y0) = got
                 meta = {
+                    "request": [round(args.ra, 6), round(args.dec, 6), int(args.size)],
                     "archive_filename": str(r["archive_filename"]),
                     "date_obs": str(r["file_dateobs"]),
                     "filter": str(r["filter"])[0],

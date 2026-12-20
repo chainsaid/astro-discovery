@@ -4,7 +4,7 @@
  "title": "Round-6 campaign-scale injection completeness measurement",
  "goal": "Measure end-to-end recovery probability P(detect+chain+survive gates) for synthetic movers injected into round-5 campaign fields, as a function of flux and velocity, using the cross-epoch injection harness with production scan settings; convert the campaign zero yield into a quantitative surface-density upper limit.",
  "done_criteria": "Recovery-rate curve completeness(flux, velocity) with binomial errors measured across a sample of campaign fields; density upper limit computed and committed; round-6 closing report written.",
- "status": "completed",
+ "status": "done",
  "outcome": "completed",
  "evidence": [
   "harness: experiments/tess-tno2-sector19/cross_epoch_injection_recovery.py (injects consistent linear+parallax tracks into raw epoch flux, production scan + consistency filter + production chain fit); ePSF static models and residual caches reused - per-trial cost is scan+chain only",

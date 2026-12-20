@@ -1,0 +1,96 @@
+{
+ "field": "field-128",
+ "samples": 2000,
+ "half_cutout_deg": 0.24604806967009518,
+ "acceptance_criterion": "pairwise displacement <= 2x half-width (generous)",
+ "pair_acceptance": {
+  "s44_s46": {
+   "90-130AU": {
+    "n": 311,
+    "accept_fraction": 0.0
+   },
+   "60-90AU": {
+    "n": 608,
+    "accept_fraction": 0.0
+   },
+   "130-200AU": {
+    "n": 92,
+    "accept_fraction": 0.717391304347826
+   },
+   "40-60AU": {
+    "n": 739,
+    "accept_fraction": 0.0
+   },
+   "25-40AU": {
+    "n": 250,
+    "accept_fraction": 0.0
+   }
+  },
+  "s44_s72": {
+   "90-130AU": {
+    "n": 311,
+    "accept_fraction": 0.0
+   },
+   "60-90AU": {
+    "n": 608,
+    "accept_fraction": 0.0
+   },
+   "130-200AU": {
+    "n": 92,
+    "accept_fraction": 0.0
+   },
+   "40-60AU": {
+    "n": 739,
+    "accept_fraction": 0.0
+   },
+   "25-40AU": {
+    "n": 250,
+    "accept_fraction": 0.0
+   }
+  },
+  "s46_s72": {
+   "90-130AU": {
+    "n": 311,
+    "accept_fraction": 0.0
+   },
+   "60-90AU": {
+    "n": 608,
+    "accept_fraction": 0.0
+   },
+   "130-200AU": {
+    "n": 92,
+    "accept_fraction": 0.0
+   },
+   "40-60AU": {
+    "n": 739,
+    "accept_fraction": 0.0
+   },
+   "25-40AU": {
+    "n": 250,
+    "accept_fraction": 0.0
+   }
+  }
+ },
+ "any_pair_acceptance": {
+  "90-130AU": {
+   "n": 311,
+   "accept_fraction_any_pair": 0.0
+  },
+  "60-90AU": {
+   "n": 608,
+   "accept_fraction_any_pair": 0.0
+  },
+  "130-200AU": {
+   "n": 92,
+   "accept_fraction_any_pair": 0.717391304347826
+  },
+  "40-60AU": {
+   "n": 739,
+   "accept_fraction_any_pair": 0.0
+  },
+  "25-40AU": {
+   "n": 250,
+   "accept_fraction_any_pair": 0.0
+  }
+ }
+}

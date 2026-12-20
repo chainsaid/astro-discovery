@@ -12,7 +12,17 @@ pgrep -f ztf_confirmation_scan > /dev/null && exit 0
 code=$(timeout 15 curl -s -o /dev/null -w '%{http_code}' --max-time 12 'https://irsa.ipac.caltech.edu/TAP/sync?REQUEST=doQuery&lang=ADQL&QUERY=SELECT+TOP+1+obsjd+FROM+ztf.ztf_current_meta_sci' 2>/dev/null)
 echo "$(date -u +%FT%TZ) irsa probe: $code" >> round6-irsa-watchdog.log
 [ "$code" = "000" ] || [ -z "$code" ] && exit 0
-# IRSA reachable: validate once if needed
+# IRSA reachable: ensure the validation candidate's plan exists (normally built by
+# the driver; on a fresh checkout the watchdog would otherwise deadlock)
+if [ ! -f artifacts/round6-ztf/plans/field-002-s44-r1/moving-followup-response-plan.json ]; then
+  PYTHONPATH=/home/ubuntu/repos/astro-discovery ../../.venv/bin/python -c "
+import sys; sys.path.insert(0, '.')
+from round6_ztf_batch_driver import harvest, build_inputs
+targets = sorted(harvest(), key=lambda t: f"{t['field']}-s{t['sector']}-r{t['rank']}")
+build_inputs(targets[0])
+" >> round6-irsa-watchdog.log 2>&1
+fi
+# validate once if needed
 if [ ! -f artifacts/round6-ztf/ztf-confirm-field-002-s44-r1.json ]; then
   timeout 1800 env PYTHONPATH=/home/ubuntu/repos/astro-discovery ../../.venv/bin/python ztf_confirmation_scan.py \
     --plan artifacts/round6-ztf/plans/field-002-s44-r1/moving-followup-response-plan.json \

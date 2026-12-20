@@ -99,7 +99,7 @@ def main():
         metrics_path = Path(argval("--metrics"))
         sector = int(argval("--sector"))
         cand = {"field": argval("--field", plan_path.parts[-4]), "batch": plan_path.parts[-3],
-                "rank": int(plan_path.parts[-2].split("-")[-1]), "discovery_sector": sector}
+                "rank": int(plan_path.parts[-2].split("-")[-1].lstrip("r")), "discovery_sector": sector}
         cand_dir = plan_path.parent
         plan = load_json(plan_path)
         scan_metrics = load_json(metrics_path)

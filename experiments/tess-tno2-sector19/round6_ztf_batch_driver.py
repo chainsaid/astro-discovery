@@ -118,6 +118,7 @@ def main():
                "--metrics", t["metrics"],
                "--sector", str(t["sector"]), "--field", t["field"], "--out", str(out)]
         print(f"[{time.strftime('%H:%M:%S')}] start {tag}", flush=True)
+        time.sleep(20)  # politeness throttle: IRSA rate-limit avoidance (round-4 batch may have triggered the egress block)
         with open(log, "w") as lf:
             rc = subprocess.run(cmd, stdout=lf, stderr=subprocess.STDOUT, timeout=3600).returncode
         if rc == 0 and out.exists():

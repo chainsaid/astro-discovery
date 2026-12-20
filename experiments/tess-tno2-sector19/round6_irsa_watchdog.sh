@@ -21,8 +21,8 @@ if [ ! -f artifacts/round6-ztf/ztf-confirm-field-002-s44-r1.json ]; then
     >> round6-validation.log 2>&1
 fi
 if [ -f artifacts/round6-ztf/ztf-confirm-field-002-s44-r1.json ]; then
-  for s in 0 1 2; do
-    PYTHONPATH=/home/ubuntu/repos/astro-discovery nohup ../../.venv/bin/python round6_ztf_batch_driver.py --shard $s --shards 3 >> round6-ztf-shard$s.log 2>&1 &
+  for s in 0 1; do
+    PYTHONPATH=/home/ubuntu/repos/astro-discovery nohup ../../.venv/bin/python round6_ztf_batch_driver.py --shard $s --shards 2 >> round6-ztf-shard$s.log 2>&1 &
   done
   echo "$(date -u +%FT%TZ) SHARDS (RE)LAUNCHED" >> round6-irsa-watchdog.log
 else

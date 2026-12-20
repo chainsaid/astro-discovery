@@ -91,15 +91,20 @@ def main():
             continue
         try:
             with fits.open(tmp) as hdul:
-                candidates = [h for h in hdul if hasattr(h, "data") and h.data is not None and getattr(h.data, "ndim", 0) == 2]
+                # header-only scan: touching .data on every HDU decompresses
+                # all 60 CCDs (~2 GiB) per exposure. Shape and WCS are
+                # available from headers alone; only the covering CCD's pixels
+                # are ever loaded.
                 hdu, x, y = None, None, None
-                for cand in candidates:
+                for cand in hdul:
+                    if cand.header.get("NAXIS") != 2:
+                        continue
                     try:
                         w = WCS(cand.header)
                         cx, cy = w.all_world2pix(args.ra, args.dec, 0)
                     except Exception:
                         continue
-                    ny, nx = cand.data.shape
+                    nx, ny = int(cand.header["NAXIS1"]), int(cand.header["NAXIS2"])
                     if 0 <= cx < nx and 0 <= cy < ny:
                         hdu, x, y = cand, float(cx), float(cy)
                         break

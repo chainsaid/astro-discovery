@@ -79,6 +79,10 @@ def main():
         # themselves: residuals collapse to zero or pairwise noise and every
         # finite pixel counts as valid — a garbage cube that looks clean.
         print(f"aborting: need >=3 epochs in one filter, have {len(sel)} in {band}")
+        # remove any stale cube at the output path: leaving it in place would
+        # hand a downstream consumer the previous run's result as this one's
+        stale = (args.out or args.series_dir / "residual-cube.npz")
+        stale.unlink(missing_ok=True)
         return
     cube = cube[sel]
     metas = [metas[i] for i in sel]

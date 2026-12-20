@@ -535,10 +535,17 @@ def run_cross_epoch_injection(states, tangent_reference, tracks, fluxes, use_gpu
                     "ephemeris_cache_only": state["ephemeris_cache_only"],
                 })
             nonempty_rows = [row for row in epoch_rows if row["production_candidates"]]
-            if len(nonempty_rows) >= 2:
-                linked, chain_reference = link_injected_candidates(nonempty_rows)
-            else:
-                linked, chain_reference = [], None
+            linked, chain_reference = [], None
+            # pair-tolerant linking, matching the production re-miner: link every
+            # two-epoch subset separately and pool the chains. An all-epoch product
+            # would let unrelated noise detections in the cross-year epoch block the
+            # mover's valid pair (Devin Review finding).
+            for i in range(len(nonempty_rows)):
+                for j in range(i + 1, len(nonempty_rows)):
+                    pair_linked, pair_reference = link_injected_candidates([nonempty_rows[i], nonempty_rows[j]])
+                    linked.extend(pair_linked)
+                    if chain_reference is None:
+                        chain_reference = pair_reference
             match = best_chain_match(
                 linked, track["epochs"], track, rate_tolerance_deg_day=chain_rate_tolerance_deg_day,
             )

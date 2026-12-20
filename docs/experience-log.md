@@ -139,3 +139,13 @@ ZTF 确认扫描最初下载的是科学像(sciimg)而非差分像(scimrefdiffim
 7. 整历元质量拒绝（"no usable residual bins remain after quality rejection"）是数据事实不是 pipeline bug——scattered light 污染的历元没有任何信息可提取。正确的终局化处理：链路验证机器的 `--epoch` 参数本就是可变长的，直接用健康历元补跑链验证即可，零代码改动救回 4/5 残缺场。下次设计时扫描应当对全拒绝历元产出合法空结果而不是抛异常（已列为跟进项）。
 8. 零产出战役的终局收割清单：watchdog 清理 → 残缺场补救 → 原始数据清盘 → 派生层打包（排除 npz/fits/ecsv，扫描+链指标 json 才是不可再生资产，本战役 24MB 压缩包）→ release asset → 调查清单闭环 → 报告。顺序错了会丢数据或多花存储。
 9. 噪声链的群体统计本身是有价值的验证证据：142 条形式链全部 chi2/dof ≥ 156，和真天体预期 ≈1 之间有 15-150 倍的死刑区间——链路检验在实战规模上没有模糊地带。零人工干预意味着架构可靠性的主要不确定性已经不在链级判决，而在单历元检测完备率（注入标定的战役级推广仍是空白）。
+
+## Round-6 lessons
+
+10. **Cartesian-product all-epoch chaining is a silent design kill for moving objects.** `link_candidates` forms chains over every epoch; an empty epoch yields zero chains, and movers outside one epoch's cutout can never chain at any brightness. Noise candidates exist in every cutout by construction — so every chain the machinery ever produced was guaranteed noise. Any chaining design must be pair-tolerant, and the epoch-coverage requirement must be explicit in discovery-level review. Caught only because injection testing generated zero usable tracks — again the injection oracle forced out an invisible flaw.
+
+11. **Validate geometry noiselessly before spending flux.** The displacement-vs-cutout statistics cost minutes and decided the entire interpretation; flux ladders are hours. Order of measurement matters: geometry first, then flux conditional on accepted subpopulations.
+
+12. **Batch archive downloads can trigger host-level egress blocks.** After round-4's thousands of ZTF cutout requests, ipac.caltech.edu became unreachable from the VM (verified up globally) — consistent with rate-limit banning. Throttle batch archive access (spacing, parallelism caps), prefer bulk/quota-aware endpoints where they exist, and treat watchdog-armed resumable drivers as standard so a block costs time, not the campaign.
+
+13. **Scan sensitivity saturates: matched-filter over hundreds of frames detects movers far below per-frame pixel noise.** Completeness becomes geometry-dominated, which simplifies density-limit conversions but means cutout size and epoch spacing — not depth — are the design levers for discovery volume.

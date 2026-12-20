@@ -1,0 +1,56 @@
+{
+ "field": "field-136",
+ "sector_candidate_counts": {
+  "44": 0,
+  "46": 2,
+  "72": 1
+ },
+ "pairs": {
+  "s46_s72": {
+   "chains": 2,
+   "best_chi2": 284.7666902493152,
+   "chi2_lt_10": 0,
+   "top_chains": [
+    {
+     "chi2": 284.7666902493152,
+     "distance_au": 126.93568124569592,
+     "physical_distance": true,
+     "epoch_positions": {
+      "s46": {
+       "x": 18,
+       "y": 19,
+       "z": 7.36
+      },
+      "s72": {
+       "x": 67,
+       "y": 42,
+       "z": 7.53
+      }
+     },
+     "heliocentric_rate_xi_deg_day": -6.137126759281831e-05,
+     "heliocentric_rate_eta_deg_day": -0.0003997923994763078
+    },
+    {
+     "chi2": 919.0139152811005,
+     "distance_au": 98.59219005961307,
+     "physical_distance": true,
+     "epoch_positions": {
+      "s46": {
+       "x": 51,
+       "y": 45,
+       "z": 7.09
+      },
+      "s72": {
+       "x": 67,
+       "y": 42,
+       "z": 7.53
+      }
+     },
+     "heliocentric_rate_xi_deg_day": -0.0002794407959578597,
+     "heliocentric_rate_eta_deg_day": -8.921912655176635e-05
+    }
+   ],
+   "consecutive": false
+  }
+ }
+}

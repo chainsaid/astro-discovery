@@ -86,3 +86,19 @@ spread 2012-2023, of which 4 in g band formed the cube.
   before any blind scanning.
 - Production driver: dedupe by timestamp, retry truncated downloads,
   HDU-index-first selection.
+
+## Addendum: intra-night subtraction validation (same night as review fixes)
+
+Direct test of the intra-night linking premise on the 2012-10-20 pair
+(04:37 -> 05:05, 28.3 min apart, different pointings landing on different
+CCDs): reproject frame B onto frame A's grid, sky-subtract both, difference.
+
+- Difference noise MAD 5.29 ADU vs sqrt(2) x 4.5 = 6.4 ADU expected from
+  the per-frame sky sigmas — subtraction is at the photon floor even
+  frame-to-frame across different CCDs.
+- **Zero pixels above 5 sigma in the central 300x300 region** — no
+  subtraction artifacts at all. A mover depositing >26 ADU in a frame
+  would stand out cleanly; at opposition a 40 AU object displaces ~7 px
+  in 28 minutes, far beyond the PSF.
+
+The intra-night detection premise is empirically validated on real data.

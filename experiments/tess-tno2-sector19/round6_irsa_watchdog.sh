@@ -18,7 +18,7 @@ if [ ! -f artifacts/round6-ztf/plans/field-002-s44-r1/moving-followup-response-p
   PYTHONPATH=/home/ubuntu/repos/astro-discovery ../../.venv/bin/python -c "
 import sys; sys.path.insert(0, '.')
 from round6_ztf_batch_driver import harvest, build_inputs
-targets = sorted(harvest(), key=lambda t: f"{t['field']}-s{t['sector']}-r{t['rank']}")
+targets = sorted(harvest(), key=lambda t: (t['field'], t['sector'], t['rank']))
 build_inputs(targets[0])
 " >> round6-irsa-watchdog.log 2>&1
 fi

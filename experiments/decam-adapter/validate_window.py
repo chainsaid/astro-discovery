@@ -57,11 +57,11 @@ def run(series, date_min, date_max, inject=None, step=0.4, vxrange=40, vyrange=2
 
 
 if __name__ == "__main__":
-    series = Path.home() / "decam-i-combined"
+    series = Path.home() / "dc295-win"
     out = {}
     print("=== noise floor ===")
-    out["noise"] = run(series, "2015-11-01", "2015-11-30")
+    out["noise"] = run(series, "2023-02-04", "2023-02-11")
     print("=== injection ===")
-    out["injection"] = run(series, "2015-11-01", "2015-11-30",
-                           inject={"x": 300.0, "y": 300.0, "vx": -15.0, "vy": 5.0, "flux": 3.0})
+    out["injection"] = run(series, "2023-02-04", "2023-02-11",
+                           inject={"x": 300.0, "y": 300.0, "vx": -15.0, "vy": 5.0, "flux": 1.5})
     (series / "window-validation.json").write_text(json.dumps(out, indent=1))

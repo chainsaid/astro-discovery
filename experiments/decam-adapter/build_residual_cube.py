@@ -94,6 +94,31 @@ def main():
         frame = cube[i]
         sky = np.nanmedian(frame)
         cube[i] = (frame - sky) / float(metas[i]["exptime"])
+    # photometric scaling: seeing/transparency differences leave star-flux
+    # scale mismatches that dominate subtraction residuals. estimate each
+    # frame's flux scale against the all-frame median from aperture sums at
+    # bright pixels (robust to seeing unlike peak ratios) and rescale.
+    with np.errstate(all="ignore"):
+        med0 = np.nanmedian(cube, axis=0)
+    bright = np.nanpercentile(med0[np.isfinite(med0)], 99.5)
+    yy, xx = np.where(med0 > bright)
+    step = max(1, len(yy) // 60)
+    scales = np.ones(len(cube))
+    for i in range(len(cube)):
+        ratios = []
+        for y, x in zip(yy[::step], xx[::step]):
+            y0, y1 = max(0, y - 2), y + 3
+            x0, x1 = max(0, x - 2), x + 3
+            pf = cube[i][y0:y1, x0:x1]
+            pm = med0[y0:y1, x0:x1]
+            if np.all(np.isfinite(pf)) and np.nansum(pm) > 0:
+                ratios.append(np.nansum(pf) / np.nansum(pm))
+        if len(ratios) >= 5:
+            scales[i] = float(np.median(ratios))
+    print("photometric frame scales:", np.round(scales, 3).tolist())
+    for i in range(len(cube)):
+        if scales[i] > 0:
+            cube[i] = cube[i] / scales[i]
     with np.errstate(all="ignore"):
         median_sky = np.nanmedian(cube, axis=0)
     residuals = cube - median_sky[None, :, :]

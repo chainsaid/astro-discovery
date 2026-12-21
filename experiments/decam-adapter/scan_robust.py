@@ -19,7 +19,7 @@ extern "C" __global__ void scan_robust_zcap(
     const float* numerator, const float* inverse_variance,
     const float* weights, const float* tau,
     const float* vxs, const float* vys,
-    int nt, int ny, int nx, int nv, int margin,
+    int nt, int ny, int nx, int nv, int margin, int MINUSE,
     float required_weight, float total_weight, float zcap,
     float* out)
 {
@@ -70,7 +70,7 @@ extern "C" __global__ void scan_robust_zcap(
         }
     }
     int offset = (iv * npix + pix) * 4;
-    if (coverage >= required_weight && nuse >= 3) {
+    if (coverage >= required_weight && nuse >= MINUSE) {
         out[offset] = zsum / sqrtf((float)nuse);
         out[offset + 1] = zmax;
         out[offset + 2] = (float)nuse;
@@ -84,7 +84,7 @@ extern "C" __global__ void scan_robust_zcap(
 '''
 
 
-def scan_robust_gpu(numerator, inverse_variance, weights, tau, vxs, vys, margin, zcap=5.0, chunk_size=128):
+def scan_robust_gpu(numerator, inverse_variance, weights, tau, vxs, vys, margin, zcap=5.0, min_frames=3, chunk_size=128):
     """GPU drop-worst-frame scan. Returns (nv, npix, 4): robust snr, full snr,
     worst-frame deviation, coverage — per velocity per pixel."""
     import sys
@@ -120,7 +120,7 @@ def scan_robust_gpu(numerator, inverse_variance, weights, tau, vxs, vys, margin,
         out_gpu = cp.empty((nvc, npix, 4), dtype=cp.float32)
         kernel((blocks_x, nvc), (threads,),
                (numerator32, ivar32, weights32, tau32, vxs32, vys32,
-                np.int32(nt), np.int32(ny), np.int32(nx), np.int32(nvc), np.int32(margin),
+                np.int32(nt), np.int32(ny), np.int32(nx), np.int32(nvc), np.int32(margin), np.int32(min_frames),
                 np.float32(required), np.float32(total_weight), np.float32(zcap), out_gpu))
         robust = out_gpu[:, :, 0]
         best = cp.nanargmax(robust, axis=1)

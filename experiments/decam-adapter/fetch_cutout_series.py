@@ -42,6 +42,7 @@ def main():
     ap.add_argument("--size", type=int, default=512)
     ap.add_argument("--epochs", type=int, default=8)
     ap.add_argument("--min-exptime", type=float, default=10.0)
+    ap.add_argument("--night", default=None, help="restrict to exposures of one night YYYY-MM-DD (dense intra-night series)")
     ap.add_argument("--out", type=Path, default=Path("series"))
     args = ap.parse_args()
 
@@ -63,6 +64,8 @@ def main():
         group.sort(key=lambda r: int(r["hdu_idx"]))
         chosen.append(group[0])
     chosen.sort(key=lambda r: str(r["file_dateobs"]))
+    if args.night:
+        chosen = [r for r in chosen if str(r["file_dateobs"])[:10] == args.night]
     if len(chosen) > args.epochs:
         idx = np.linspace(0, len(chosen) - 1, args.epochs).round().astype(int)
         chosen = [chosen[i] for i in sorted(set(idx))]

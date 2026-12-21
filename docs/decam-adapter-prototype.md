@@ -290,3 +290,29 @@ floor and recovers injections exactly — the scan math and statistics are
 not in question; cross-night end-to-end recovery on real data awaits a
 coverage-selected target, which belongs to the production-driver increment
 together with the known-artifact mask thresholds.
+
+### Cross-night window validation: chain mechanically correct, noise-floor discrimination is the remaining increment (2026-12-22 morning)
+
+Coverage-first target selection works: moving the validation target off the
+dithered field center (29.5, 0.3) gives 100% central coverage in every
+frame. Deep static reference + photometric scaling + moon-lit frame
+rejection produce clean cubes (residual MAD 0.09-0.12 in the best frames,
+vs 0.3-0.6 before). The decisive mechanical test: a bright injected mover
+in the 2024-10-21/27 cross-night window (4 frames, 6-day baseline) is
+detected at the exact truth position with maximum statistic — the joint
+cross-night scan chain (fetch -> reproject -> scale -> subtract -> mask ->
+z-cap GPU scan) is mechanically correct end to end.
+
+The remaining problem is statistical discrimination, not mechanics: with
+only 4 frames the z-cap statistic saturates at exactly zcap*sqrt(nt)/sqrt(nt)
+= 10.0 for every all-frames-capped track, and edge-of-cutout positions with
+underestimated noise join real movers at the ceiling. Noise scale is measured
+in the center but reprojection edges have different effective noise — ivar
+misestimation inflates z there. The production fix list is now precise:
+per-region noise estimation (not center-only), zcap tuned relative to
+gaussian single-frame expectation, more frames per window (statistic depth
+scales with sqrt(nt)), and frames with deeper exposures than the 15 s SN
+shallow cadence where the archive offers them. Each is a bounded increment;
+none is architectural. Data-quality lessons encoded: moon-lit frames
+(20-30x sky) must be quality-filtered at selection; seeing variance across
+seasons (3-6.5 px FWHM) drives photometric scaling more than transparency.

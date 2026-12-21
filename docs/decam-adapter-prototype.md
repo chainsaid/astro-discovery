@@ -267,3 +267,26 @@ variance weighting is only safe when per-frame noise calibration is uniform
 and verified; equal-weight-z combination is the robust default for sparse
 multi-epoch series, exactly the trade the TESS chain machinery validated
 one level up at the linking stage.
+
+### Coverage-first lesson and window-scan architecture (2026-12-22 dawn)
+
+Deep static reference validated where coverage exists: i-band residual MAD
+drops 0.29 -> 0.10 when the median uses 7 frames across 3 seasons instead of
+4 frames from one window — the production architecture is confirmed correct
+in principle: deep static reference from ALL same-filter frames ever taken,
+scan only compact-window frames.
+
+But the end-to-end window validation exposed a production-critical data
+reality: DECam pointings dither, and a fixed cone-selected sky position has
+strongly variable coverage — for the validation position the 2015-11 window
+frames carry only 15-16% finite pixels with the CENTER OFF SILICON (target
+at CCD x=19, edge-clamped cutouts cover a side strip). Scan coverage
+requirements then fail almost everywhere. Consequence for production: scan
+regions must be selected coverage-first (positions near pointing centers,
+or mosaic-wide processing), never by arbitrary cone position. The earlier
+dense-night validation (2012-10-20, position well covered that night) is
+the correct noise-floor reference: robust z-cap scan reaches the gaussian
+floor and recovers injections exactly — the scan math and statistics are
+not in question; cross-night end-to-end recovery on real data awaits a
+coverage-selected target, which belongs to the production-driver increment
+together with the known-artifact mask thresholds.

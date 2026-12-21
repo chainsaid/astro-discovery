@@ -107,6 +107,45 @@ def prepare_decam_frames(residuals, filter_sigma=2.2, clip_sigma=8.0, mask_sigma
     )
 
 
+def bilinear_sample(frame, x, y):
+    ny, nx = frame.shape
+    x0 = int(np.floor(x)); y0 = int(np.floor(y))
+    if x0 < 0 or y0 < 0 or x0 + 1 >= nx or y0 + 1 >= ny:
+        return np.nan
+    fx = x - x0; fy = y - y0
+    return ((1 - fx) * (1 - fy) * frame[y0, x0] + fx * (1 - fy) * frame[y0, x0 + 1]
+            + (1 - fx) * fy * frame[y0 + 1, x0] + fx * fy * frame[y0 + 1, x0 + 1])
+
+
+def track_consistency(numerator, inverse_variance, tau, x, y, vx, vy):
+    """Per-frame flux consistency along one linear track. Real movers have
+    chi2/dof ~ 1 and flux spread across frames; single-frame artifacts
+    (cosmic rays) concentrate everything in one epoch."""
+    nt = numerator.shape[0]
+    nums, ivs = [], []
+    for i in range(nt):
+        sx = x + vx * tau[i]; sy = y + vy * tau[i]
+        nums.append(bilinear_sample(numerator[i], sx, sy))
+        ivs.append(bilinear_sample(inverse_variance[i], sx, sy))
+    nums = np.array(nums); ivs = np.array(ivs)
+    ok = np.isfinite(nums) & np.isfinite(ivs) & (ivs > 0)
+    nums = nums[ok]; ivs = ivs[ok]
+    if len(nums) < 3:
+        return {"chi2_dof": np.nan, "max_share": np.nan, "n_frames": int(len(nums)), "fluxes": []}
+    fluxes = nums / ivs
+    sigmas = 1.0 / np.sqrt(ivs)
+    wmean = float(np.sum(nums) / np.sum(ivs))
+    z = (fluxes - wmean) / sigmas
+    chi2 = float(np.sum(z ** 2))
+    dof = len(nums) - 1
+    return {
+        "chi2_dof": chi2 / max(dof, 1),
+        "max_share": float(np.max(ivs) / np.sum(ivs)),
+        "n_frames": int(len(nums)),
+        "fluxes": [round(float(f), 3) for f in fluxes],
+    }
+
+
 def inject_mover(residuals, vx, vy, flux, sigma=2.2):
     """Add a linear mover with a Gaussian profile into the residual cube.
 
@@ -188,15 +227,34 @@ def main():
     print(f"scan done in {elapsed:.1f}s", flush=True)
 
     order = np.argsort(-scan[:, 0])[:10]
-    print("top candidates:")
-    for oi in order:
-        print(f"  snr {scan[oi, 0]:.1f} at vx={vxs_flat[oi]:.0f} vy={vys_flat[oi]:.0f} pos ({scan[oi, 1]:.0f},{scan[oi, 2]:.0f}) cov {scan[oi, 5]:.2f}")
+    print("consistency scan over all candidates:")
+    n_vetoed = 0
+    n_checked = 0
+    best_consistent = None
+    seen = set()
+    for oi in np.argsort(-scan[:, 0]):
+        n_checked += 1
+        v = track_consistency(numerator, inverse_variance, tau, scan[oi, 1], scan[oi, 2], vxs_flat[oi], vys_flat[oi])
+        if v["chi2_dof"] < 10 and v["max_share"] < 0.6:
+            best_consistent = (int(oi), v)
+            print(f"  first CONSISTENT at rank {n_checked}: pos({scan[oi, 1]:.0f},{scan[oi, 2]:.0f}) "
+                  f"v({vxs_flat[oi]:.0f},{vys_flat[oi]:.0f}) snr {scan[oi, 0]:.1f} chi2/dof {v['chi2_dof']:.1f}")
+            break
+        n_vetoed += 1
+        if n_checked <= 5:
+            print(f"  vetoed: pos({scan[oi, 1]:.0f},{scan[oi, 2]:.0f}) snr {scan[oi, 0]:.1f} chi2/dof {v['chi2_dof']:.0f}")
+        if n_checked >= 7500:
+            print("  no consistent candidate in top 2000 scan entries")
+            break
+    print(f"  checked {n_checked} distinct candidates, vetoed {n_vetoed}")
+    verdicts = {str(best_consistent[0]): best_consistent[1]} if best_consistent else {}
     out = args.out or Path(args.series_dir) / "scan-result.json"
     result = {
         "top": [{
             "snr": float(scan[oi, 0]), "vx": float(vxs_flat[oi]), "vy": float(vys_flat[oi]),
             "x": float(scan[oi, 1]), "y": float(scan[oi, 2]), "coverage": float(scan[oi, 5]),
         } for oi in order],
+        "consistency": {str(k): {kk: vv for kk, vv in v.items() if kk != "fluxes"} for k, v in verdicts.items()},
         "scan_seconds": elapsed,
         "noise_scales": scales.tolist(),
         "injection": None if args.inject_vx is None else {

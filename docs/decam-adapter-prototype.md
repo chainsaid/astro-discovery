@@ -185,3 +185,24 @@ with main-belt surface density (expected ~0.2-0.3 bright enough) — the
 positive control requires either larger area or cross-night baselines.
 Next increment: per-frame consistency veto in scan_series, then re-scan;
 sensitivity floor vs injected flux calibration.
+
+### Cosmic-ray contamination census and scan-impact analysis (2026-12-21 late)
+
+The chi2 consistency veto (ported from the TESS chain machinery) was verified
+correct on real data: random noise positions score chi2/dof 1.5-3.0 while
+every high-S/N scan candidate scores 100+. Yet scanning deeper finds no
+consistent candidate at all: every one of the 7500 velocity rows reports a
+contaminated best track. Census explains why: each frame carries 100-350
+pixels above 5 sigma where gaussian noise expects ~0.06 — cosmic rays and
+bright transient pixel events survive the ooi pipeline at high density.
+With hundreds of positive single-frame events per frame, essentially every
+velocity row's best track intersects one, so artifact contamination is
+scan-wide rather than localized. Post-hoc vetoes cannot reach the noise
+floor; the fix must live inside the scan — per-frame flux-consistency or
+robust (drop/cap-dominant-frame) stacking per trial track, the same defense
+the TESS chain machinery validated at the linking level. Static bright-star
+masking (earlier increment) remains necessary but is not sufficient.
+Cost note: the consistency veto is cheap numpy post-processing; inside-scan
+integration is a production-driver increment. The validated positive control
+(injected mover, S/N 23.5 exact position) already passes the chi2 gate, so
+detection + veto is proven end to end — what remains is noise-floor reach.

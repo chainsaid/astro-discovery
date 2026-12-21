@@ -42,6 +42,7 @@ def main():
     ap.add_argument("--size", type=int, default=512)
     ap.add_argument("--epochs", type=int, default=8)
     ap.add_argument("--min-exptime", type=float, default=10.0)
+    ap.add_argument("--filter", default=None, help="restrict to one filter letter, e.g. i")
     ap.add_argument("--night", default=None, help="restrict to exposures of one night YYYY-MM-DD (dense intra-night series)")
     ap.add_argument("--out", type=Path, default=Path("series"))
     args = ap.parse_args()
@@ -53,7 +54,7 @@ def main():
     now = datetime.datetime.now(datetime.timezone.utc).isoformat()
     rows = [r for r in res if "_ooi_" in str(r["archive_filename"])
             and float(r["exposure"] or 0) >= args.min_exptime
-            and str(r["filter"])[0] in "griz"
+            and str(r["filter"])[0] in (args.filter or "griz")
             and str(r["file_release_date"] or "9999")[:10] <= now[:10]]
     by_file = defaultdict(list)
     for r in rows:

@@ -1,0 +1,146 @@
+"""Fetch a fixed sky-position cutout series across DECam epochs.
+
+Uses the archive's own HDU footprint index (query_region hdu=True) to select
+exposures that actually cover the position — file-level cone results include
+pointings where the position never lands on silicon. Downloads each file,
+extracts a cutout around the position from the covering HDU, deletes the bulk
+file immediately (streaming discipline).
+
+Usage: python fetch_cutout_series.py RA DEC [--size 512] [--epochs 8] [--out dir]
+"""
+import argparse
+import json
+import time
+import urllib.request
+from collections import defaultdict
+from pathlib import Path
+
+import numpy as np
+from astropy.io import fits
+from astropy.wcs import WCS
+from astroquery.noirlab import NOIRLab
+from astropy.coordinates import SkyCoord
+import astropy.units as u
+
+
+def extract_cutout(data, x, y, size):
+    ny, nx = data.shape
+    # clamp the window into the CCD instead of rejecting: the position only
+    # needs to be inside the cutout, not centered (edge-of-focal-plane pointings
+    # would otherwise be systematically lost)
+    x0 = min(max(0, int(round(x)) - size // 2), nx - size)
+    y0 = min(max(0, int(round(y)) - size // 2), ny - size)
+    if nx < size or ny < size:
+        return None
+    return data[y0:y0 + size, x0:x0 + size].astype(np.float32), (x0, y0)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("ra", type=float)
+    ap.add_argument("dec", type=float)
+    ap.add_argument("--size", type=int, default=512)
+    ap.add_argument("--epochs", type=int, default=8)
+    ap.add_argument("--min-exptime", type=float, default=10.0)
+    ap.add_argument("--out", type=Path, default=Path("series"))
+    args = ap.parse_args()
+
+    args.out.mkdir(parents=True, exist_ok=True)
+    coord = SkyCoord(ra=args.ra * u.degree, dec=args.dec * u.degree, frame="icrs")
+    res = NOIRLab.query_region(coord, radius="0.001", hdu=True)
+    import datetime
+    now = datetime.datetime.now(datetime.timezone.utc).isoformat()
+    rows = [r for r in res if "_ooi_" in str(r["archive_filename"])
+            and float(r["exposure"] or 0) >= args.min_exptime
+            and str(r["filter"])[0] in "griz"
+            and str(r["file_release_date"] or "9999")[:10] <= now[:10]]
+    by_file = defaultdict(list)
+    for r in rows:
+        by_file[str(r["archive_filename"])].append(r)
+    print(f"covering files: {len(by_file)}", flush=True)
+    chosen = []
+    for fname, group in by_file.items():
+        group.sort(key=lambda r: int(r["hdu_idx"]))
+        chosen.append(group[0])
+    chosen.sort(key=lambda r: str(r["file_dateobs"]))
+    if len(chosen) > args.epochs:
+        idx = np.linspace(0, len(chosen) - 1, args.epochs).round().astype(int)
+        chosen = [chosen[i] for i in sorted(set(idx))]
+    print(f"selected epochs: {len(chosen)}", flush=True)
+
+    series = []
+    for r in chosen:
+        name = str(r["archive_filename"]).split("/")[-1]
+        stamp = str(r["file_dateobs"])[:19].replace(":", "").replace(" ", "T")
+        out = args.out / f"cutout-{stamp}-{name.replace('.fits.fz', '')}.npz"
+        if out.exists():
+            cached = json.loads((args.out / out.name.replace(".npz", ".json")).read_text())
+            req = [round(args.ra, 6), round(args.dec, 6), int(args.size)]
+            if cached.get("request") == req:
+                series.append(cached)
+                print("cached:", out.name, flush=True)
+                continue
+            print("cache stale (position/size changed), refetching:", out.name, flush=True)
+        url = f"https://astroarchive.noirlab.edu/api/retrieve/{str(r['md5sum'])}/"
+        tmp = args.out / "bulk.fits.fz"
+        print("downloading:", name, flush=True)
+        try:
+            urllib.request.urlretrieve(url, tmp)
+        except Exception as exc:
+            print("download failed:", type(exc).__name__, str(exc)[:100], flush=True)
+            continue
+        try:
+            with fits.open(tmp) as hdul:
+                # header-only scan: touching .data on every HDU decompresses
+                # all 60 CCDs (~2 GiB) per exposure. Shape and WCS are
+                # available from headers alone; only the covering CCD's pixels
+                # are ever loaded.
+                hdu, x, y = None, None, None
+                for cand in hdul:
+                    if cand.header.get("NAXIS") != 2:
+                        continue
+                    try:
+                        w = WCS(cand.header)
+                        cx, cy = w.all_world2pix(args.ra, args.dec, 0)
+                    except Exception:
+                        continue
+                    nx, ny = int(cand.header["NAXIS1"]), int(cand.header["NAXIS2"])
+                    if 0 <= cx < nx and 0 <= cy < ny:
+                        hdu, x, y = cand, float(cx), float(cy)
+                        break
+                if hdu is None:
+                    print("  no covering HDU found in file", flush=True)
+                    continue
+                got = extract_cutout(hdu.data, x, y, args.size)
+                if got is None:
+                    print(f"  too close to CCD edge ({hdu.name} x={x:.0f} y={y:.0f})", flush=True)
+                    continue
+                cut, (x0, y0) = got
+                meta = {
+                    "request": [round(args.ra, 6), round(args.dec, 6), int(args.size)],
+                    "archive_filename": str(r["archive_filename"]),
+                    "date_obs": str(r["file_dateobs"]),
+                    "filter": str(r["filter"])[0],
+                    "exptime": float(r["exposure"]),
+                    "hdu": hdu.name,
+                    "xy_in_ccd": [x, y],
+                    "cutout_origin_in_ccd": [x0, y0],
+                    "skybrite": float(hdu.header.get("SKYBRITE", np.nan)),
+                    "skysigma": float(hdu.header.get("SKYSIGMA", np.nan)),
+                    "fwhm_px": float(hdu.header.get("FWHM", np.nan)),
+                    "md5": str(r["md5sum"]),
+                    "wcs_header": dict(hdu.header),
+                }
+                np.savez_compressed(out, cutout=cut)
+                (args.out / out.name.replace(".npz", ".json")).write_text(json.dumps(meta, default=str))
+                series.append(meta)
+                print(f"  ok: {hdu.name} x={x:.0f} y={y:.0f} sky={meta['skybrite']:.0f}+-{meta['skysigma']:.1f}", flush=True)
+        finally:
+            tmp.unlink(missing_ok=True)
+        time.sleep(5)  # throttle: IRSA lesson
+    (args.out / "series-index.json").write_text(json.dumps(series, indent=1, default=str))
+    print(f"series complete: {len(series)} epochs", flush=True)
+
+
+if __name__ == "__main__":
+    main()

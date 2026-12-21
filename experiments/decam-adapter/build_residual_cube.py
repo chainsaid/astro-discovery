@@ -35,6 +35,9 @@ def main():
     ap.add_argument("--out", type=Path, default=None)
     args = ap.parse_args()
 
+    out = args.out or args.series_dir / "residual-cube.npz"
+    if out.suffix != ".npz":
+        out = out.with_suffix(out.suffix + ".npz") if out.suffix else Path(str(out) + ".npz")
     index = json.loads((args.series_dir / "series-index.json").read_text())
     print(f"series epochs: {len(index)}")
     frames, metas = [], []
@@ -81,8 +84,7 @@ def main():
         print(f"aborting: need >=3 epochs in one filter, have {len(sel)} in {band}")
         # remove any stale cube at the output path: leaving it in place would
         # hand a downstream consumer the previous run's result as this one's
-        stale = (args.out or args.series_dir / "residual-cube.npz")
-        stale.unlink(missing_ok=True)
+        out.unlink(missing_ok=True)
         return
     cube = cube[sel]
     metas = [metas[i] for i in sel]
@@ -105,7 +107,6 @@ def main():
         r = r[np.isfinite(r)]
         mad = np.median(np.abs(r - np.median(r))) * 1.4826
         print(f"epoch {i} {meta['date_obs'][:10]} {meta['filter']}: residual MAD-std {mad:.2f} ADU (sky sigma {meta['skysigma']:.1f})")
-    out = args.out or args.series_dir / "residual-cube.npz"
     np.savez_compressed(out, residuals=residuals, cube=cube, valid_mask=valid)
     print("wrote", out)
 

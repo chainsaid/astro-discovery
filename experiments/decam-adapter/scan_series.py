@@ -162,6 +162,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("series_dir")
     ap.add_argument("--filter-sigma", type=float, default=2.2)
+    ap.add_argument("--clip-sigma", type=float, default=8.0)
     ap.add_argument("--mask-threshold", type=float, default=60.0, help="static-source mask threshold in noise sigmas above sky; 0 disables masking")
     ap.add_argument("--vx-min", type=float, default=-450.0)
     ap.add_argument("--vx-max", type=float, default=-20.0)
@@ -201,9 +202,16 @@ def main():
                              residuals.shape[2] // 4: 3 * residuals.shape[2] // 4]
         noise0 = float(np.median(np.abs(probe - np.median(probe))) * 1.4826)
         static_mask = static_source_mask(cube_frames, noise0, threshold_noise=args.mask_threshold)
-        print(f"static-source mask: {100 * (1 - static_mask.mean()):.1f}% pixels masked", flush=True)
+        # persistent-artifact mask: pixels whose mean absolute residual across
+        # epochs exceeds k x median are artifact-generating regardless of cause
+        from scipy.ndimage import binary_dilation
+        mar = np.nanmean(np.abs(residuals), axis=0)
+        artifact = mar > 2.0 * np.nanmedian(mar)
+        artifact = binary_dilation(artifact, iterations=2)
+        static_mask &= ~artifact
+        print(f"static+persistent-artifact mask: {100 * (1 - static_mask.mean()):.1f}% pixels masked", flush=True)
     numerator, inverse_variance, weights, scales = prepare_decam_frames(
-        residuals, filter_sigma=args.filter_sigma, static_mask=static_mask,
+        residuals, filter_sigma=args.filter_sigma, static_mask=static_mask, clip_sigma=args.clip_sigma,
     )
     print("per-frame noise scales:", np.round(scales, 3).tolist(), flush=True)
 
@@ -243,7 +251,7 @@ def main():
         n_vetoed += 1
         if n_checked <= 5:
             print(f"  vetoed: pos({scan[oi, 1]:.0f},{scan[oi, 2]:.0f}) snr {scan[oi, 0]:.1f} chi2/dof {v['chi2_dof']:.0f}")
-        if n_checked >= 7500:
+        if n_checked >= 40000:
             print("  no consistent candidate in top 2000 scan entries")
             break
     print(f"  checked {n_checked} distinct candidates, vetoed {n_vetoed}")

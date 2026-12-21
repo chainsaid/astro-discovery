@@ -206,3 +206,36 @@ Cost note: the consistency veto is cheap numpy post-processing; inside-scan
 integration is a production-driver increment. The validated positive control
 (injected mover, S/N 23.5 exact position) already passes the chi2 gate, so
 detection + veto is proven end to end — what remains is noise-floor reach.
+
+### Artifact zoo and the robust-scan requirement (2026-12-22 early AM)
+
+Extended investigation of the dense night series established the DECam
+artifact landscape quantitatively:
+
+1. **Persistent-artifact mask works**: pixels with mean-abs-residual > 2x
+   median across epochs (0.74% of pixels, dilated) are artifact-generating
+   regardless of cause. Combined static+persistent masking (~1.9% pixels)
+   is necessary and cheap.
+2. **Single-epoch extended blobs are the hardest class**: multiple
+   PSF-like-to-extended (10-16 px, i.e. broader than the 5 px PSF) bright
+   transient blobs appear in individual raw frames — present in the RAW
+   data, not subtraction artifacts. consistent with cosmic-ray shower /
+   glint events in DECam's thick CCDs. One frame can carry several.
+   They are point-source-enough to pass the matched filter and bright
+   enough (peak 12.9x noise scale) to dominate thousands of scan rows.
+3. **Clipping interacts dangerously with the chi2 veto**: clip-sigma 3.5
+   suppresses the dominant frame enough that the remaining fluxes look
+   "consistent" — the fake passed chi2 at 7.6. Clipping undermines the
+   veto's evidence; do not use hard clipping as the artifact defense.
+4. **The veto itself is correct**: noise tracks score chi2/dof 1.5-3,
+   unclipped artifacts 100+. But adversarial best-pixel selection means
+   every scan row is contaminated, so post-hoc vetoes cannot reach the
+   noise floor — robustness must live inside the scan statistic itself
+   (median/quantile stacking or per-frame downweighting, not clipping).
+5. max_share based on inverse-variance is the wrong veto statistic near
+   masked regions — iv concentrations mimic single-frame dominance. Flux-
+   contribution share is the correct quantity; revised in the increment.
+
+The scan-integration validation chain otherwise stands: injection recovery
+exact (23.5 sigma), masking validated, veto verified. Next increment:
+inside-scan robust statistic implemented in the numba/GPU kernels.

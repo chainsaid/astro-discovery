@@ -239,3 +239,31 @@ artifact landscape quantitatively:
 The scan-integration validation chain otherwise stands: injection recovery
 exact (23.5 sigma), masking validated, veto verified. Next increment:
 inside-scan robust statistic implemented in the numba/GPU kernels.
+
+### Inside-scan robust stacking: validated (2026-12-22)
+
+The decisive fix, after the mean-referenced drop-worst variant failed (the
+weighted mean is itself artifact-contaminated) and inverse-variance weighting
+proved structurally fatal (iv span across reprojected frames reaches 2000x,
+so the "matched filter" degenerated into a single-frame detector — exactly
+what the artifact needs): **equal-weight per-frame significance combination
+with z-capping**. z_i = num_i/sqrt(iv_i) per frame, capped at |z| <= 5,
+combined as Z = sum(z_i)/sqrt(n_frames). Single-frame artifact contribution
+is bounded at zcap/sqrt(nt) ~ 1.3 sigma; real movers at 1-3 sigma per frame
+pass unclipped. GPU kernel scan_robust_zcap in scan_robust.py.
+
+Validated on the dense night series: noise-scan maximum drops from 15.7
+(iv-weighted) / 8.2 (mean-referenced drop-worst) to **5.7**, at the gaussian
+trials expectation — the noise floor is reachable for the first time. An
+injected mover at flux peak ~2x per-frame noise recovers at the exact
+injected position with robust S/N **12.0** vs the 5.7 floor. Velocity
+recovered within grid step in vx; vy degenerate intra-night as physics
+requires. Known residual limitation: top noise rows cluster at reprojection
+edge/corner positions — production needs enlarged margin or explicit edge
+masking. Scan cost 2 s for 7500 vectors on the T4.
+
+Lesson recorded for the instrument-adaptation knowledge base: inverse-
+variance weighting is only safe when per-frame noise calibration is uniform
+and verified; equal-weight-z combination is the robust default for sparse
+multi-epoch series, exactly the trade the TESS chain machinery validated
+one level up at the linking stage.

@@ -149,3 +149,12 @@ ZTF 确认扫描最初下载的是科学像(sciimg)而非差分像(scimrefdiffim
 12. **Batch archive downloads can trigger host-level egress blocks.** After round-4's thousands of ZTF cutout requests, ipac.caltech.edu became unreachable from the VM (verified up globally) — consistent with rate-limit banning. Throttle batch archive access (spacing, parallelism caps), prefer bulk/quota-aware endpoints where they exist, and treat watchdog-armed resumable drivers as standard so a block costs time, not the campaign.
 
 13. **Scan sensitivity saturates: matched-filter over hundreds of frames detects movers far below per-frame pixel noise.** Completeness becomes geometry-dominated, which simplifies density-limit conversions but means cutout size and epoch spacing — not depth — are the design levers for discovery volume.
+
+## Round-7 DECam 适配经验（2026-12-21/22）
+
+10. 逆方差加权在稀疏多历元数据上会结构性失效：重投影帧间 iv 差异达 2000 倍，"匹配滤波"退化成单帧探测器——正中宇宙线单帧事件下怀。正确默认是等权 z 组合 + 单帧 z 封顶（zcap=5）：噪声地板可达高斯理论值，注入恢复精确。教训推广：任何跨仪器的 stacking 都要先验证各帧权重分布的均匀性。
+11. 硬截断（clip-sigma）不能作为伪影防御——被削平的宇宙线信号在 chi2 检验里看起来"很一致"，截断破坏了 veto 的证据基础。防御必须在统计量内部（封顶/降权），不能在前处理。
+12. DECam 厚硅片的宇宙线不是尖点而是扩展团块（10-16px，比 PSF 宽），存在于原始帧而非减除产物，单帧可出现多个——形态学区分不可靠，只能靠多帧一致性统计拒绝。
+13. 静态源掩膜的正确目标不是"亮星"而是"能产生超噪残差的源"：阈值 60 噪声 sigma 以上 + 持续伪影像素（mean-abs-residual > 2x median）合并掩膜只需遮 1.9% 像素。持久伪影掩膜是自校准的，与成因无关。
+14. 数据侦察优先于算法假设：DES 超新星巡天的滤片轮换节奏意味着"连续几夜每晚多帧同滤片"的数据根本不存在——跨夜序列必须按滤片跨夜合并（2015-11 窗口 i 带 8 帧/16 天）。先摸清档案节奏再设计验证方案，否则会下载一堆用不上的数据。
+15. 生产架构由此定型：静态参考用全部历史同滤片帧（中位数噪声随帧数下降，天空不动），扫描只用紧凑时间窗口内的帧（运动保持线性+不出图）。深参考 + 窗口扫描，两者帧集分离。

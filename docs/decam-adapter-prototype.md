@@ -168,3 +168,20 @@ End-to-end chain fetch -> cube -> mask -> GPU scan -> recovery is validated
 on real DECam data. Velocity remains degenerate intra-night as predicted.
 Open calibration: exact sensitivity floor vs flux, artifact fraction vs
 threshold, consistency vetoes — measured in the production-driver increment.
+
+### Full-night scan addendum: cosmic-ray artifact class identified
+
+Dense night series complete: 14 g-band epochs over 1.45 h on 2012-10-20
+(30 s exposures, ~10 min cadence with one 1 h gap). Full-grid noise scan
+(7500 velocity vectors, +/-300 x +/-100 px/day) yields max S/N 14.6 — but
+patch inspection shows the entire signal comes from the single post-gap
+epoch (5x5 flux sum 15.4 in epoch 13 vs +/-0.9 noise-level fluctuations in
+all others): a single-frame cosmic-ray-like event at ~11 sigma in one pixel,
+interpolated across the 1-hour gap into a fake full-coverage track. The
+defense is architectural, already proven in the TESS machinery: per-frame
+flux consistency (chi2) vetoes any track whose flux is dominated by one
+epoch. Zero real asteroids detected in 0.15 deg2 x 1.45 h is consistent
+with main-belt surface density (expected ~0.2-0.3 bright enough) — the
+positive control requires either larger area or cross-night baselines.
+Next increment: per-frame consistency veto in scan_series, then re-scan;
+sensitivity floor vs injected flux calibration.

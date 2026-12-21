@@ -130,3 +130,41 @@ preference — exhaustive cheap intra-night detection first, then cross-night
 linking of tracklets, then orbit-scale validation. Encouragingly this is
 the hierarchy the project already built for TESS; the DECam adaptation is
 a re-instantiation, not a new architecture.
+
+## Scan integration increment (2026-12-21)
+
+`scan_series.py` feeds a DECam residual cube directly into the production
+shift-and-stack scanner, replacing only the TESS-specific frame preparation
+(pilot.clean's continuous-cadence temporal subtraction is inapplicable to
+DECam; build_residual_cube already removed the static sky). Per-frame noise
+scale is the robust MAD of the central region — valid while noise is
+background-dominated; covariance inverse-variance convolution math is
+identical to production.
+
+Smoke validation on a synthetic noise cube (6 epochs, 10-min cadence,
+512×512, unit noise): an injected linear mover at vx=-200 px/day, flux peak
+~1× pixel noise recovers at the correct start position with S/N 8.5 versus
+noise-control maximum 4.1 on the same grid — correct plumbing end to end on
+GPU (0.7 s for 400 velocity vectors on the T4). The scan's top-10 is a flat
+plateau spanning vx -230..-200: velocity uncertainty on a 50-minute baseline
+is ~σx/Δt ≈ 2px/0.035d ≈ 57 px/day, i.e. the degeneracy is physical, not a
+defect — quantitative confirmation that intra-night detection can localize a
+mover in position but cannot pin its velocity, which is exactly why the
+hierarchical design hands intra-night detections to cross-night linking.
+
+### Real-data scan validation addendum (2026-12-21, night series 2012-10-20)
+
+First noise-only scan of a real 5-epoch intra-night residual cube exposed the
+dominant artifact class: static bright-star subtraction residuals from
+cross-epoch PSF mismatch. They are coherent (positive in one epoch, negative
+in another at the same position — impossible for a mover) and strong enough
+to reach scan S/N 16.7, far above the gaussian expectation ~4. Fix: mask
+static-source pixels (median-image flux > sky + 60 noise-sigma, dilated 6px);
+only 0.3% of pixels are masked yet the noise-scan maximum drops to 5.5,
+near the gaussian-scanned trials expectation. An injected mover
+(integrated flux 5 in scaled units, peak ~3-6x per-frame noise) recovers at
+the exact injected position with S/N 23.5 — 4x above the masked noise floor.
+End-to-end chain fetch -> cube -> mask -> GPU scan -> recovery is validated
+on real DECam data. Velocity remains degenerate intra-night as predicted.
+Open calibration: exact sensitivity floor vs flux, artifact fraction vs
+threshold, consistency vetoes — measured in the production-driver increment.

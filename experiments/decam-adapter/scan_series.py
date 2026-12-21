@@ -49,7 +49,23 @@ def frame_times_days(metas):
     return jd - np.median(jd), float(np.median(jd))
 
 
-def prepare_decam_frames(residuals, filter_sigma=2.2, clip_sigma=8.0, mask_sigma=20.0):
+def static_source_mask(cube, noise_scale, threshold_noise=60.0, dilate=6):
+    """Mask pixels carrying a static source bright enough that PSF-mismatch
+    subtraction residuals exceed the noise: residual amplitude scales with
+    source flux times fractional mismatch (a few percent), so only sources
+    tens of noise-sigmas above sky can artifact. noise_scale is the per-frame
+    residual noise (scaled units). Returns boolean valid mask."""
+    from scipy.ndimage import binary_dilation
+    median_sky = np.nanmedian(cube, axis=0)
+    finite = np.isfinite(median_sky)
+    sky = np.nanmedian(median_sky[finite])
+    source = finite & (median_sky > sky + threshold_noise * noise_scale)
+    mask = ~binary_dilation(source, iterations=dilate)
+    mask &= finite
+    return mask
+
+
+def prepare_decam_frames(residuals, filter_sigma=2.2, clip_sigma=8.0, mask_sigma=20.0, static_mask=None):
     """DECam analog of prepare_matched_filter_frames without pilot.clean.
 
     Frames arrive static-sky subtracted and exposure-time scaled. Noise is
@@ -74,6 +90,8 @@ def prepare_decam_frames(residuals, filter_sigma=2.2, clip_sigma=8.0, mask_sigma
         scale = scale_frames[i]
         frame = raw[i]
         valid = np.isfinite(frame)
+        if static_mask is not None:
+            valid &= static_mask
         if mask_sigma > 0:
             valid &= np.abs(frame) < mask_sigma * scale
         clipped = np.clip(frame, -clip_sigma * scale, clip_sigma * scale)
@@ -105,6 +123,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("series_dir")
     ap.add_argument("--filter-sigma", type=float, default=2.2)
+    ap.add_argument("--mask-threshold", type=float, default=60.0, help="static-source mask threshold in noise sigmas above sky; 0 disables masking")
     ap.add_argument("--vx-min", type=float, default=-450.0)
     ap.add_argument("--vx-max", type=float, default=-20.0)
     ap.add_argument("--vy-min", type=float, default=-100.0)
@@ -136,8 +155,16 @@ def main():
             residuals[i] = residuals[i] + amp * np.exp(-((xx - cx) ** 2 + (yy - cy) ** 2) / (2 * args.filter_sigma ** 2))
         print(f"injected mover: start ({x0 + args.inject_vx * tau[0]:.1f},{y0:.1f}) flux~{args.inject_flux}", flush=True)
 
+    static_mask = None
+    if args.mask_threshold > 0:
+        cube_frames = np.load(Path(args.series_dir) / "residual-cube.npz")["cube"]
+        probe = residuals[0][residuals.shape[1] // 4: 3 * residuals.shape[1] // 4,
+                             residuals.shape[2] // 4: 3 * residuals.shape[2] // 4]
+        noise0 = float(np.median(np.abs(probe - np.median(probe))) * 1.4826)
+        static_mask = static_source_mask(cube_frames, noise0, threshold_noise=args.mask_threshold)
+        print(f"static-source mask: {100 * (1 - static_mask.mean()):.1f}% pixels masked", flush=True)
     numerator, inverse_variance, weights, scales = prepare_decam_frames(
-        residuals, filter_sigma=args.filter_sigma,
+        residuals, filter_sigma=args.filter_sigma, static_mask=static_mask,
     )
     print("per-frame noise scales:", np.round(scales, 3).tolist(), flush=True)
 

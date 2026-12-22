@@ -70,6 +70,28 @@ def main(dirs, out_path):
         names = []
         if isinstance(data, list):
             names = [m["Name"] for m in data if isinstance(m, dict) and "Name" in m]
+        # Velocity self-consistency veto (lesson 30): a real mover shows the same
+        # speed within a night (scan vx,vy) as across nights (chain fit). Edge
+        # artifacts at repeated sky positions link into chains whose cross-night
+        # speed contradicts the member tracklets' own scan speeds. Magnitudes are
+        # rotation-invariant so no CD-matrix bookkeeping is needed.
+        PX2DEG = 0.2623 / 3600.0
+        chain_speed = float((fit["vra"]**2 + fit["vdec"]**2) ** 0.5)
+        consistent_speed = True
+        for t in c["tracklets"]:
+            member_px_speed = float((t.get("vx", 0)**2 + t.get("vy", 0)**2) ** 0.5)
+            member_speed = member_px_speed * PX2DEG
+            if member_px_speed < 30.0 or chain_speed <= 0:
+                # Slow within-night tracklets are too coarsely measured on the
+                # scan grid for a meaningful ratio (a 20 px/day TNO is one grid
+                # cell); the veto would kill real slow leads. Skip them.
+                continue
+            ratio = chain_speed / member_speed
+            if ratio < 1/1.5 or ratio > 1.5:
+                consistent_speed = False
+                break
+        if not consistent_speed:
+            continue
         known_in_tracklets = sorted({n for t in c["tracklets"] for n in t["known_names"]})
         # A chain is KNOWN only when one single object identity explains the
         # matches: the midpoint cone match and all member matches must agree.

@@ -316,3 +316,21 @@ shallow cadence where the archive offers them. Each is a bounded increment;
 none is architectural. Data-quality lessons encoded: moon-lit frames
 (20-30x sky) must be quality-filtered at selection; seeing variance across
 seasons (3-6.5 px FWHM) drives photometric scaling more than transparency.
+
+## Round-7 后半段：全尺寸验证与首次实战（2026-12-22）
+
+**端到端注入验证（决定性，真实 14 帧全 CCD 数据）**：
+- 慢速注入（TNO 速度 v(10,5) px/day，flux 3 ≈ g 22.5）：robust 10.7，位置误差 0.0px
+- 快速注入（主带速度 v(1500,-2400)，flux 8）：robust 16.6，位置误差 1.0px，速度误差 ~4%
+- 噪声天花板 6.2——分辨度充足。机器在全尺寸真实数据上端到端正确。
+
+**首次实战**：2012-10-20 密集夜全帧双网格盲扫，零检出。归因：巡天扫描模式数据覆盖浅（全帧完全国产覆盖只有 8% 像素 3 帧以上），有效深度面积太小，TNO 期望 ~0.01。不是机器问题（注入对照证明）。
+
+**灵敏度标定（GAIA 实测）**：检测地板 g≈22-23（深度叠加区）。G14.16→7504 ADU/30s peak，G16.06→1603。
+
+**扫描测量几何教训（关键战役认知）**：
+1. 巡天扫描（scanning survey）数据：目标位置每帧落在不同 CCD——提取必须全 CCD，切窗提取必然摧毁重叠
+2. 快速天体过夜横穿参考帧：median 历元位置可能在帧外，慢速网格无此问题
+3. 主带速度可达 -76"/h ≈ 7000px/day，fast 网格 vy 需 ±3000
+4. 卷积会向无效区渗漏：有效性掩膜必须按核半径腐蚀，否则覆盖边缘伪统计主导扫描输出
+5. 覆盖率要求必须按 min_frames 缩放而非全帧权重——扫描数据里全帧覆盖的位置很少

@@ -70,7 +70,7 @@ def main(series):
     order = np.argsort(-red[:, 0])
     hits = []
     for oi in order:
-        if red[oi][0] < threshold or len(hits) >= 100:
+        if not np.isfinite(red[oi][0]) or red[oi][0] < threshold or len(hits) >= 100:
             break
         x, y = red[oi][4], red[oi][5]
         if any(np.hypot(x - h["x"], y - h["y"]) < 8 and abs(vxf[oi] - h["vx"]) < 30

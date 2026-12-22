@@ -96,7 +96,16 @@ def main():
         # No exposures in the requested mode: leftover cutouts of the opposite
         # mode would be scanned as if they were this series — remove them and
         # any derived products, and signal failure so drivers do not scan.
-        leftovers = list(args.out.glob("cutout-*.json"))
+        leftovers = []
+        for meta in args.out.glob("cutout-*.json"):
+            try:
+                cached_mode = bool(json.loads(meta.read_text()).get("full_ccd"))
+            except Exception:
+                cached_mode = None
+            # Only opposite-mode data is misleading here; same-mode leftovers
+            # remain a valid series for that mode.
+            if cached_mode != bool(args.full_ccd):
+                leftovers.append(meta)
         if leftovers:
             for meta in leftovers:
                 meta.with_suffix(".npz").unlink(missing_ok=True)

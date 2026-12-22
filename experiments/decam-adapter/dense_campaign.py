@@ -61,7 +61,10 @@ def main():
         mjds = set()
         for meta in edir.glob("cutout-*.json"):
             try:
-                mjds.add(str(json.loads(meta.read_text()).get("date_obs", ""))[:19])
+                m = json.loads(meta.read_text())
+                if not bool(m.get("full_ccd")):
+                    continue
+                mjds.add(str(m.get("date_obs", ""))[:19])
             except Exception:
                 pass
         have = len(mjds)

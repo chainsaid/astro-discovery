@@ -45,6 +45,8 @@ def main():
     ap.add_argument("--filter", default=None, help="restrict to one filter letter, e.g. i")
     ap.add_argument("--night", default=None, help="restrict to exposures of one night YYYY-MM-DD (dense intra-night series)")
     ap.add_argument("--out", type=Path, default=Path("series"))
+    ap.add_argument("--shard", type=int, default=0)
+    ap.add_argument("--shards", type=int, default=1)
     args = ap.parse_args()
 
     args.out.mkdir(parents=True, exist_ok=True)
@@ -70,7 +72,8 @@ def main():
     if len(chosen) > args.epochs:
         idx = np.linspace(0, len(chosen) - 1, args.epochs).round().astype(int)
         chosen = [chosen[i] for i in sorted(set(idx))]
-    print(f"selected epochs: {len(chosen)}", flush=True)
+    chosen = [c for k, c in enumerate(chosen) if k % args.shards == args.shard]
+    print(f"selected epochs: {len(chosen)} (shard {args.shard}/{args.shards})", flush=True)
 
     series = []
     for r in chosen:

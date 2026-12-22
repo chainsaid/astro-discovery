@@ -40,6 +40,7 @@ extern "C" __global__ void scan_robust_zcap(
     float zmax = 0.0f;
     int nuse = 0;
     for (int i = 0; i < nt; i++) {
+        if (weights[i] <= 0.0f) continue;
         float sx = x + vx * tau[i];
         float sy = y + vy * tau[i];
         int x0 = (int)floorf(sx);

@@ -138,7 +138,12 @@ def prepare_decam_frames(residuals, filter_sigma=2.2, clip_sigma=8.0, mask_sigma
     # dominate scan output otherwise).
     from scipy.ndimage import binary_erosion
     erode_iter = int(np.ceil(3 * filter_sigma))
-    frame_weights = np.ones(nt)
+    # Outlier-frame rejection: a frame whose noise scale is many times the
+    # median (moon-glare, bad sky subtraction) contributes weightless noise at
+    # best and poisons the scan at worst. Weight frames inverse-variance-like
+    # but bounded, and zero-weight extreme outliers.
+    med_scale = float(np.median(scale_frames[scale_frames > 0])) if (scale_frames > 0).any() else 1.0
+    frame_weights = np.where(scale_frames < 5.0 * med_scale, 1.0, 0.0)
     # Self-subtracted pixels carry no information: when the sky reference was
     # built from the same frame set, a single-coverage pixel's residual is
     # exactly zero by construction (self minus median-of-one). Exact zero at

@@ -44,7 +44,7 @@ def main(series):
     vyf = np.concatenate([slow_y, fast_y])
     print(f"grid {len(vxf)} vectors", flush=True)
     t0 = time.time()
-    red = scan_robust_gpu(num, ivar, w, tau, vxf, vyf, margin=8, min_frames=3, zcap=5.0)
+    red = scan_robust_gpu(num, ivar, w, tau, vxf, vyf, margin=8, min_frames=3, zcap=3.0, chunk_size=8)
     dt = time.time() - t0
     print(f"scan {dt:.0f}s", flush=True)
     np.savez(series / "scan-results.npz", red=red, vxf=vxf, vyf=vyf, tau=tau)

@@ -102,9 +102,17 @@ def main():
                 cached_mode = bool(json.loads(meta.read_text()).get("full_ccd"))
             except Exception:
                 cached_mode = None
-            # Only opposite-mode data is misleading here; same-mode leftovers
-            # remain a valid series for that mode.
             if cached_mode != bool(args.full_ccd):
+                leftovers.append(meta)
+                continue
+            # Same mode but a different request (other night/pointing) is
+            # also stale in this directory: merge/night-pipeline consume
+            # every sidecar without checking provenance.
+            try:
+                cached_req = json.loads(meta.read_text()).get("request")
+            except Exception:
+                cached_req = None
+            if cached_req != req:
                 leftovers.append(meta)
         if leftovers:
             for meta in leftovers:

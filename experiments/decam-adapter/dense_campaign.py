@@ -58,7 +58,13 @@ def main():
         key = f"{night}-{filt}"
         edir = Path.home() / f"densex-{key}"
         edir.mkdir(exist_ok=True)
-        have = len(list(edir.glob("cutout-*.npz")))
+        mjds = set()
+        for meta in edir.glob("cutout-*.json"):
+            try:
+                mjds.add(round(float(json.loads(meta.read_text()).get("mjd", 0)), 5))
+            except Exception:
+                pass
+        have = len(mjds)
         scanned = (edir / "scan-results.npz").exists()
         print(f"{key}: have {have}/{count} scanned={scanned}", flush=True)
         if scanned:
@@ -76,7 +82,7 @@ def main():
             r = subprocess.run(cmd, capture_output=True, text=True, cwd=Path(__file__).parent)
             print(f"fetch {key} rc={r.returncode} tail: {r.stdout[-120:]!r}", flush=True)
         # scanning is handled by the GPU-aware driver; just record state
-        state[key] = "fetched" if len(list(edir.glob('cutout-*.npz'))) >= 4 else "partial"
+        state[key] = "fetched" if have >= 4 else "partial"
     STATE.write_text(json.dumps(state, indent=1))
     print("campaign pass complete", flush=True)
 

@@ -46,6 +46,11 @@ def link_tracklets(tracklets, max_chi2=1e-4):
         for j, tj in enumerate(tracklets):
             if j in used:
                 continue
+            # Same-night pairs are not independent observations: nearby hits
+            # in one night trivially fit a line and must never count as a
+            # cross-night link.
+            if tj.get("night") in {c.get("night") for c in chain}:
+                continue
             cand = chain + [tj]
             fit = fit_linear_track(
                 [c["epoch_jd"] for c in cand],

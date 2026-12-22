@@ -60,7 +60,18 @@ def main(dirs, out_path):
         if isinstance(data, list):
             names = [m["Name"] for m in data if isinstance(m, dict) and "Name" in m]
         known_in_tracklets = sorted({n for t in c["tracklets"] for n in t["known_names"]})
-        verdict = "KNOWN" if names or known_in_tracklets else "LEAD"
+        # A chain is KNOWN only when one single object identity explains the
+        # matches: the midpoint cone match and all member matches must agree.
+        # Mixed or member-only partial matches do not clear the chain.
+        consistent = bool(names) and (not known_in_tracklets or set(known_in_tracklets) == set(names) or len(set(known_in_tracklets)) == 1 and set(known_in_tracklets) <= set(names))
+        if consistent:
+            verdict = "KNOWN"
+        elif c["n_nights"] <= 2:
+            # Two-point chains fit a line exactly by construction: chi2 carries
+            # no discrimination, so they can never be discovery leads.
+            verdict = "TENTATIVE"
+        else:
+            verdict = "LEAD"
         out.append({
             "n_nights": c["n_nights"], "verdict": verdict,
             "ra": fit["ra_mid"], "dec": fit["dec_mid"],

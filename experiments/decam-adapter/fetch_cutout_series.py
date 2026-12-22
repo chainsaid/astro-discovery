@@ -92,6 +92,7 @@ def main():
     # Purge stale cutouts from runs with different extraction mode: the night
     # pipeline scans every sidecar in the directory, so mixing full-CCD and
     # small-cutout epochs corrupts the cube.
+    req = [round(args.ra, 6), round(args.dec, 6), int(args.size)]
     if not chosen:
         # No exposures in the requested mode: leftover cutouts of the opposite
         # mode would be scanned as if they were this series — remove them and

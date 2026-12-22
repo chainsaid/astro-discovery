@@ -53,7 +53,7 @@ def triage(hits_file, series_dir, match_radius_arcsec=60):
         ra, dec = hit_sky_positions(hit, metas, None, None)
         jds = [Time(mm["date_obs"].replace(" ", "T")[:19], format="isot").jd for mm in metas]
         t0 = Time(float(np.median(jds)), format="jd")
-        key = (round(ra, 3), round(dec, 3))
+        key = (round(ra, 5), round(dec, 5))
         if key not in cone_cache:
             cone_cache[key] = skybot_cone(ra, dec, t0.jd, match_radius_arcsec)
         data = cone_cache[key]

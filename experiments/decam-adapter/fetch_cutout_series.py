@@ -296,6 +296,11 @@ def main():
                 np.savez_compressed(out, cutout=cut)
                 (args.out / out.name.replace(".npz", ".json")).write_text(json.dumps(meta, default=str))
                 series.append(meta)
+                # A deeper series invalidates every downstream product: the cube,
+                # the scan, and the triage all assumed the old frame set.
+                for stale in ("residual-cube.npz", "scan-results.npz", "scan-hits.json",
+                              "triage-results.json"):
+                    (args.out / stale).unlink(missing_ok=True)
                 print(f"  ok: {hdu.name} x={x:.0f} y={y:.0f} sky={meta['skybrite']:.0f}+-{meta['skysigma']:.1f}", flush=True)
         finally:
             tmp.unlink(missing_ok=True)

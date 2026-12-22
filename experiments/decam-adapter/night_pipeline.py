@@ -34,7 +34,14 @@ def main(series):
     cube_data = np.load(series / "residual-cube.npz")
     cube = cube_data["cube"] if "cube" in cube_data else np.nanmedian(residuals, axis=0)
     tau, ref = frame_times_days(metas)
-    static = static_source_mask(cube, 0.2, dilate=10)
+    # Static-source mask calibrated against the 2012-10-20 falsification:
+    # galaxy cores with static flux peaks of a few units produced every one
+    # of the scan's top-100 hits. The earlier threshold (60 x 0.2 = 12 flux)
+    # missed all of them. Empirically, masking pixels above ~6 noise-sigmas
+    # of static flux, dilated by 8px (the dipole wander radius), covers all
+    # artifact hits at <1% pixel cost.
+    noise0 = float(np.nanmedian(np.abs(residuals[0][np.isfinite(residuals[0])])) / 0.6745)
+    static = static_source_mask(cube, noise0, threshold_noise=6.0, dilate=8)
     print(f"loaded {residuals.shape}, static mask {100 * (1 - static.mean()):.1f}%", flush=True)
     num, ivar, w, scales = prepare_decam_frames(residuals, static_mask=static)
     print("noise scales:", np.round(scales, 3).tolist(), flush=True)
@@ -44,7 +51,7 @@ def main(series):
     vyf = np.concatenate([slow_y, fast_y])
     print(f"grid {len(vxf)} vectors", flush=True)
     t0 = time.time()
-    red = scan_robust_gpu(num, ivar, w, tau, vxf, vyf, margin=8, min_frames=3, zcap=3.0, chunk_size=8)
+    red = scan_robust_gpu(num, ivar, w, tau, vxf, vyf, margin=32, min_frames=3, zcap=3.0, chunk_size=8)
     dt = time.time() - t0
     print(f"scan {dt:.0f}s", flush=True)
     np.savez(series / "scan-results.npz", red=red, vxf=vxf, vyf=vyf, tau=tau)

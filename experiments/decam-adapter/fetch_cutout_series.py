@@ -159,6 +159,7 @@ def main():
             req = [round(args.ra, 6), round(args.dec, 6), int(args.size)]
             if cached.get("request") == req and bool(cached.get("full_ccd")) == bool(args.full_ccd):
                 lock_path = args.out / "series-ccd-lock.json"
+                evicted = False
                 if args.full_ccd and lock_path.exists():
                     try:
                         lockd = json.loads(lock_path.read_text())
@@ -171,13 +172,15 @@ def main():
                                 for stale in ("residual-cube.npz", "scan-results.npz", "scan-hits.json",
                                               "triage-results.json", "series-index.json"):
                                     (args.out / stale).unlink(missing_ok=True)
+                                evicted = True
                                 # fall through to refetch: the same exposure
                                 # yields the locked chip on re-extraction
                     except Exception:
                         pass
-                series.append(cached)
-                print("cached:", out.name, flush=True)
-                continue
+                if not evicted:
+                    series.append(cached)
+                    print("cached:", out.name, flush=True)
+                    continue
             print("cache stale (position/size changed), refetching:", out.name, flush=True)
         url = f"https://astroarchive.noirlab.edu/api/retrieve/{str(r['md5sum'])}/"
         tmp = args.out / "bulk.fits.fz"

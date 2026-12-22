@@ -50,6 +50,7 @@ def triage(hits_file, series_dir, match_radius_arcsec=60):
         jds = [Time(mm["date_obs"].replace(" ", "T")[:19], format="isot").jd for mm in metas]
         t0 = Time(float(np.median(jds)), format="jd")
         data = skybot_cone(ra, dec, t0.jd, match_radius_arcsec)
+        raw_failed = data is None or isinstance(data, dict)
         # SkyBoT inconsistently returns a bare list or a wrapping dict; normalize.
         if isinstance(data, dict):
             for key in ("data", "objects", "results", "list"):
@@ -70,7 +71,7 @@ def triage(hits_file, series_dir, match_radius_arcsec=60):
         hit2["skybot_matches"] = matches
         # Distinguish a failed lookup (network error, skybot flag -1) from a
         # successfully checked empty cone: only the latter is a real UNKNOWN.
-        lookup_failed = data is None or (isinstance(data, dict) and not matches)
+        lookup_failed = raw_failed
         hit2["verdict"] = "KNOWN" if matches else ("UNCHECKED" if lookup_failed else "UNKNOWN")
         rows.append(hit2)
     return rows

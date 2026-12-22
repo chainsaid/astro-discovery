@@ -26,7 +26,7 @@ def reproject_to_reference(cutout, wcs_src, wcs_ref, shape_ref):
     # source coords are relative to the full CCD; the cutout origin must be
     # subtracted by the caller-encoded offset — handled upstream by embedding
     # origin into a shifted WCS. Here xs/ys are already cutout-local.
-    return map_coordinates(cutout.astype(np.float64), [ys, xs], order=1, mode="constant", cval=np.nan)
+    return map_coordinates(cutout.astype(np.float64), [ys, xs], order=0, mode="constant", cval=np.nan)
 
 
 def main():

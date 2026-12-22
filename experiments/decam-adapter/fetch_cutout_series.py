@@ -88,6 +88,20 @@ def main():
         chosen = [chosen[i] for i in sorted(set(idx))]
     chosen = [c for k, c in enumerate(chosen) if k % args.shards == args.shard]
     print(f"selected epochs: {len(chosen)} (shard {args.shard}/{args.shards})", flush=True)
+    # Purge stale cutouts from runs with different extraction mode: the night
+    # pipeline scans every sidecar in the directory, so mixing full-CCD and
+    # small-cutout epochs corrupts the cube.
+    for meta in args.out.glob("cutout-*.json"):
+        try:
+            cached_mode = bool(json.loads(meta.read_text()).get("full_ccd"))
+        except Exception:
+            cached_mode = None
+        if cached_mode != bool(args.full_ccd):
+            npz = meta.with_suffix(".npz")
+            meta.unlink(missing_ok=True)
+            npz.unlink(missing_ok=True)
+            print(f"purged stale cutout {meta.name}", flush=True)
+
 
     series = []
     for r in chosen:

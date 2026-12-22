@@ -16,10 +16,16 @@ def skybot_cone(ra_deg, dec_deg, jd, radius_arcsec=30):
     url = f"https://ssp.imcce.fr/webservices/skybot/api/conesearch.php?{params}"
     try:
         with urllib.request.urlopen(url, timeout=30) as resp:
-            data = json.loads(resp.read())
-    except Exception as exc:
+            raw = resp.read()
+    except Exception:
         return None
-    return data
+    # 204/empty body is a valid no-objects response, not a failure.
+    if not raw or not raw.strip():
+        return []
+    try:
+        return json.loads(raw)
+    except Exception:
+        return None
 
 
 def format_matches(data):

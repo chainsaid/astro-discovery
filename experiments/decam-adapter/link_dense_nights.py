@@ -56,6 +56,13 @@ def main(dirs, out_path):
         fit = c["fit"]
         tmid = float(np.mean([t["epoch_jd"] for t in c["tracklets"]]))
         data = skybot_cone(fit["ra_mid"], fit["dec_mid"], tmid, 90)
+        if isinstance(data, dict):
+            for key in ("data", "objects", "results", "list"):
+                if isinstance(data.get(key), list):
+                    data = data[key]
+                    break
+            else:
+                data = []
         names = []
         if isinstance(data, list):
             names = [m["Name"] for m in data if isinstance(m, dict) and "Name" in m]

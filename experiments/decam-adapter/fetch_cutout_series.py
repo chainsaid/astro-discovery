@@ -91,6 +91,20 @@ def main():
     # Purge stale cutouts from runs with different extraction mode: the night
     # pipeline scans every sidecar in the directory, so mixing full-CCD and
     # small-cutout epochs corrupts the cube.
+    if not chosen:
+        # No exposures in the requested mode: leftover cutouts of the opposite
+        # mode would be scanned as if they were this series — remove them and
+        # any derived products, and signal failure so drivers do not scan.
+        leftovers = list(args.out.glob("cutout-*.json"))
+        if leftovers:
+            for meta in leftovers:
+                meta.with_suffix(".npz").unlink(missing_ok=True)
+                meta.unlink(missing_ok=True)
+            for stale in ("residual-cube.npz", "scan-results.npz", "scan-hits.json",
+                          "triage-results.json", "series-index.json"):
+                (args.out / stale).unlink(missing_ok=True)
+            print("no epochs selected; cleared opposite-mode series", flush=True)
+        sys.exit(1)
     if chosen:
         purged = False
         for meta in args.out.glob("cutout-*.json"):

@@ -40,6 +40,33 @@ def hit_sky_positions(hit, metas, tau, ref_jd):
     return float(ra), float(dec)
 
 
+def static_aperture_flux(series_dir, x, y, half=2):
+    """Aperture flux of the static (median-over-frames) sky image at a cube
+    position. Moving objects contribute ~1/nframes and wash out; bright or
+    extended static sources (the subtraction-dipole artifact class) stand out.
+    Empirical calibration on 2012-10-20: artifact positions 38-91, random sky
+    p99 ~2.7."""
+    cube_file = Path(series_dir) / "residual-cube.npz"
+    if not cube_file.exists():
+        return None
+    z = np.load(cube_file)
+    cube = z["cube"] if "cube" in z else None
+    if cube is None:
+        return None
+    static = getattr(static_aperture_flux, "_cache", None)
+    if static is None or getattr(static_aperture_flux, "_cache_key", None) != str(cube_file):
+        static = np.nanmedian(cube, axis=0)
+        static_aperture_flux._cache = static
+        static_aperture_flux._cache_key = str(cube_file)
+    xi, yi = int(round(x)), int(round(y))
+    if yi - half < 0 or xi - half < 0 or yi + half + 1 > static.shape[0] or xi + half + 1 > static.shape[1]:
+        return None
+    return float(np.nansum(static[yi - half:yi + half + 1, xi - half:xi + half + 1]))
+
+
+STATIC_FLUX_VETO = 10.0
+
+
 def triage(hits_file, series_dir, match_radius_arcsec=60):
     series_dir = Path(series_dir)
     scan = json.loads(Path(hits_file).read_text())
@@ -90,7 +117,12 @@ def triage(hits_file, series_dir, match_radius_arcsec=60):
         # Distinguish a failed lookup (network error, skybot flag -1) from a
         # successfully checked empty cone: only the latter is a real UNKNOWN.
         lookup_failed = raw_failed
-        hit2["verdict"] = "KNOWN" if matches else ("UNCHECKED" if lookup_failed else "UNKNOWN")
+        hit2["static_flux"] = static_aperture_flux(series_dir, hit["x"], hit["y"])
+        on_static = hit2["static_flux"] is not None and hit2["static_flux"] > STATIC_FLUX_VETO
+        if on_static and not matches:
+            hit2["verdict"] = "STATIC_ARTIFACT" if not lookup_failed else "UNCHECKED"
+        else:
+            hit2["verdict"] = "KNOWN" if matches else ("UNCHECKED" if lookup_failed else "UNKNOWN")
         rows.append(hit2)
     return rows
 

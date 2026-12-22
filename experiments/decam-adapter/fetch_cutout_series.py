@@ -10,6 +10,7 @@ Usage: python fetch_cutout_series.py RA DEC [--size 512] [--epochs 8] [--out dir
 """
 import argparse
 import json
+import sys
 import time
 import urllib.request
 from collections import defaultdict

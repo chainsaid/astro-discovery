@@ -15,9 +15,20 @@ def main(series):
     metas = [json.loads(p.read_text()) for p in sorted(series.glob("cutout-*.json"))]
     json.dump(metas, open(series / "series-index.json", "w"))
     print(f"{len(metas)} frames", flush=True)
-    if not (series / "residual-cube.npz").exists():
-        r = subprocess.run([sys.executable, "build_residual_cube.py", str(series)],
+    builder = Path(__file__).resolve().parent / "build_residual_cube.py"
+    cube_path = series / "residual-cube.npz"
+    stale = True
+    if cube_path.exists():
+        from collections import Counter
+        band = Counter(m["filter"] for m in metas).most_common(1)[0][0]
+        n_band = sum(1 for m in metas if m["filter"] == band)
+        with np.load(cube_path) as z:
+            stale = z["residuals"].shape[0] != n_band
+    if stale:
+        r = subprocess.run([sys.executable, str(builder), str(series)],
                            capture_output=True, text=True)
+        if r.returncode != 0 or not cube_path.exists():
+            raise RuntimeError(f"cube build failed: {r.stderr[-500:]}")
         print("cube built", r.stdout[-150:], flush=True)
     residuals, metas, band = load_series(series)
     cube_data = np.load(series / "residual-cube.npz")

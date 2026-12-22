@@ -45,11 +45,18 @@ def triage(hits_file, series_dir, match_radius_arcsec=60):
     scan = json.loads(Path(hits_file).read_text())
     metas = [json.loads(p.read_text()) for p in sorted(series_dir.glob("cutout-*.json"))]
     rows = []
+    # Memoize cone queries by position: a real mover smears across tens of
+    # adjacent velocity rows at nearly constant position, so raw hit lists
+    # are ~20x redundant and SkyBoT is slow/rate-limited.
+    cone_cache = {}
     for hit in scan["hits"]:
         ra, dec = hit_sky_positions(hit, metas, None, None)
         jds = [Time(mm["date_obs"].replace(" ", "T")[:19], format="isot").jd for mm in metas]
         t0 = Time(float(np.median(jds)), format="jd")
-        data = skybot_cone(ra, dec, t0.jd, match_radius_arcsec)
+        key = (round(ra, 3), round(dec, 3))
+        if key not in cone_cache:
+            cone_cache[key] = skybot_cone(ra, dec, t0.jd, match_radius_arcsec)
+        data = cone_cache[key]
         # Failure vs success-in-a-wrapper: a dict response is a failure only
         # when it carries no list-valued payload key or an explicit error flag.
         if isinstance(data, dict):

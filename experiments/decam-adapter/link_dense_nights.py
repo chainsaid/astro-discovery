@@ -76,7 +76,9 @@ def main(dirs, out_path):
         # speed contradicts the member tracklets' own scan speeds. Magnitudes are
         # rotation-invariant so no CD-matrix bookkeeping is needed.
         PX2DEG = 0.2623 / 3600.0
-        chain_speed = float((fit["vra"]**2 + fit["vdec"]**2) ** 0.5)
+        import math as _math
+        cosdec = _math.cos(_math.radians(fit["dec_mid"]))
+        chain_speed = float(((fit["vra"] * cosdec)**2 + fit["vdec"]**2) ** 0.5)
         consistent_speed = True
         for t in c["tracklets"]:
             member_px_speed = float((t.get("vx", 0)**2 + t.get("vy", 0)**2) ** 0.5)

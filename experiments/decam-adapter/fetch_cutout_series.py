@@ -52,7 +52,10 @@ def main():
 
     args.out.mkdir(parents=True, exist_ok=True)
     coord = SkyCoord(ra=args.ra * u.degree, dec=args.dec * u.degree, frame="icrs")
-    res = NOIRLab.query_region(coord, radius="0.001", hdu=True)
+    # Region query (not exact-point): full-CCD extraction makes every frame
+    # valuable across its footprint, so select by region coverage and let the
+    # nearest-CCD fallback handle frames whose covering CCD is off-center.
+    res = NOIRLab.query_region(coord, radius="0.35" if args.full_ccd else "0.001", hdu=True)
     import datetime
     now = datetime.datetime.now(datetime.timezone.utc).isoformat()
     rows = [r for r in res if "_ooi_" in str(r["archive_filename"])
@@ -67,7 +70,17 @@ def main():
     for fname, group in by_file.items():
         group.sort(key=lambda r: int(r["hdu_idx"]))
         chosen.append(group[0])
-    chosen.sort(key=lambda r: str(r["file_dateobs"]))
+    # Dedupe processing variants: one exposure can appear as several archive
+    # files (a1/a2/...) sharing the same dateobs; keep the first.
+    seen_exp = set()
+    deduped = []
+    for c in sorted(chosen, key=lambda r: str(r["file_dateobs"])):
+        stamp = str(c["file_dateobs"])[:19]
+        if stamp in seen_exp:
+            continue
+        seen_exp.add(stamp)
+        deduped.append(c)
+    chosen = deduped
     if args.night:
         chosen = [r for r in chosen if str(r["file_dateobs"])[:10] == args.night]
     if len(chosen) > args.epochs:

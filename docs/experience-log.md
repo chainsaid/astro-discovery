@@ -179,3 +179,11 @@ Median subtraction produces exact zeros whenever a frame coincides with the medi
 ## Lesson 25: scan-noise medians can saturate even when per-frame z is white (round-7)
 
 A scan can show median-of-maxima 7+ with 15-28% of rows above 8 even when per-frame z-std measures ~1.0. Per-frame spatial whiteness does NOT guarantee track-level gaussianity: heavy-tail artifacts (even at 1% per-frame rates) dominate sums over millions of pixel-positions × thousands of velocities. Diagnose at scan level with injection separation tests, not per-frame statistics alone. The zcap parameter is the lever on artifact-tail contributions; tuning must be injection-calibrated per data regime (nuse 4-8 multi-night windows are intrinsically weaker than 14-frame single nights).
+
+## Lesson 26: catalog census must dedupe processing variants AND use region coverage (round-7)
+
+NOIRLab archive rows multiply-count exposures: raw/ooi/osi processing versions of the same exposure inflate counts ~7x (14 apparent "exposures" per night were really 2). Always dedupe by distinct exposure timestamp, and query coverage over a REGION (radius ~0.35 deg) not exact-point: full-CCD extraction makes every frame valuable across its whole footprint, so point-coverage census massively undercounts usable data (2 vs 18 exposures for the key night).
+
+## Lesson 27: hit multiplicity is the fundamental noise floor of blind scans (round-7)
+
+A full-frame DECam scan explores ~2e11 pixel-velocity tracks. Even 1% per-frame artifact tails guarantee thousands of noise tracks threading artifacts by pure coincidence: (1e-2)^4 x 2e11 = 2000 expected saturated rows. No scan statistic escapes this — separation must come from per-frame artifact suppression at the source, hit clustering (100 hits -> 3-5 real objects), and cross-epoch consistency, not from raising thresholds.

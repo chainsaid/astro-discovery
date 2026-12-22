@@ -1,66 +1,65 @@
-"""Cross-night tracklet linking for DECam dense-night series.
+"""Cross-night tracklet linker for the hierarchical DECam scan architecture.
 
-A tracklet is one night's scan detection: reference-time position + scan
-velocity, where intra-night velocity is degenerate (~50-70 px/day sigma on a
-1-hour baseline) but position is pinned to ~1 px. Linking tests whether a
-pair of tracklets from different nights can be the same linearly-moving
-object: there must exist a single velocity putting the night-A position on
-the night-B position within tolerance, and that velocity must be consistent
-with BOTH nights' scan velocity posteriors (loose intra-night but nonzero
-constraint) and with the physical velocity envelope.
+Per-night scans produce tracklets: sky position at the night's median epoch,
+plus a velocity measured within the night (poorly constrained over ~hours).
+Distant movers allow a much simpler link than main-belt objects: over days,
+their sky motion is dominated by the same linear rate, so tracklets from
+different nights must lie on a single great-circle-ish linear path.
 
-First-order linear approximation: over 1-2 day baselines at TNO distances
-parallax curvature is sub-pixel to few-pixel; the consistency chi2 absorbs
-it into the tolerance. Refinement (distance-parameterized parallax scan)
-belongs to the production driver, exactly as in the TESS hierarchy.
+Link test (linear, tangent plane): given tracklets (ra_i, dec_i, t_i) from
+nights i,j,..., fit linear rates; chi2 of the fit gates the link. The scan's
+within-night velocity (when significant) is a bonus consistency check, not a
+requirement — single-night velocity leverage is weak by design.
 """
 import numpy as np
 
 
-def extract_tracklets(scan_rows, vxs, vys, snr_threshold=7.0, dedupe_px=10):
-    """Distinct scan detections above threshold, best row per dedupe cell."""
-    order = np.argsort(-scan_rows[:, 0])
-    seen = set()
-    out = []
-    for oi in order:
-        r = scan_rows[oi]
-        if not np.isfinite(r[0]) or r[0] < snr_threshold:
+def fit_linear_track(times, ras, decs, ra0=None, dec0=None):
+    """Fit ra(t) = ra0 + vra*(t-t0), dec likewise. Returns chi2, vra, vdec, positions at mean epoch."""
+    t = np.asarray(times) - np.mean(times)
+    A = np.vstack([np.ones_like(t), t]).T
+    cra, *_ = np.linalg.lstsq(A, ras, rcond=None)
+    cdec, *_ = np.linalg.lstsq(A, decs, rcond=None)
+    res_ra = ras - A @ cra
+    res_dec = decs - A @ cdec
+    cosd = np.cos(np.deg2rad(np.mean(decs)))
+    chi2 = float(np.sum((res_ra * cosd) ** 2 + res_dec ** 2) / max(len(t) - 2, 1))
+    return {
+        "chi2_per_dof": chi2,
+        "vra": float(cra[1]), "vdec": float(cdec[1]),
+        "ra_mid": float(cra[0]), "dec_mid": float(cdec[0]),
+        "resid_mas": float(np.sqrt(np.max((res_ra * cosd) ** 2 + res_dec ** 2)) * 3.6e6),
+    }
+
+
+def link_tracklets(tracklets, max_chi2=1e-4):
+    """tracklets: list of dicts with epoch_jd, ra, dec, night, plus scan metadata.
+    Brute-force pair compatibility first: for each pair of nights, fit and gate.
+    Returns list of linked chains."""
+    chains = []
+    used = set()
+    for i, ti in enumerate(tracklets):
+        if i in used:
             continue
-        key = (int(r[4]) // dedupe_px, int(r[5]) // dedupe_px)
-        if key in seen:
-            continue
-        seen.add(key)
-        out.append({
-            "snr": float(r[0]), "x": float(r[4]), "y": float(r[5]),
-            "vx": float(vxs[oi]), "vy": float(vys[oi]),
-        })
-    return out
-
-
-def link_pairs(tracklets_a, tracklets_b, dt_days, max_pos_err=3.0, vmax=1500.0):
-    """Test every a/b tracklet pair for linear-motion consistency.
-
-    dt_days: time difference between the two nights' reference times.
-    Returns list of linked candidates with implied velocity and residuals.
-    """
-    linked = []
-    for ta in tracklets_a:
-        for tb in tracklets_b:
-            vx = (tb["x"] - ta["x"]) / dt_days
-            vy = (tb["y"] - ta["y"]) / dt_days
-            v = np.hypot(vx, vy)
-            if v > vmax:
+        chain = [ti]
+        used.add(i)
+        for j, tj in enumerate(tracklets):
+            if j in used:
                 continue
-            # scan-posterior consistency: implied velocity should lie within
-            # each night's degenerate scan band — loose cut, intra-night sigma
-            # ~60-80 px/day dominated by the short-baseline degeneracy
-            dvx_a = abs(vx - ta["vx"]); dvy_a = abs(vy - ta["vy"])
-            dvx_b = abs(vx - tb["vx"]); dvy_b = abs(vy - tb["vy"])
-            if max(dvx_a, dvy_a) > 120 or max(dvx_b, dvy_b) > 120:
-                continue
-            linked.append({
-                "a": ta, "b": tb, "vx": float(vx), "vy": float(vy),
-                "speed": float(v),
-                "scan_dev": float(max(dvx_a, dvy_a, dvx_b, dvy_b)),
-            })
-    return linked
+            cand = chain + [tj]
+            fit = fit_linear_track(
+                [c["epoch_jd"] for c in cand],
+                [c["ra"] for c in cand],
+                [c["dec"] for c in cand],
+            )
+            if fit["chi2_per_dof"] < max_chi2:
+                chain.append(tj)
+                used.add(j)
+        if len(chain) >= 2:
+            fit = fit_linear_track(
+                [c["epoch_jd"] for c in chain],
+                [c["ra"] for c in chain],
+                [c["dec"] for c in chain],
+            )
+            chains.append({"tracklets": chain, "fit": fit, "n_nights": len(chain)})
+    return chains

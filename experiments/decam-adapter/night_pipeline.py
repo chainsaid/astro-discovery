@@ -56,8 +56,17 @@ def main(series):
     # saturated scan few or no hits pass, correctly reflecting zero detection
     # power; in a clean scan real movers stand out.
     valid_rows = red[np.isfinite(red[:, 0]), 0]
-    threshold = max(5.0, float(np.quantile(valid_rows, 0.999)) + 0.75) if len(valid_rows) else 6.0
-    print(f"hit threshold {threshold:.2f} (noise q999 {float(np.quantile(valid_rows, 0.999)):.2f})", flush=True)
+    if len(valid_rows) > 100:
+        # median+MAD of the per-velocity maxima: robust to a few bright-mover
+        # rows (unlike quantiles of the extreme tail, which a single bright
+        # mover can dominate across hundreds of adjacent velocity rows).
+        med = float(np.median(valid_rows))
+        mad = float(np.median(np.abs(valid_rows - med))) * 1.4826
+        threshold = max(5.0, med + 4.0 * max(mad, 0.3))
+    else:
+        med, mad = 0.0, 0.0
+        threshold = 6.0
+    print(f"hit threshold {threshold:.2f} (noise median {med:.2f} mad {mad:.2f})", flush=True)
     order = np.argsort(-red[:, 0])
     hits = []
     for oi in order:

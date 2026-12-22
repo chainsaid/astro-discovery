@@ -212,6 +212,22 @@ def main():
                     print("  no covering HDU found in file", flush=True)
                     continue
                 if args.full_ccd:
+                    # CCD-consistency lock: frames extracted from different mosaic
+                    # CCDs cover different sky and cannot be stacked into one
+                    # series. Lock the series to the first frame's CCD.
+                    lock_path = args.out / "series-ccd-lock.json"
+                    lock = None
+                    if lock_path.exists():
+                        try:
+                            lock = json.loads(lock_path.read_text()).get("hdu")
+                        except Exception:
+                            lock = None
+                    if lock is None:
+                        lock_path.write_text(json.dumps({"hdu": hdu.name}))
+                    elif hdu.name != lock:
+                        print(f"  skipping {hdu.name}: series locked to {lock}", flush=True)
+                        continue
+                if args.full_ccd:
                     got = (hdu.data.astype(np.float32), (0, 0))
                 else:
                     got = extract_cutout(hdu.data, x, y, args.size)

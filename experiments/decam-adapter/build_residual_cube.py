@@ -70,6 +70,19 @@ def main():
         cube[i] = reproject_to_reference(cut, wcs, ref_wcs, shape)
         print(f"reprojected epoch {i}: finite {np.isfinite(cube[i]).mean() * 100:.0f}%")
 
+    # Drop epochs whose footprint does not overlap the reference grid. This
+    # happens when a series mixes different mosaic CCDs (target drifted across
+    # a chip boundary between exposures): the reprojection is honestly all-NaN
+    # and the frame would otherwise poison the median/noise statistics.
+    finite_frac = np.isfinite(cube).mean(axis=(1, 2))
+    keep = np.where(finite_frac > 0.5)[0]
+    if len(keep) < len(frames):
+        dropped = len(frames) - len(keep)
+        print(f"dropping {dropped} non-overlapping epochs (finite<50%)")
+        cube = cube[keep]
+        metas = [metas[i] for i in keep]
+        frames = [frames[i] for i in keep]
+
     # single-filter subset: mixing bandpasses mixes star colors and breaks the
     # static-sky assumption. Prefer the filter with the most epochs.
     from collections import Counter

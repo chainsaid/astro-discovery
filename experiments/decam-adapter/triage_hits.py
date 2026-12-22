@@ -49,12 +49,12 @@ def static_aperture_flux(series_dir, x, y, half=2):
     cube_file = Path(series_dir) / "residual-cube.npz"
     if not cube_file.exists():
         return None
-    z = np.load(cube_file)
-    cube = z["cube"] if "cube" in z else None
-    if cube is None:
-        return None
     static = getattr(static_aperture_flux, "_cache", None)
     if static is None or getattr(static_aperture_flux, "_cache_key", None) != str(cube_file):
+        z = np.load(cube_file)
+        cube = z["cube"] if "cube" in z else None
+        if cube is None:
+            return None
         static = np.nanmedian(cube, axis=0)
         static_aperture_flux._cache = static
         static_aperture_flux._cache_key = str(cube_file)

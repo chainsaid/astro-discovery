@@ -33,6 +33,10 @@ def load_tracklets(series_dirs):
         epoch = float(np.median(jds))
         night = series.name
         for r in rows:
+            # Static-vetoed hits are subtraction artifacts, not anchors:
+            # linking them across nights manufactures false leads.
+            if r.get("verdict") == "STATIC_ARTIFACT":
+                continue
             # A hit in one night is a tracklet anchor: scan hits give position
             # at the reference epoch of that night's cube.
             tracklets.append({

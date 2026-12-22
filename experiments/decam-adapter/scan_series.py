@@ -65,6 +65,47 @@ def static_source_mask(cube, noise_scale, threshold_noise=60.0, dilate=6):
     return mask
 
 
+def noise_map(frame, block=64, clip=3.0):
+    """Spatially varying noise estimate: robust MAD per block, clipped of
+    source/artifact outliers, bilinearly interpolated to full resolution.
+    Center-only noise measurement underestimates noise at reprojection
+    edges, which is what inflated z there."""
+    ny, nx = frame.shape
+    nby = int(np.ceil(ny / block))
+    nbx = int(np.ceil(nx / block))
+    grid = np.full((nby, nbx), np.nan)
+    for by in range(nby):
+        for bx in range(nbx):
+            sub = frame[by * block:(by + 1) * block, bx * block:(bx + 1) * block]
+            sub = sub[np.isfinite(sub)]
+            if len(sub) < 100:
+                continue
+            med = np.median(sub)
+            for _ in range(2):
+                mad = np.median(np.abs(sub - med)) * 1.4826
+                keep = np.abs(sub - med) < clip * max(mad, 1e-12)
+                if keep.sum() < 50:
+                    break
+                sub2 = sub[keep]
+                med = np.median(sub2)
+                sub = sub2
+            grid[by, bx] = np.median(np.abs(sub - med)) * 1.4826
+    # fill holes from nearest finite neighbors; fall back to global median
+    finite = np.isfinite(grid)
+    if not finite.any():
+        return np.full_like(frame, 1.0)
+    global_med = np.nanmedian(grid)
+    grid[~finite] = global_med
+    from scipy.ndimage import zoom
+    out = zoom(grid, (ny / nby, nx / nbx), order=1)[:ny, :nx]
+    if out.shape != frame.shape:
+        full = np.full_like(frame, global_med)
+        full[:out.shape[0], :out.shape[1]] = out
+        out = full
+    return np.maximum(out, 1e-12)
+
+
+
 def prepare_decam_frames(residuals, filter_sigma=2.2, clip_sigma=8.0, mask_sigma=20.0, static_mask=None):
     """DECam analog of prepare_matched_filter_frames without pilot.clean.
 
@@ -76,8 +117,10 @@ def prepare_decam_frames(residuals, filter_sigma=2.2, clip_sigma=8.0, mask_sigma
     nt, ny, nx = residuals.shape
     raw = residuals.astype(np.float64)
     scale_frames = np.empty(nt)
+    scale_maps = np.empty_like(raw)
     core = np.s_[ny // 4: 3 * ny // 4, nx // 4: 3 * nx // 4]
     for i in range(nt):
+        scale_maps[i] = noise_map(raw[i])
         r = raw[i][core]
         r = r[np.isfinite(r)]
         scale_frames[i] = max(float(np.median(np.abs(r - np.median(r))) * 1.4826), 1e-12)
@@ -87,7 +130,7 @@ def prepare_decam_frames(residuals, filter_sigma=2.2, clip_sigma=8.0, mask_sigma
     kernel_sq = kernel ** 2
     frame_weights = np.ones(nt)
     for i in range(nt):
-        scale = scale_frames[i]
+        scale = scale_maps[i]
         frame = raw[i]
         valid = np.isfinite(frame)
         if static_mask is not None:
@@ -99,6 +142,27 @@ def prepare_decam_frames(residuals, filter_sigma=2.2, clip_sigma=8.0, mask_sigma
         inv_var = np.where(valid, 1.0 / scale ** 2, 0.0)
         numerator[i] = mf.separable_convolve2d(weighted_flux, kernel)
         inverse_variance[i] = mf.separable_convolve2d(inv_var, kernel_sq)
+    # Noise-correlation calibration: reprojection interpolation correlates
+    # noise spatially, so the independent-pixel variance underestimates the
+    # noise of the kernel-convolved sum by a factor ~2x. Measure the realized
+    # z-inflation on random noise samples and rescale inverse variances so
+    # that z is a true sigma. Robust MAD-based std resists CR contamination.
+    rng = np.random.default_rng(1234)
+    for i in range(nt):
+        zs = []
+        for trial in range(200):
+            x = rng.uniform(nx * 0.2, nx * 0.8)
+            y = rng.uniform(ny * 0.2, ny * 0.8)
+            n = bilinear_sample(numerator[i], x, y)
+            v = bilinear_sample(inverse_variance[i], x, y)
+            if v > 0 and np.isfinite(n):
+                zs.append(n / np.sqrt(v))
+        zs = np.array(zs)
+        if len(zs) > 50:
+            mad = np.median(np.abs(zs - np.median(zs))) * 1.4826
+            factor = max(mad, 1.0)
+            inverse_variance[i] *= factor ** 2
+            scale_frames[i] *= factor
     return (
         np.ascontiguousarray(numerator),
         np.ascontiguousarray(inverse_variance),

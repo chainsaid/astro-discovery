@@ -108,7 +108,7 @@ def noise_map(frame, block=64, clip=3.0):
 
 
 
-def prepare_decam_frames(residuals, filter_sigma=2.2, clip_sigma=8.0, mask_sigma=20.0, static_mask=None):
+def prepare_decam_frames(residuals, filter_sigma=2.2, clip_sigma=8.0, mask_sigma=20.0, static_mask=None, min_coverage=4):
     """DECam analog of prepare_matched_filter_frames without pilot.clean.
 
     Frames arrive static-sky subtracted and exposure-time scaled. Noise is
@@ -149,7 +149,8 @@ def prepare_decam_frames(residuals, filter_sigma=2.2, clip_sigma=8.0, mask_sigma
     for i in range(nt):
         scale = scale_maps[i]
         frame = raw[i]
-        valid = np.isfinite(frame) & ~((coverage == 1) & (frame == 0.0))
+        valid = (np.isfinite(frame) & (coverage >= min_coverage)
+                 & ~((coverage == 1) & (frame == 0.0)))
         if static_mask is not None:
             valid &= static_mask
         valid &= np.isfinite(scale)

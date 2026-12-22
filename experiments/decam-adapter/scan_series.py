@@ -139,14 +139,17 @@ def prepare_decam_frames(residuals, filter_sigma=2.2, clip_sigma=8.0, mask_sigma
     from scipy.ndimage import binary_erosion
     erode_iter = int(np.ceil(3 * filter_sigma))
     frame_weights = np.ones(nt)
-    # Single-coverage pixels carry no information: their residual is exactly
-    # zero by construction (self minus median-of-one), yet would contribute
-    # inverse-variance weight and count toward scan coverage requirements.
+    # Self-subtracted pixels carry no information: when the sky reference was
+    # built from the same frame set, a single-coverage pixel's residual is
+    # exactly zero by construction (self minus median-of-one). Exact zero at
+    # single coverage is mathematically certain self-subtraction; a NONZERO
+    # single-coverage residual is real data (its reference came from other
+    # frames, e.g. window scans on a full-series cube).
     coverage = np.isfinite(raw).sum(axis=0)
     for i in range(nt):
         scale = scale_maps[i]
         frame = raw[i]
-        valid = np.isfinite(frame) & (coverage >= 2)
+        valid = np.isfinite(frame) & ~((coverage == 1) & (frame == 0.0))
         if static_mask is not None:
             valid &= static_mask
         valid &= np.isfinite(scale)

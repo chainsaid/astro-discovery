@@ -40,7 +40,12 @@ def main(series):
     # missed all of them. Empirically, masking pixels above ~6 noise-sigmas
     # of static flux, dilated by 8px (the dipole wander radius), covers all
     # artifact hits at <1% pixel cost.
-    noise0 = float(np.nanmedian(np.abs(residuals[0][np.isfinite(residuals[0])])) / 0.6745)
+    # Exact-zero residuals (median coincidence / single-coverage self-subtraction)
+    # must not dominate the noise estimate: they zero it and the static mask
+    # then eats ordinary sky. Exclude zeros and floor the scale.
+    r0 = residuals[0][np.isfinite(residuals[0])]
+    r0 = r0[r0 != 0.0]
+    noise0 = max(float(np.nanmedian(np.abs(r0)) / 0.6745), 1e-3) if len(r0) else 0.1
     static = static_source_mask(cube, noise0, threshold_noise=6.0, dilate=8)
     print(f"loaded {residuals.shape}, static mask {100 * (1 - static.mean()):.1f}%", flush=True)
     num, ivar, w, scales = prepare_decam_frames(residuals, static_mask=static)

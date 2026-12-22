@@ -49,10 +49,19 @@ def main(series):
     print(f"scan {dt:.0f}s", flush=True)
     np.savez(series / "scan-results.npz", red=red, vxf=vxf, vyf=vyf, tau=tau)
     # dedupe hits above threshold; keep modest count for triage
+    # Noise-adaptive hit threshold: a fixed cutoff is inconsistent with the
+    # scan statistic's ceiling (zcap*sqrt(nuse) — a 3-frame track at zcap 3
+    # cannot reach 6.0 at all) and meaningless when noise saturates. Threshold
+    # at the 99.9th percentile of valid rows plus margin, floored at 5.0: in a
+    # saturated scan few or no hits pass, correctly reflecting zero detection
+    # power; in a clean scan real movers stand out.
+    valid_rows = red[np.isfinite(red[:, 0]), 0]
+    threshold = max(5.0, float(np.quantile(valid_rows, 0.999)) + 0.75) if len(valid_rows) else 6.0
+    print(f"hit threshold {threshold:.2f} (noise q999 {float(np.quantile(valid_rows, 0.999)):.2f})", flush=True)
     order = np.argsort(-red[:, 0])
     hits = []
     for oi in order:
-        if red[oi][0] < 6.0 or len(hits) >= 100:
+        if red[oi][0] < threshold or len(hits) >= 100:
             break
         x, y = red[oi][4], red[oi][5]
         if any(np.hypot(x - h["x"], y - h["y"]) < 8 and abs(vxf[oi] - h["vx"]) < 30

@@ -1,0 +1,71 @@
+"""Triage scan hits: convert pixel positions to sky coordinates, crossmatch
+against SkyBoT known objects, classify each hit as KNOWN (positive control)
+or UNKNOWN (discovery lead)."""
+import json
+import sys
+from pathlib import Path
+
+import numpy as np
+from astropy.time import Time
+from astropy.wcs import WCS
+from astropy.io.fits import Header
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from check_skybot import skybot_cone
+
+
+def load_wcs(meta):
+    hdr = {}
+    for k, v in meta["wcs_header"].items():
+        try:
+            hdr[k] = str(v)[:68] if isinstance(v, str) else v
+        except Exception:
+            pass
+    h = Header()
+    for k, v in hdr.items():
+        try:
+            h[k] = v
+        except Exception:
+            pass
+    return WCS(h)
+
+
+def hit_sky_positions(hit, metas, tau, ref_jd):
+    """A scan hit gives position (x,y) at the reference epoch in the cube
+    reference grid (ep0 WCS). Convert to sky at reference epoch."""
+    meta0 = metas[0]
+    w = load_wcs(meta0)
+    ox, oy = meta0["cutout_origin_in_ccd"]
+    ra, dec = w.all_pix2world(ox + hit["x"], oy + hit["y"], 0)
+    return float(ra), float(dec)
+
+
+def triage(hits_file, series_dir, match_radius_arcsec=60):
+    series_dir = Path(series_dir)
+    scan = json.loads(Path(hits_file).read_text())
+    metas = [json.loads(p.read_text()) for p in sorted(series_dir.glob("cutout-*.json"))]
+    rows = []
+    for hit in scan["hits"]:
+        ra, dec = hit_sky_positions(hit, metas, None, None)
+        jds = [Time(mm["date_obs"].replace(" ", "T")[:19], format="isot").jd for mm in metas]
+        t0 = Time(float(np.median(jds)), format="jd")
+        data = skybot_cone(ra, dec, t0.jd, match_radius_arcsec)
+        matches = []
+        for m in (data or []):
+            matches.append({"name": m["Name"], "vmag": m["VMag (mag)"],
+                            "class": m["Class"], "dist_arcsec": float(m["d (arcsec)"])})
+        hit2 = dict(hit)
+        hit2["ra"] = ra
+        hit2["dec"] = dec
+        hit2["skybot_matches"] = matches
+        hit2["verdict"] = "KNOWN" if matches else "UNKNOWN"
+        rows.append(hit2)
+    return rows
+
+
+if __name__ == "__main__":
+    rows = triage(sys.argv[1], sys.argv[2])
+    for r in rows:
+        ms = ", ".join(f"{m['name']}(V{m['vmag']},{m['dist_arcsec']:.0f}as)" for m in r["skybot_matches"])
+        print(f"{r['verdict']}: robust {r['snr']:.1f} v({r['vx']:.0f},{r['vy']:.0f}) "
+              f"ra {r['ra']:.5f} dec {r['dec']:.5f} {ms}")

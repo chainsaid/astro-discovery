@@ -77,7 +77,7 @@ def noise_map(frame, block=64, clip=3.0):
     for by in range(nby):
         for bx in range(nbx):
             sub = frame[by * block:(by + 1) * block, bx * block:(bx + 1) * block]
-            sub = sub[np.isfinite(sub)]
+            sub = sub[np.isfinite(sub) & (sub != 0.0)]
             if len(sub) < 100:
                 continue
             med = np.median(sub)
@@ -122,7 +122,9 @@ def prepare_decam_frames(residuals, filter_sigma=2.2, clip_sigma=8.0, mask_sigma
     for i in range(nt):
         scale_maps[i] = noise_map(raw[i])
         r = raw[i][core]
-        r = r[np.isfinite(r)]
+        # exclude exact zeros: single-coverage pixels subtract to exactly zero
+        # and would otherwise zero the noise-scale measurement
+        r = r[np.isfinite(r) & (r != 0.0)]
         scale_frames[i] = max(float(np.median(np.abs(r - np.median(r))) * 1.4826), 1e-12)
     numerator = np.empty_like(raw)
     inverse_variance = np.empty_like(raw)
@@ -132,7 +134,7 @@ def prepare_decam_frames(residuals, filter_sigma=2.2, clip_sigma=8.0, mask_sigma
     for i in range(nt):
         scale = scale_maps[i]
         frame = raw[i]
-        valid = np.isfinite(frame)
+        valid = np.isfinite(frame) & (frame != 0.0)
         if static_mask is not None:
             valid &= static_mask
         if mask_sigma > 0:

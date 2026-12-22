@@ -45,6 +45,7 @@ def main():
     ap.add_argument("--filter", default=None, help="restrict to one filter letter, e.g. i")
     ap.add_argument("--night", default=None, help="restrict to exposures of one night YYYY-MM-DD (dense intra-night series)")
     ap.add_argument("--out", type=Path, default=Path("series"))
+    ap.add_argument("--full-ccd", action="store_true", help="extract the entire covering CCD instead of a cutout window")
     ap.add_argument("--shard", type=int, default=0)
     ap.add_argument("--shards", type=int, default=1)
     args = ap.parse_args()
@@ -118,7 +119,10 @@ def main():
                 if hdu is None:
                     print("  no covering HDU found in file", flush=True)
                     continue
-                got = extract_cutout(hdu.data, x, y, args.size)
+                if args.full_ccd:
+                    got = (hdu.data.astype(np.float32), (0, 0))
+                else:
+                    got = extract_cutout(hdu.data, x, y, args.size)
                 if got is None:
                     print(f"  too close to CCD edge ({hdu.name} x={x:.0f} y={y:.0f})", flush=True)
                     continue

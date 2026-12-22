@@ -1,0 +1,69 @@
+"""End-to-end dense-night pipeline: build cube -> dual-grid scan -> skybot triage.
+Usage: python night_pipeline.py <series_dir>"""
+import sys, time, json, subprocess
+from pathlib import Path
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from scan_series import load_series, frame_times_days, prepare_decam_frames, static_source_mask
+from scan_robust import scan_robust_gpu
+from validate_window import make_grid
+
+
+def main(series):
+    series = Path(series)
+    metas = [json.loads(p.read_text()) for p in sorted(series.glob("cutout-*.json"))]
+    json.dump(metas, open(series / "series-index.json", "w"))
+    print(f"{len(metas)} frames", flush=True)
+    if not (series / "residual-cube.npz").exists():
+        r = subprocess.run([sys.executable, "build_residual_cube.py", str(series)],
+                           capture_output=True, text=True)
+        print("cube built", r.stdout[-150:], flush=True)
+    residuals, metas, band = load_series(series)
+    cube_data = np.load(series / "residual-cube.npz")
+    cube = cube_data["cube"] if "cube" in cube_data else np.nanmedian(residuals, axis=0)
+    tau, ref = frame_times_days(metas)
+    static = static_source_mask(cube, 0.2, dilate=10)
+    print(f"loaded {residuals.shape}, static mask {100 * (1 - static.mean()):.1f}%", flush=True)
+    num, ivar, w, scales = prepare_decam_frames(residuals, static_mask=static)
+    print("noise scales:", np.round(scales, 3).tolist(), flush=True)
+    slow_x, slow_y = make_grid(-40, 40, -40, 40, 0.5)
+    fast_x, fast_y = make_grid(-5000, 5000, -1500, 1500, 30.0)
+    vxf = np.concatenate([slow_x, fast_x])
+    vyf = np.concatenate([slow_y, fast_y])
+    print(f"grid {len(vxf)} vectors", flush=True)
+    t0 = time.time()
+    red = scan_robust_gpu(num, ivar, w, tau, vxf, vyf, margin=8, min_frames=3, zcap=5.0)
+    dt = time.time() - t0
+    print(f"scan {dt:.0f}s", flush=True)
+    np.savez(series / "scan-results.npz", red=red, vxf=vxf, vyf=vyf, tau=tau)
+    # dedupe hits above threshold; keep modest count for triage
+    order = np.argsort(-red[:, 0])
+    hits = []
+    for oi in order:
+        if red[oi][0] < 6.0 or len(hits) >= 100:
+            break
+        x, y = red[oi][4], red[oi][5]
+        if any(np.hypot(x - h["x"], y - h["y"]) < 8 and abs(vxf[oi] - h["vx"]) < 30
+               and abs(vyf[oi] - h["vy"]) < 30 for h in hits):
+            continue
+        hits.append({"snr": float(red[oi][0]), "x": float(x), "y": float(y),
+                     "vx": float(vxf[oi]), "vy": float(vyf[oi])})
+    (series / "scan-hits.json").write_text(json.dumps({"hits": hits, "scan_seconds": dt}, indent=1))
+    print(f"{len(hits)} hits above 6.0", flush=True)
+    # triage against skybot
+    from triage_hits import triage
+    rows = triage(series / "scan-hits.json", series)
+    known = [r for r in rows if r["verdict"] == "KNOWN"]
+    unknown = [r for r in rows if r["verdict"] == "UNKNOWN"]
+    print(f"triaged: {len(known)} KNOWN, {len(unknown)} UNKNOWN", flush=True)
+    for r in rows[:20]:
+        ms = ",".join(m["name"] for m in r["skybot_matches"])
+        print(f"  {r['verdict']} robust {r['snr']:.1f} v({r['vx']:.0f},{r['vy']:.0f}) "
+              f"ra {r['ra']:.4f} dec {r['dec']:.4f} {ms}", flush=True)
+    (series / "triage-results.json").write_text(json.dumps(rows, indent=1))
+    print("PIPELINE DONE", flush=True)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1] if len(sys.argv) > 1 else Path.home() / "big-121020-ccd")

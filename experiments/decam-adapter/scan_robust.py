@@ -84,7 +84,7 @@ extern "C" __global__ void scan_robust_zcap(
 '''
 
 
-def scan_robust_gpu(numerator, inverse_variance, weights, tau, vxs, vys, margin, zcap=5.0, min_frames=3, chunk_size=128):
+def scan_robust_gpu(numerator, inverse_variance, weights, tau, vxs, vys, margin, zcap=5.0, min_frames=3, chunk_size=24):
     """GPU drop-worst-frame scan. Returns (nv, npix, 4): robust snr, full snr,
     worst-frame deviation, coverage — per velocity per pixel."""
     import sys
@@ -123,7 +123,9 @@ def scan_robust_gpu(numerator, inverse_variance, weights, tau, vxs, vys, margin,
                 np.int32(nt), np.int32(ny), np.int32(nx), np.int32(nvc), np.int32(margin), np.int32(min_frames),
                 np.float32(required), np.float32(total_weight), np.float32(zcap), out_gpu))
         robust = out_gpu[:, :, 0]
-        best = cp.nanargmax(robust, axis=1)
+        # nan rows must never win the argmax: treat them as missing
+        robust = cp.where(cp.isnan(robust), cp.float32(-1e30), robust)
+        best = cp.argmax(robust, axis=1)
         idx = cp.arange(nvc)
         rows = cp.asnumpy(out_gpu[idx, best, :])
         pix = cp.asnumpy(best).astype(np.int64)

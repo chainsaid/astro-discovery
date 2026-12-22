@@ -21,6 +21,12 @@ def render(series_dir, x, y, vx, vy, out_path, half=14, vmax=30):
     import json
     from astropy.time import Time
     metas = [json.loads(p.read_text()) for p in sorted(Path(series_dir).glob("cutout-*.json"))]
+    # The cube builder keeps a single filter; mixed-filter sidecars would
+    # mis-time the propagation. Match the dominant filter.
+    if metas:
+        from collections import Counter
+        dominant = Counter(str(m.get("filter", ""))[0] for m in metas).most_common(1)[0][0]
+        metas = [m for m in metas if str(m.get("filter", ""))[0] == dominant]
     jds = None
     if metas:
         jds = [Time(m["date_obs"].replace(" ", "T")[:19], format="isot").jd for m in metas]
@@ -51,7 +57,7 @@ def render(series_dir, x, y, vx, vy, out_path, half=14, vmax=30):
             ax.axis("off")
             continue
         patch = img[yi - half:yi + half + 1, xi - half:xi + half + 1].astype(float)
-        med = np.median(patch)
+        med = np.nanmedian(patch)
         ax.imshow(patch - med, origin="lower", cmap="gray", vmin=-vmax / 6, vmax=vmax, interpolation="nearest")
         ax.set_title(f"f{fi}", fontsize=9)
         ax.axvline(half, color="r", lw=0.3, alpha=0.5)

@@ -158,6 +158,23 @@ def main():
             cached = json.loads(meta_path.read_text())
             req = [round(args.ra, 6), round(args.dec, 6), int(args.size)]
             if cached.get("request") == req and bool(cached.get("full_ccd")) == bool(args.full_ccd):
+                lock_path = args.out / "series-ccd-lock.json"
+                if args.full_ccd and lock_path.exists():
+                    try:
+                        lockd = json.loads(lock_path.read_text())
+                        if abs(float(lockd.get("ra", args.ra)) - args.ra) < 0.05 and abs(float(lockd.get("dec", args.dec)) - args.dec) < 0.05:
+                            lk = lockd.get("hdu")
+                            if lk and cached.get("hdu") != lk:
+                                print(f"cached frame on {cached.get('hdu')} but series locked to {lk}, dropping:", out.name, flush=True)
+                                out.unlink(missing_ok=True)
+                                meta_path.unlink(missing_ok=True)
+                                for stale in ("residual-cube.npz", "scan-results.npz", "scan-hits.json",
+                                              "triage-results.json", "series-index.json"):
+                                    (args.out / stale).unlink(missing_ok=True)
+                                # fall through to refetch: the same exposure
+                                # yields the locked chip on re-extraction
+                    except Exception:
+                        pass
                 series.append(cached)
                 print("cached:", out.name, flush=True)
                 continue
@@ -214,19 +231,41 @@ def main():
                 if args.full_ccd:
                     # CCD-consistency lock: frames extracted from different mosaic
                     # CCDs cover different sky and cannot be stacked into one
-                    # series. Lock the series to the first frame's CCD.
+                    # series. Lock the series to the first frame's CCD and — rather
+                    # than skipping exposures whose nearest chip differs — extract
+                    # the locked chip from every mosaic: it exists in each one and
+                    # keeps covering the same sky no matter where the target drifts.
                     lock_path = args.out / "series-ccd-lock.json"
                     lock = None
                     if lock_path.exists():
                         try:
-                            lock = json.loads(lock_path.read_text()).get("hdu")
+                            lockd = json.loads(lock_path.read_text())
+                            # a lock from a different pointing must not block a new
+                            # series in the same directory
+                            if abs(float(lockd.get("ra", args.ra)) - args.ra) < 0.05 and abs(float(lockd.get("dec", args.dec)) - args.dec) < 0.05:
+                                lock = lockd.get("hdu")
+                            else:
+                                lock_path.unlink(missing_ok=True)
                         except Exception:
                             lock = None
                     if lock is None:
-                        lock_path.write_text(json.dumps({"hdu": hdu.name}))
+                        lock_path.write_text(json.dumps({"hdu": hdu.name, "ra": round(args.ra, 6), "dec": round(args.dec, 6)}))
                     elif hdu.name != lock:
-                        print(f"  skipping {hdu.name}: series locked to {lock}", flush=True)
-                        continue
+                        named = None
+                        for cand in hdul:
+                            if cand.header.get("NAXIS") == 2 and cand.name == lock:
+                                named = cand
+                                break
+                        if named is None:
+                            print(f"  locked chip {lock} absent in mosaic, skipping", flush=True)
+                            continue
+                        try:
+                            w = WCS(named.header)
+                            cx, cy = w.all_world2pix(args.ra, args.dec, 0)
+                            hdu, x, y = named, float(cx), float(cy)
+                        except Exception:
+                            print(f"  locked chip {lock} WCS failed, skipping", flush=True)
+                            continue
                 if args.full_ccd:
                     got = (hdu.data.astype(np.float32), (0, 0))
                 else:

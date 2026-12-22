@@ -36,6 +36,21 @@ def load_series(series_dir):
     cube_data = np.load(series_dir / "residual-cube.npz")
     residuals = cube_data["residuals"]
     index = json.loads((series_dir / "series-index.json").read_text())
+    if "epochs" in cube_data:
+        # The cube builder may drop non-overlapping epochs: align metadata to
+        # the frames that actually survived, in cube order. Without this the
+        # scan timestamps belong to the wrong frames.
+        kept = [str(e) for e in cube_data["epochs"]]
+        by_obs = {}
+        for m in index:
+            by_obs.setdefault(m["date_obs"][:19], m)
+        missing = [e for e in kept if e not in by_obs]
+        if missing:
+            raise RuntimeError(f"cube epochs missing from series-index: {missing}")
+        metas = [by_obs[e] for e in kept]
+        band = metas[0]["filter"] if metas else "?"
+        return residuals, metas, band
+    index = json.loads((series_dir / "series-index.json").read_text())
     from collections import Counter
     band = Counter(m["filter"] for m in index).most_common(1)[0][0]
     metas = [m for m in index if m["filter"] == band]

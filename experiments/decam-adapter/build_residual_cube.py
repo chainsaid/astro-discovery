@@ -145,7 +145,8 @@ def main():
         r = r[np.isfinite(r)]
         mad = np.median(np.abs(r - np.median(r))) * 1.4826
         print(f"epoch {i} {meta['date_obs'][:10]} {meta['filter']}: residual MAD-std {mad:.2f} ADU (sky sigma {meta['skysigma']:.1f})")
-    np.savez_compressed(out, residuals=residuals, cube=cube, valid_mask=valid)
+    np.savez_compressed(out, residuals=residuals, cube=cube, valid_mask=valid,
+                      epochs=np.array([m["date_obs"][:19] for m in metas]))
     print("wrote", out)
 
 

@@ -119,8 +119,10 @@ def triage(hits_file, series_dir, match_radius_arcsec=60):
         lookup_failed = raw_failed
         hit2["static_flux"] = static_aperture_flux(series_dir, hit["x"], hit["y"])
         on_static = hit2["static_flux"] is not None and hit2["static_flux"] > STATIC_FLUX_VETO
+        # The static veto is independent of the catalog lookup: an artifact
+        # is an artifact whether or not SkyBoT answered.
         if on_static and not matches:
-            hit2["verdict"] = "STATIC_ARTIFACT" if not lookup_failed else "UNCHECKED"
+            hit2["verdict"] = "STATIC_ARTIFACT"
         else:
             hit2["verdict"] = "KNOWN" if matches else ("UNCHECKED" if lookup_failed else "UNKNOWN")
         rows.append(hit2)

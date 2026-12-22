@@ -95,6 +95,8 @@ def noise_map(frame, block=64, clip=3.0):
     if not finite.any():
         return np.full_like(frame, 1.0)
     global_med = np.nanmedian(grid)
+    if not np.isfinite(global_med):
+        global_med = 1.0
     grid[~finite] = global_med
     from scipy.ndimage import zoom
     out = zoom(grid, (ny / nby, nx / nbx), order=1)[:ny, :nx]
@@ -130,6 +132,12 @@ def prepare_decam_frames(residuals, filter_sigma=2.2, clip_sigma=8.0, mask_sigma
     inverse_variance = np.empty_like(raw)
     kernel = mf.gaussian_kernel1d(filter_sigma)
     kernel_sq = kernel ** 2
+    # Erode validity by the kernel radius: the convolution spreads valid flux
+    # into invalid regions, so pixels within ~kernel width of a hole inherit
+    # partial data with broken noise statistics (coverage-edge artifacts
+    # dominate scan output otherwise).
+    from scipy.ndimage import binary_erosion
+    erode_iter = int(np.ceil(3 * filter_sigma))
     frame_weights = np.ones(nt)
     for i in range(nt):
         scale = scale_maps[i]
@@ -137,6 +145,8 @@ def prepare_decam_frames(residuals, filter_sigma=2.2, clip_sigma=8.0, mask_sigma
         valid = np.isfinite(frame) & (frame != 0.0)
         if static_mask is not None:
             valid &= static_mask
+        valid &= np.isfinite(scale)
+        valid = binary_erosion(valid, iterations=erode_iter)
         if mask_sigma > 0:
             valid &= np.abs(frame) < mask_sigma * scale
         clipped = np.clip(frame, -clip_sigma * scale, clip_sigma * scale)

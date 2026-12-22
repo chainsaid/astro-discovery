@@ -84,7 +84,7 @@ extern "C" __global__ void scan_robust_zcap(
 '''
 
 
-def scan_robust_gpu(numerator, inverse_variance, weights, tau, vxs, vys, margin, zcap=5.0, min_frames=3, chunk_size=24):
+def scan_robust_gpu(numerator, inverse_variance, weights, tau, vxs, vys, margin, zcap=5.0, min_frames=3, chunk_size=24, coverage_frac=None):
     """GPU drop-worst-frame scan. Returns (nv, npix, 4): robust snr, full snr,
     worst-frame deviation, coverage — per velocity per pixel."""
     import sys
@@ -105,7 +105,12 @@ def scan_robust_gpu(numerator, inverse_variance, weights, tau, vxs, vys, margin,
     height = ny - 2 * margin
     npix = width * height
     total_weight = float(np.sum(weights))
-    required = float(0.9 * total_weight)
+    if coverage_frac is None:
+        # default: require only the min_frames lightest frames' weight —
+        # in scanning-survey data few positions have all-frame coverage
+        sw = float(np.sort(weights)[::-1][min(min_frames, len(weights)) - 1])
+        coverage_frac = max(0.3, min_frames / max(len(weights), 1) * 0.85)
+    required = float(coverage_frac * total_weight)
     threads = 128
     blocks_x = int(np.ceil(npix / threads))
     # per-velocity best-pixel reduction happens on GPU per chunk to keep

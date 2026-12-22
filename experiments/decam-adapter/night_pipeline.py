@@ -28,7 +28,7 @@ def main(series):
     num, ivar, w, scales = prepare_decam_frames(residuals, static_mask=static)
     print("noise scales:", np.round(scales, 3).tolist(), flush=True)
     slow_x, slow_y = make_grid(-40, 40, -40, 40, 0.5)
-    fast_x, fast_y = make_grid(-5000, 5000, -1500, 1500, 30.0)
+    fast_x, fast_y = make_grid(-8000, 8000, -2000, 2000, 35.0)
     vxf = np.concatenate([slow_x, fast_x])
     vyf = np.concatenate([slow_y, fast_y])
     print(f"grid {len(vxf)} vectors", flush=True)

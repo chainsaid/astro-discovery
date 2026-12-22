@@ -50,8 +50,18 @@ def triage(hits_file, series_dir, match_radius_arcsec=60):
         jds = [Time(mm["date_obs"].replace(" ", "T")[:19], format="isot").jd for mm in metas]
         t0 = Time(float(np.median(jds)), format="jd")
         data = skybot_cone(ra, dec, t0.jd, match_radius_arcsec)
+        # SkyBoT inconsistently returns a bare list or a wrapping dict; normalize.
+        if isinstance(data, dict):
+            for key in ("data", "objects", "results", "list"):
+                if isinstance(data.get(key), list):
+                    data = data[key]
+                    break
+            else:
+                data = []
         matches = []
         for m in (data or []):
+            if not isinstance(m, dict) or "Name" not in m:
+                continue
             matches.append({"name": m["Name"], "vmag": m["VMag (mag)"],
                             "class": m["Class"], "dist_arcsec": float(m["d (arcsec)"])})
         hit2 = dict(hit)

@@ -81,8 +81,12 @@ def main():
         name = str(r["archive_filename"]).split("/")[-1]
         stamp = str(r["file_dateobs"])[:19].replace(":", "").replace(" ", "T")
         out = args.out / f"cutout-{stamp}-{name.replace('.fits.fz', '')}.npz"
+        meta_path = args.out / out.name.replace(".npz", ".json")
+        if out.exists() and not meta_path.exists():
+            # Interrupted write: npz without its metadata is unusable.
+            out.unlink()
         if out.exists():
-            cached = json.loads((args.out / out.name.replace(".npz", ".json")).read_text())
+            cached = json.loads(meta_path.read_text())
             req = [round(args.ra, 6), round(args.dec, 6), int(args.size)]
             if cached.get("request") == req and bool(cached.get("full_ccd")) == bool(args.full_ccd):
                 series.append(cached)
@@ -116,6 +120,25 @@ def main():
                     if 0 <= cx < nx and 0 <= cy < ny:
                         hdu, x, y = cand, float(cx), float(cy)
                         break
+                if hdu is None and args.full_ccd:
+                    # Region-coverage frames need not contain the exact target:
+                    # full-CCD extraction is useful across the whole footprint,
+                    # so take the HDU whose center is nearest the target.
+                    best = None
+                    for cand in hdul:
+                        if cand.header.get("NAXIS") != 2:
+                            continue
+                        try:
+                            w = WCS(cand.header)
+                            nx, ny = int(cand.header["NAXIS1"]), int(cand.header["NAXIS2"])
+                            cx, cy = w.all_world2pix(args.ra, args.dec, 0)
+                            dist = max(abs(cx - nx / 2) - nx / 2, abs(cy - ny / 2) - ny / 2)
+                            if best is None or dist < best[0]:
+                                best = (dist, cand, float(cx), float(cy))
+                        except Exception:
+                            continue
+                    if best is not None:
+                        _, hdu, x, y = best
                 if hdu is None:
                     print("  no covering HDU found in file", flush=True)
                     continue

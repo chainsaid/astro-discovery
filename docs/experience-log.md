@@ -167,3 +167,15 @@ ZTF 确认扫描最初下载的是科学像(sciimg)而非差分像(scimrefdiffim
 20. **卷积渗漏污染覆盖边缘**：有效性掩膜必须先按核半径腐蚀再卷积——否则核把有效通量带进空洞边缘，那里的噪声统计完全破坏，扫描榜首全是这种边缘假象（曾出现假 10.2σ"命中"）。
 21. **巡天扫描数据的覆盖经济学**：全帧覆盖比例常常不到 10%（像素有 3+ 帧覆盖）；密度深度双优的猎场是凝视型序列，不是巡天扫描。选择猎场先查覆盖直方图再决定下载。
 22. **阳性对照要挑慢速已知天体**：快速主带天体过夜横穿出参考帧，median 位置出界就永远扫不到——这是几何盲区不是灵敏度问题。慢速目标（TNO 速度）无此问题。
+
+## Lesson 23: median subtraction is statistically degenerate at low coverage (round-7)
+
+With coverage 2-3 frames, the per-pixel median CANNOT reject artifacts: a cosmic ray or misalignment dipole in one frame becomes the median itself, so artifacts enter the sky reference and residuals across all frames. Measured on real window data: cov2-3 pixels have 90-93% beyond 3 sigma vs 0.5-1.3% at cov4+ (z-std 1.8-3.7 vs ~1.0). Fix: scan only coverage>=4 pixels. Cost in deep-field geometry: ~32% of area, but that area was noise-poisoned anyway.
+
+## Lesson 24: exact-zero residuals are mostly legitimate data (round-7)
+
+Median subtraction produces exact zeros whenever a frame coincides with the median (certain at odd coverage for the median frame). Blanket zero-exclusion cost 18.5% of valid coverage. The ONLY truly invalid exact zeros are coverage-1 self-subtractions — discriminate on (coverage==1 AND zero), not zero alone.
+
+## Lesson 25: scan-noise medians can saturate even when per-frame z is white (round-7)
+
+A scan can show median-of-maxima 7+ with 15-28% of rows above 8 even when per-frame z-std measures ~1.0. Per-frame spatial whiteness does NOT guarantee track-level gaussianity: heavy-tail artifacts (even at 1% per-frame rates) dominate sums over millions of pixel-positions × thousands of velocities. Diagnose at scan level with injection separation tests, not per-frame statistics alone. The zcap parameter is the lever on artifact-tail contributions; tuning must be injection-calibrated per data regime (nuse 4-8 multi-night windows are intrinsically weaker than 14-frame single nights).

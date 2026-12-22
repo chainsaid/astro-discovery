@@ -84,7 +84,7 @@ def main():
         if out.exists():
             cached = json.loads((args.out / out.name.replace(".npz", ".json")).read_text())
             req = [round(args.ra, 6), round(args.dec, 6), int(args.size)]
-            if cached.get("request") == req:
+            if cached.get("request") == req and bool(cached.get("full_ccd")) == bool(args.full_ccd):
                 series.append(cached)
                 print("cached:", out.name, flush=True)
                 continue
@@ -136,6 +136,7 @@ def main():
                     "hdu": hdu.name,
                     "xy_in_ccd": [x, y],
                     "cutout_origin_in_ccd": [x0, y0],
+                    "full_ccd": bool(args.full_ccd),
                     "skybrite": float(hdu.header.get("SKYBRITE", np.nan)),
                     "skysigma": float(hdu.header.get("SKYSIGMA", np.nan)),
                     "fwhm_px": float(hdu.header.get("FWHM", np.nan)),

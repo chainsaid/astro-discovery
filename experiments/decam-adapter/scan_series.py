@@ -172,6 +172,9 @@ def prepare_decam_frames(residuals, filter_sigma=2.2, clip_sigma=8.0, mask_sigma
     # noise of the kernel-convolved sum by a factor ~2x. Measure the realized
     # z-inflation on random noise samples and rescale inverse variances so
     # that z is a true sigma. Robust MAD-based std resists CR contamination.
+    # Rejected frames must not contribute to ANY scan path: zeroing their
+    # inverse variance makes every kernel skip them (iv_frame > 0 test).
+    inverse_variance[frame_weights == 0.0] = 0.0
     rng = np.random.default_rng(1234)
     for i in range(nt):
         zs = []

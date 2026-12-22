@@ -24,7 +24,7 @@ def top_rows(red, vxf, vyf, n=4):
 
 
 def run(series, date_min, date_max, inject=None, step=0.4, vxrange=40, vyrange=20):
-    residuals, cube, metas, band = load_window(series, date_min, date_max)
+    residuals, cube, metas, band, all_residuals = load_window(series, date_min, date_max)
     tau, ref = window_tau(metas)
     print(f"window {date_min}..{date_max}: {residuals.shape[0]} frames ({band}), tau {np.round(tau, 2)}")
     if inject:
@@ -37,7 +37,7 @@ def run(series, date_min, date_max, inject=None, step=0.4, vxrange=40, vyrange=2
             amp = flux / (2 * np.pi * sigma ** 2)
             res2[i] = res2[i] + amp * np.exp(-((xx - cx) ** 2 + (yy - cy) ** 2) / (2 * sigma ** 2))
         residuals = res2
-    (num, ivar, w, scales), mask = prepare_window(residuals, cube)
+    (num, ivar, w, scales), mask = prepare_window(residuals, cube, all_residuals)
     print("noise scales:", np.round(scales, 3).tolist(), f"mask {100*(1-mask.mean()):.1f}%")
     vxf, vyf = make_grid(-vxrange, vxrange, -vyrange, vyrange, step)
     print(f"grid {len(vxf)} vectors")

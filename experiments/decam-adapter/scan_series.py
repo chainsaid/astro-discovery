@@ -139,10 +139,14 @@ def prepare_decam_frames(residuals, filter_sigma=2.2, clip_sigma=8.0, mask_sigma
     from scipy.ndimage import binary_erosion
     erode_iter = int(np.ceil(3 * filter_sigma))
     frame_weights = np.ones(nt)
+    # Single-coverage pixels carry no information: their residual is exactly
+    # zero by construction (self minus median-of-one), yet would contribute
+    # inverse-variance weight and count toward scan coverage requirements.
+    coverage = np.isfinite(raw).sum(axis=0)
     for i in range(nt):
         scale = scale_maps[i]
         frame = raw[i]
-        valid = np.isfinite(frame)
+        valid = np.isfinite(frame) & (coverage >= 2)
         if static_mask is not None:
             valid &= static_mask
         valid &= np.isfinite(scale)

@@ -41,7 +41,9 @@ def census():
         night = str(r["file_dateobs"])[:10]
         filt = str(r["filter"])[0]
         if filt in BANDS:
-            nights[(night, filt)].add(str(r["archive_filename"]).split("/")[-1])
+            # Dedupe by exposure timestamp: reprocessed versions of one
+            # exposure share its dateobs but get distinct archive filenames.
+            nights[(night, filt)].add(str(r["file_dateobs"])[:19])
     ranked = sorted(((k[0], k[1], len(v)) for k, v in nights.items()), key=lambda t: -t[2])
     return [(n, f, c) for n, f, c in ranked if c >= MIN_EXPOSURES]
 
@@ -65,9 +67,10 @@ def main():
         if have < min(count, 10):
             print(f"fetching {key}...", flush=True)
             cmd = [
-                sys.executable if False else "/home/ubuntu/venvs/decatenv/bin/python",
+                sys.executable,
                 "fetch_cutout_series.py", str(RA), str(DEC),
                 "--night", night, "--filter", filt, "--epochs", "20",
+                "--min-exptime", "20",
                 "--full-ccd", "--size", "512", "--out", str(edir),
             ]
             r = subprocess.run(cmd, capture_output=True, text=True, cwd=Path(__file__).parent)

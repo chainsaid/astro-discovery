@@ -91,16 +91,25 @@ def main():
     # Purge stale cutouts from runs with different extraction mode: the night
     # pipeline scans every sidecar in the directory, so mixing full-CCD and
     # small-cutout epochs corrupts the cube.
-    for meta in args.out.glob("cutout-*.json"):
-        try:
-            cached_mode = bool(json.loads(meta.read_text()).get("full_ccd"))
-        except Exception:
-            cached_mode = None
-        if cached_mode != bool(args.full_ccd):
-            npz = meta.with_suffix(".npz")
-            meta.unlink(missing_ok=True)
-            npz.unlink(missing_ok=True)
-            print(f"purged stale cutout {meta.name}", flush=True)
+    if chosen:
+        purged = False
+        for meta in args.out.glob("cutout-*.json"):
+            try:
+                cached_mode = bool(json.loads(meta.read_text()).get("full_ccd"))
+            except Exception:
+                cached_mode = None
+            if cached_mode != bool(args.full_ccd):
+                npz = meta.with_suffix(".npz")
+                meta.unlink(missing_ok=True)
+                npz.unlink(missing_ok=True)
+                purged = True
+                print(f"purged stale cutout {meta.name}", flush=True)
+        if purged:
+            # Series composition changed: derived cubes and scan products are
+            # stale regardless of frame-count coincidences.
+            for stale in ("residual-cube.npz", "scan-results.npz", "scan-hits.json",
+                          "triage-results.json", "series-index.json"):
+                (args.out / stale).unlink(missing_ok=True)
 
 
     series = []

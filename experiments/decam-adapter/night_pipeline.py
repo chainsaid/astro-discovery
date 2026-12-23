@@ -32,7 +32,10 @@ def main(series):
         try:
             with np.load(cube_path) as z:
                 stale = z["residuals"].shape[0] != n_band
-        except Exception:
+        except Exception as exc:
+            import zipfile
+            if not isinstance(exc, (zipfile.BadZipFile, KeyError, ValueError, EOFError)):
+                raise  # permission/IO errors are transient — never delete a valid cube
             # truncated write (killed mid-save): a corrupt cube is no cube
             cube_path.unlink(missing_ok=True)
             stale = True

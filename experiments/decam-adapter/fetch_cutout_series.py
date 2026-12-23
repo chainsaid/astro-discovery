@@ -47,6 +47,8 @@ def main():
     ap.add_argument("--night", default=None, help="restrict to exposures of one night YYYY-MM-DD (dense intra-night series)")
     ap.add_argument("--out", type=Path, default=Path("series"))
     ap.add_argument("--full-ccd", action="store_true", help="extract the entire covering CCD instead of a cutout window")
+    ap.add_argument("--multi-ccd", action="store_true", help="extract EVERY science CCD into per-chip subdirectories (outdir/CHIPNAME/)")
+    ap.add_argument("--max-chip-dist", type=float, default=None, help="in multi-ccd mode keep only chips whose center is within this many degrees of the target")
     ap.add_argument("--shard", type=int, default=0)
     ap.add_argument("--shards", type=int, default=1)
     args = ap.parse_args()
@@ -56,7 +58,7 @@ def main():
     # Region query (not exact-point): full-CCD extraction makes every frame
     # valuable across its footprint, so select by region coverage and let the
     # nearest-CCD fallback handle frames whose covering CCD is off-center.
-    res = NOIRLab.query_region(coord, radius="0.35" if args.full_ccd else "0.001", hdu=True)
+    res = NOIRLab.query_region(coord, radius="0.35" if (args.full_ccd or args.multi_ccd) else "0.001", hdu=True)
     import datetime
     now = datetime.datetime.now(datetime.timezone.utc).isoformat()
     rows = [r for r in res if "_ooi_" in str(r["archive_filename"])
@@ -192,6 +194,58 @@ def main():
             continue
         try:
             with fits.open(tmp) as hdul:
+                if args.multi_ccd:
+                    # Mosaic mode: every science CCD becomes its own series in a
+                    # per-chip subdirectory. The single-CCD pipeline then treats
+                    # each chip dir as an ordinary series — no locking needed
+                    # because a chip always covers the same sky.
+                    wrote = 0
+                    for cand in hdul:
+                        if cand.header.get("NAXIS") != 2:
+                            continue
+                        if args.max_chip_dist is not None:
+                            try:
+                                cw = WCS(cand.header)
+                                cnra, cndec = cw.all_pix2world(int(cand.header["NAXIS1"]) / 2, int(cand.header["NAXIS2"]) / 2, 0)
+                                import math as _m
+                                ddra = (float(cnra) - args.ra) * _m.cos(_m.radians(args.dec))
+                                dddec = float(cndec) - args.dec
+                                if (ddra * ddra + dddec * dddec) ** 0.5 > args.max_chip_dist:
+                                    continue
+                            except Exception:
+                                continue
+                        chip = cand.name
+                        chipdir = args.out / chip
+                        chipdir.mkdir(exist_ok=True)
+                        cout = chipdir / out.name
+                        metaout = chipdir / out.name.replace(".npz", ".json")
+                        if cout.exists() and metaout.exists():
+                            continue
+                        data = cand.data.astype(np.float32)
+                        meta = {
+                            "request": [round(args.ra, 6), round(args.dec, 6), int(args.size)],
+                            "archive_filename": str(r["archive_filename"]),
+                            "date_obs": str(r["file_dateobs"]),
+                            "filter": str(r["filter"])[0],
+                            "exptime": float(r["exposure"]),
+                            "hdu": chip,
+                            "xy_in_ccd": [float("nan"), float("nan")],
+                            "cutout_origin_in_ccd": [0, 0],
+                            "full_ccd": True,
+                            "skybrite": float(cand.header.get("SKYBRITE", np.nan)),
+                            "skysigma": float(cand.header.get("SKYSIGMA", np.nan)),
+                            "fwhm_px": float(cand.header.get("FWHM", np.nan)),
+                            "md5": str(r["md5sum"]),
+                            "wcs_header": dict(cand.header),
+                        }
+                        np.savez_compressed(cout, cutout=data)
+                        metaout.write_text(json.dumps(meta, default=str))
+                        for stale in ("residual-cube.npz", "scan-results.npz", "scan-hits.json",
+                                      "triage-results.json"):
+                            (chipdir / stale).unlink(missing_ok=True)
+                        wrote += 1
+                    print(f"  mosaic: wrote {wrote} chips", flush=True)
+                    continue
                 # header-only scan: touching .data on every HDU decompresses
                 # all 60 CCDs (~2 GiB) per exposure. Shape and WCS are
                 # available from headers alone; only the covering CCD's pixels
@@ -305,8 +359,21 @@ def main():
         finally:
             tmp.unlink(missing_ok=True)
         time.sleep(5)  # throttle: IRSA lesson
-    (args.out / "series-index.json").write_text(json.dumps(series, indent=1, default=str))
-    print(f"series complete: {len(series)} epochs", flush=True)
+    if not args.multi_ccd:
+        (args.out / "series-index.json").write_text(json.dumps(series, indent=1, default=str))
+        print(f"series complete: {len(series)} epochs", flush=True)
+    else:
+        # per-chip series indexes
+        chips = {}
+        for cd in sorted(args.out.iterdir()):
+            if not cd.is_dir():
+                continue
+            idx = []
+            for mj in sorted(cd.glob("cutout-*.json")):
+                idx.append(json.loads(mj.read_text()))
+            if idx:
+                (cd / "series-index.json").write_text(json.dumps(idx, indent=1, default=str))
+        print("mosaic series complete", flush=True)
 
 
 if __name__ == "__main__":

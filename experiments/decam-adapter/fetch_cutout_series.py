@@ -95,10 +95,15 @@ def main():
     # pipeline scans every sidecar in the directory, so mixing full-CCD and
     # small-cutout epochs corrupts the cube.
     req = [round(args.ra, 6), round(args.dec, 6), int(args.size)]
-    if not chosen and not args.multi_ccd:
+    if not chosen:
         # No exposures in the requested mode: leftover cutouts of the opposite
         # mode would be scanned as if they were this series — remove them and
         # any derived products, and signal failure so drivers do not scan.
+        # (In multi-ccd mode the root-level cleanup is skipped — chip dirs are
+        # independent series — but an empty selection is still a failure.)
+        if args.multi_ccd:
+            print("no epochs selected for mosaic fetch", flush=True)
+            sys.exit(1)
         leftovers = []
         for meta in args.out.glob("cutout-*.json"):
             try:
@@ -406,9 +411,21 @@ def main():
                 m = json.loads(mj.read_text())
                 if args.night and str(m.get("date_obs", ""))[:10] != args.night:
                     continue
+                if args.filter and str(m.get("filter", ""))[:1] != args.filter[:1]:
+                    continue
                 idx.append(m)
             if idx:
-                (cd / "series-index.json").write_text(json.dumps(idx, indent=1, default=str))
+                cur = cd / "series-index.json"
+                prior = cur.read_text() if cur.exists() else ""
+                newtext = json.dumps(idx, indent=1, default=str)
+                if prior != newtext:
+                    cur.write_text(newtext)
+                    # index composition changed: the cube references specific
+                    # epochs and load_series rejects mismatches, so derived
+                    # products built from the old index are unusable
+                    for stale in ("residual-cube.npz", "scan-results.npz", "scan-hits.json",
+                                  "triage-results.json"):
+                        (cd / stale).unlink(missing_ok=True)
         print("mosaic series complete", flush=True)
 
 

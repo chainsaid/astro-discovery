@@ -95,7 +95,7 @@ def main():
     # pipeline scans every sidecar in the directory, so mixing full-CCD and
     # small-cutout epochs corrupts the cube.
     req = [round(args.ra, 6), round(args.dec, 6), int(args.size)]
-    if not chosen:
+    if not chosen and not args.multi_ccd:
         # No exposures in the requested mode: leftover cutouts of the opposite
         # mode would be scanned as if they were this series — remove them and
         # any derived products, and signal failure so drivers do not scan.
@@ -126,7 +126,7 @@ def main():
                 (args.out / stale).unlink(missing_ok=True)
             print("no epochs selected; cleared opposite-mode series", flush=True)
         sys.exit(1)
-    if chosen:
+    if chosen and not args.multi_ccd:
         purged = False
         for meta in args.out.glob("cutout-*.json"):
             try:
@@ -162,6 +162,10 @@ def main():
                 if other and other != args.night:
                     print(f"refusing mixed-night mosaic dir: {cd} has {other}, requested {args.night}", flush=True)
                     sys.exit(1)
+    # Orphaned partial downloads from killed runs: each retry uses a fresh
+    # pid-named tmp path, so without cleanup repeated truncations fill the disk.
+    for orphan in args.out.glob("bulk.*.fits.fz"):
+        orphan.unlink(missing_ok=True)
     series = []
     for r in chosen:
         name = str(r["archive_filename"]).split("/")[-1]

@@ -12,8 +12,15 @@ from validate_window import make_grid
 
 def main(series):
     series = Path(series)
-    metas = [json.loads(p.read_text()) for p in sorted(series.glob("cutout-*.json"))]
-    json.dump(metas, open(series / "series-index.json", "w"))
+    idx_path = series / "series-index.json"
+    if idx_path.exists():
+        # the fetcher's index is the series definition: night/band filtering
+        # decides membership, and rewriting it from a raw glob would re-admit
+        # frames the fetcher deliberately excluded
+        metas = json.loads(idx_path.read_text())
+    else:
+        metas = [json.loads(p.read_text()) for p in sorted(series.glob("cutout-*.json"))]
+        json.dump(metas, open(idx_path, "w"))
     print(f"{len(metas)} frames", flush=True)
     builder = Path(__file__).resolve().parent / "build_residual_cube.py"
     cube_path = series / "residual-cube.npz"

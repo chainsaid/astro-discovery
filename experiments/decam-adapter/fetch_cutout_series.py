@@ -416,15 +416,11 @@ def main():
                     continue
                 idx.append(m)
             if not idx:
-                # no frames of the requested night/band in this chip: any
-                # existing index describes a different series and its derived
-                # products must not survive as if they were this band's
-                sidx = cd / "series-index.json"
-                if args.night and sidx.exists():
-                    sidx.unlink()
-                    for stale in ("residual-cube.npz", "scan-results.npz", "scan-hits.json",
-                                  "triage-results.json"):
-                        (cd / stale).unlink(missing_ok=True)
+                # no frames of the requested night/band in this chip: it is
+                # simply not part of this fetch. Any existing index and scan
+                # products describe the chip's own valid data — leaving them
+                # untouched is correct (and parallel shards may still be
+                # filling this chip, so deletion would race their writes).
                 continue
             if idx:
                 cur = cd / "series-index.json"

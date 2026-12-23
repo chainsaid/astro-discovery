@@ -428,7 +428,11 @@ def main():
                 except Exception:
                     prior_idx = None
                 newtext = json.dumps(idx, indent=1, default=str)
-                if prior_idx != idx:
+                # canonical-reserialize comparison: nan-bearing metadata (some
+                # chips lack SKYSIGMA) makes parsed comparison always-unequal,
+                # and compact-json rewrites make raw text comparison spurious
+                prior_canon = json.dumps(prior_idx, indent=1, default=str) if prior_idx is not None else None
+                if prior_canon != newtext:
                     cur.write_text(newtext)
                     # index composition changed: the cube references specific
                     # epochs and load_series rejects mismatches, so derived

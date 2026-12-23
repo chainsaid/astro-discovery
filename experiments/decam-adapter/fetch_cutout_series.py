@@ -10,7 +10,7 @@ Usage: python fetch_cutout_series.py RA DEC [--size 512] [--epochs 8] [--out dir
 """
 import argparse
 import json
-import sys
+import sys, os
 import time
 import urllib.request
 from collections import defaultdict
@@ -185,7 +185,7 @@ def main():
                     continue
             print("cache stale (position/size changed), refetching:", out.name, flush=True)
         url = f"https://astroarchive.noirlab.edu/api/retrieve/{str(r['md5sum'])}/"
-        tmp = args.out / "bulk.fits.fz"
+        tmp = args.out / f"bulk.{args.shard}.{os.getpid()}.fits.fz"
         print("downloading:", name, flush=True)
         try:
             urllib.request.urlretrieve(url, tmp)

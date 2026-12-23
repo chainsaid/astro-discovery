@@ -205,3 +205,20 @@ Deep-scan (40f) falsification rounds: the TNO-rate slow cluster at static flux 7
 
 ### Lesson 33: single-CCD campaigns are 60x undersized — the mosaic is already paid for
 Deep-scan campaign verdict math: one DECam CCD is 9×18 arcmin = 0.045 deg², NOT the ~0.5 deg² assumed all along. SkyBoT cone check at field center: ZERO catalogued asteroids in the entire scanned patch — the zero-result campaign was mathematical expectation, not machine failure (expected TNO count ~0.1 at any plausible density). The decisive fact: every exposure download already contains all 62 CCDs (bulk.fits.fz ~2GiB) — full-CCD extraction uses one and discards 98.4% of the sky coverage already paid for. Correct hunting ground = full mosaic (2.8 deg²/exposure, 60x area for zero added download cost). Constraint: naive scan cost also scales ~60x (35min/night → ~36h) so mosaic scanning requires scan-throughput engineering first (vector-grid reduction, kernel optimization, or selective multi-CCD extraction as an intermediate step).
+
+## Lesson 34: mosaic-scale campaigns are disk-shaped, not compute-shaped
+
+The naive mosaic expansion (62 chips x 40 frames x 28 MB) needs ~70 GB per
+night — impossible on campaign hardware. What actually works: restrict to the
+chips inside a radius of the target (~0.45 deg keeps ~12 central chips),
+scan each chip series independently, and delete raw cutouts plus the residual
+cube the moment a chip's scan finishes, keeping only scan products. Archive
+data is reproducible; scan outputs are not. Peak disk drops from impossible
+to ~5 GB per night. Design rule for archival mining: storage architecture
+decides feasibility before sensitivity does.
+
+Operational companions, bought with real failures: concurrent download
+shards must never share a tmp file name (pid/shard-suffixed); orphan tmp
+cleanup must use a staleness guard or it deletes live downloads of sibling
+shards; pkill patterns that appear in your own shell's command line kill
+the invoking shell — use pidfiles for service restart logic.

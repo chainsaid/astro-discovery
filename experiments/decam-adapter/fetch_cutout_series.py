@@ -147,16 +147,31 @@ def main():
                 (args.out / stale).unlink(missing_ok=True)
 
 
+    if args.multi_ccd and args.night:
+        # A mosaic directory is a single-night series per chip: frames from a
+        # different night would be indexed into the same series and scanned
+        # with the wrong time baseline.
+        for cd in sorted(args.out.iterdir()) if args.out.exists() else []:
+            if not cd.is_dir():
+                continue
+            for mj in sorted(cd.glob("cutout-*.json"))[:1]:
+                try:
+                    other = json.loads(mj.read_text()).get("date_obs", "")[:10]
+                except Exception:
+                    continue
+                if other and other != args.night:
+                    print(f"refusing mixed-night mosaic dir: {cd} has {other}, requested {args.night}", flush=True)
+                    sys.exit(1)
     series = []
     for r in chosen:
         name = str(r["archive_filename"]).split("/")[-1]
         stamp = str(r["file_dateobs"])[:19].replace(":", "").replace(" ", "T")
         out = args.out / f"cutout-{stamp}-{name.replace('.fits.fz', '')}.npz"
         meta_path = args.out / out.name.replace(".npz", ".json")
-        if out.exists() and not meta_path.exists():
+        if not args.multi_ccd and out.exists() and not meta_path.exists():
             # Interrupted write: npz without its metadata is unusable.
             out.unlink()
-        if out.exists():
+        if not args.multi_ccd and out.exists():
             cached = json.loads(meta_path.read_text())
             req = [round(args.ra, 6), round(args.dec, 6), int(args.size)]
             if cached.get("request") == req and bool(cached.get("full_ccd")) == bool(args.full_ccd):
@@ -208,7 +223,7 @@ def main():
                                 cw = WCS(cand.header)
                                 cnra, cndec = cw.all_pix2world(int(cand.header["NAXIS1"]) / 2, int(cand.header["NAXIS2"]) / 2, 0)
                                 import math as _m
-                                ddra = (float(cnra) - args.ra) * _m.cos(_m.radians(args.dec))
+                                ddra = _m.degrees(_m.atan2(_m.sin(_m.radians(float(cnra) - args.ra)), _m.cos(_m.radians(float(cnra) - args.ra)))) * _m.cos(_m.radians(args.dec))
                                 dddec = float(cndec) - args.dec
                                 if (ddra * ddra + dddec * dddec) ** 0.5 > args.max_chip_dist:
                                     continue
@@ -220,7 +235,14 @@ def main():
                         cout = chipdir / out.name
                         metaout = chipdir / out.name.replace(".npz", ".json")
                         if cout.exists() and metaout.exists():
-                            continue
+                            try:
+                                json.loads(metaout.read_text())
+                                continue
+                            except Exception:
+                                # interrupted write left truncated metadata:
+                                # re-extract rather than skipping forever
+                                cout.unlink(missing_ok=True)
+                                metaout.unlink(missing_ok=True)
                         data = cand.data.astype(np.float32)
                         meta = {
                             "request": [round(args.ra, 6), round(args.dec, 6), int(args.size)],
@@ -363,14 +385,18 @@ def main():
         (args.out / "series-index.json").write_text(json.dumps(series, indent=1, default=str))
         print(f"series complete: {len(series)} epochs", flush=True)
     else:
-        # per-chip series indexes
+        # per-chip series indexes (night-filtered: mixed-night frames must
+        # never enter one series — the scan assumes a single-night baseline)
         chips = {}
         for cd in sorted(args.out.iterdir()):
             if not cd.is_dir():
                 continue
             idx = []
             for mj in sorted(cd.glob("cutout-*.json")):
-                idx.append(json.loads(mj.read_text()))
+                m = json.loads(mj.read_text())
+                if args.night and str(m.get("date_obs", ""))[:10] != args.night:
+                    continue
+                idx.append(m)
             if idx:
                 (cd / "series-index.json").write_text(json.dumps(idx, indent=1, default=str))
         print("mosaic series complete", flush=True)

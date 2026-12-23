@@ -1,6 +1,6 @@
 """End-to-end dense-night pipeline: build cube -> dual-grid scan -> skybot triage.
 Usage: python night_pipeline.py <series_dir>"""
-import sys, time, json, subprocess
+import sys, time, json, subprocess, zlib
 from pathlib import Path
 import numpy as np
 
@@ -34,7 +34,7 @@ def main(series):
                 stale = z["residuals"].shape[0] != n_band
         except Exception as exc:
             import zipfile
-            if not isinstance(exc, (zipfile.BadZipFile, KeyError, ValueError, EOFError)):
+            if not isinstance(exc, (zipfile.BadZipFile, KeyError, ValueError, EOFError, zlib.error)):
                 raise  # permission/IO errors are transient — never delete a valid cube
             # truncated write (killed mid-save): a corrupt cube is no cube
             cube_path.unlink(missing_ok=True)

@@ -412,6 +412,10 @@ def main():
                 continue
             if args.filter and str(m.get("filter", ""))[:1] != args.filter[:1]:
                 continue
+            if m.get("request") != [round(args.ra, 6), round(args.dec, 6), int(args.size)]:
+                # cached frame from another pointing/size/epoch selection:
+                # indexing it would let an older field displace the requested one
+                continue
             full.append(m)
         (args.out / "series-index.json").write_text(json.dumps(full, indent=1, default=str))
         print(f"series complete: {len(full)} epochs indexed ({len(series)} this shard)", flush=True)

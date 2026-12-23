@@ -70,7 +70,13 @@ STATIC_FLUX_VETO = 10.0
 def triage(hits_file, series_dir, match_radius_arcsec=60):
     series_dir = Path(series_dir)
     scan = json.loads(Path(hits_file).read_text())
-    metas = [json.loads(p.read_text()) for p in sorted(series_dir.glob("cutout-*.json"))]
+    idxp = series_dir / "series-index.json"
+    if idxp.exists():
+        # the scan ran on the index-defined frame set; triage must use the
+        # same frames or sky positions and median times shift between them
+        metas = json.loads(idxp.read_text())
+    else:
+        metas = [json.loads(p.read_text()) for p in sorted(series_dir.glob("cutout-*.json"))]
     rows = []
     # Memoize cone queries by position: a real mover smears across tens of
     # adjacent velocity rows at nearly constant position, so raw hit lists

@@ -20,7 +20,14 @@ def render(series_dir, x, y, vx, vy, out_path, half=14, vmax=30):
 
     import json
     from astropy.time import Time
-    metas = [json.loads(p.read_text()) for p in sorted(Path(series_dir).glob("cutout-*.json"))]
+    series_dir = Path(series_dir)
+    idxp = series_dir / "series-index.json"
+    if idxp.exists():
+        # index defines the scanned frame set; raw sidecars may include
+        # exposures the scan excluded — cropping those misses the source
+        metas = json.loads(idxp.read_text())
+    else:
+        metas = [json.loads(p.read_text()) for p in sorted(series_dir.glob("cutout-*.json"))]
     # The cube builder keeps a single filter; mixed-filter sidecars would
     # mis-time the propagation. Match the dominant filter.
     if metas:

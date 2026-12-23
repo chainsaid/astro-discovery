@@ -26,7 +26,11 @@ def load_tracklets(series_dirs):
             print(f"skip {series.name}: no triage results")
             continue
         rows = json.loads(tri.read_text())
-        metas = [json.loads(p.read_text()) for p in sorted(series.glob("cutout-*.json"))]
+        idxp = series / "series-index.json"
+        if idxp.exists():
+            metas = json.loads(idxp.read_text())
+        else:
+            metas = [json.loads(p.read_text()) for p in sorted(series.glob("cutout-*.json"))]
         if not metas:
             continue
         jds = [Time(m["date_obs"].replace(" ", "T")[:19], format="isot").jd for m in metas]

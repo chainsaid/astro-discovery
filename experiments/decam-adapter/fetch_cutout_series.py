@@ -398,8 +398,23 @@ def main():
             tmp.unlink(missing_ok=True)
         time.sleep(5)  # throttle: IRSA lesson
     if not args.multi_ccd:
-        (args.out / "series-index.json").write_text(json.dumps(series, indent=1, default=str))
-        print(f"series complete: {len(series)} epochs", flush=True)
+        # Index ALL frames present in the directory, not just this shard's:
+        # parallel shards each see only their own chosen subset, and the last
+        # finisher would otherwise publish a partial series. Night/band
+        # filtering matches the mosaic path so excluded frames never scan.
+        full = []
+        for mj in sorted(args.out.glob("cutout-*.json")):
+            try:
+                m = json.loads(mj.read_text())
+            except Exception:
+                continue
+            if args.night and str(m.get("date_obs", ""))[:10] != args.night:
+                continue
+            if args.filter and str(m.get("filter", ""))[:1] != args.filter[:1]:
+                continue
+            full.append(m)
+        (args.out / "series-index.json").write_text(json.dumps(full, indent=1, default=str))
+        print(f"series complete: {len(full)} epochs indexed ({len(series)} this shard)", flush=True)
     else:
         # per-chip series indexes (night-filtered: mixed-night frames must
         # never enter one series — the scan assumes a single-night baseline)

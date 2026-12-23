@@ -165,7 +165,13 @@ def main():
     # Orphaned partial downloads from killed runs: each retry uses a fresh
     # pid-named tmp path, so without cleanup repeated truncations fill the disk.
     for orphan in args.out.glob("bulk.*.fits.fz"):
-        orphan.unlink(missing_ok=True)
+        # only delete stale orphans: concurrent shards hold live tmp files
+        # in the same directory (unlinking a live download corrupts it)
+        try:
+            if time.time() - orphan.stat().st_mtime > 1800:
+                orphan.unlink(missing_ok=True)
+        except OSError:
+            pass
     series = []
     for r in chosen:
         name = str(r["archive_filename"]).split("/")[-1]

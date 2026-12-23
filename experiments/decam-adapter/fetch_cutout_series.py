@@ -433,6 +433,8 @@ def main():
                     continue
                 if args.filter and str(m.get("filter", ""))[:1] != args.filter[:1]:
                     continue
+                if m.get("request") != [round(args.ra, 6), round(args.dec, 6), int(args.size)]:
+                    continue
                 idx.append(m)
             if not idx:
                 # no frames of the requested night/band in this chip: it is

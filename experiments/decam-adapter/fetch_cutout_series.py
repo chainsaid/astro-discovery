@@ -180,6 +180,12 @@ def main():
                 m = json.loads(mj.read_text())
             except Exception:
                 m = None
+            try:
+                fresh = time.time() - mj.stat().st_mtime < 120
+            except OSError:
+                fresh = False
+            if fresh:
+                continue  # a sibling shard may be mid-write on this file
             if m is None or m.get("request") != reqt:
                 mj.unlink(missing_ok=True)
                 (d / mj.name.replace(".json", ".npz")).unlink(missing_ok=True)
@@ -189,8 +195,11 @@ def main():
                           "triage-results.json", "series-index.json"):
                 (d / stale).unlink(missing_ok=True)
     if args.multi_ccd and args.out.exists():
+        import re as _re
         for cd in sorted(args.out.iterdir()):
-            if cd.is_dir():
+            # only mosaic-chip-shaped dirs: unrelated nested series in the
+            # output root are not ours to purge
+            if cd.is_dir() and _re.match(r"^[NS]\d+$", cd.name):
                 purge_mismatched(cd)
     elif args.out.exists():
         purge_mismatched(args.out)
@@ -303,7 +312,11 @@ def main():
                             "wcs_header": dict(cand.header),
                         }
                         np.savez_compressed(cout, cutout=data)
-                        metaout.write_text(json.dumps(meta, default=str))
+                        # atomic publish: concurrent shards index/scan these
+                        # files and must never read a half-written sidecar
+                        tmpmeta = metaout.with_suffix(".json.tmp")
+                        tmpmeta.write_text(json.dumps(meta, default=str))
+                        tmpmeta.replace(metaout)
                         for stale in ("residual-cube.npz", "scan-results.npz", "scan-hits.json",
                                       "triage-results.json"):
                             (chipdir / stale).unlink(missing_ok=True)
@@ -412,7 +425,10 @@ def main():
                     "wcs_header": dict(hdu.header),
                 }
                 np.savez_compressed(out, cutout=cut)
-                (args.out / out.name.replace(".npz", ".json")).write_text(json.dumps(meta, default=str))
+                metap = args.out / out.name.replace(".npz", ".json")
+                tmpmeta = metap.with_suffix(".json.tmp")
+                tmpmeta.write_text(json.dumps(meta, default=str))
+                tmpmeta.replace(metap)
                 series.append(meta)
                 # A deeper series invalidates every downstream product: the cube,
                 # the scan, and the triage all assumed the old frame set.

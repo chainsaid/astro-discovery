@@ -168,6 +168,32 @@ def main():
                     print(f"refusing mixed-night mosaic dir: {cd} has {other}, requested {args.night}", flush=True)
                     sys.exit(1)
 
+    # Single-purpose directory invariant: cached frames whose request tuple
+    # (pointing/size) does not match are stale. Purge them and invalidate
+    # derived products — otherwise a retargeted fetch leaves cubes and scan
+    # results describing the previous pointing.
+    reqt = [round(args.ra, 6), round(args.dec, 6), int(args.size)]
+    def purge_mismatched(d):
+        purged = False
+        for mj in sorted(d.glob("cutout-*.json")):
+            try:
+                m = json.loads(mj.read_text())
+            except Exception:
+                m = None
+            if m is None or m.get("request") != reqt:
+                mj.unlink(missing_ok=True)
+                (d / mj.name.replace(".json", ".npz")).unlink(missing_ok=True)
+                purged = True
+        if purged:
+            for stale in ("residual-cube.npz", "scan-results.npz", "scan-hits.json",
+                          "triage-results.json", "series-index.json"):
+                (d / stale).unlink(missing_ok=True)
+    if args.multi_ccd and args.out.exists():
+        for cd in sorted(args.out.iterdir()):
+            if cd.is_dir():
+                purge_mismatched(cd)
+    elif args.out.exists():
+        purge_mismatched(args.out)
     # Orphaned partial downloads from killed runs: each retry uses a fresh
     # pid-named tmp path, so without cleanup repeated truncations fill the disk.
     for orphan in args.out.glob("bulk.*.fits.fz"):

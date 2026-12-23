@@ -29,8 +29,13 @@ def main(series):
         from collections import Counter
         band = Counter(m["filter"] for m in metas).most_common(1)[0][0]
         n_band = sum(1 for m in metas if m["filter"] == band)
-        with np.load(cube_path) as z:
-            stale = z["residuals"].shape[0] != n_band
+        try:
+            with np.load(cube_path) as z:
+                stale = z["residuals"].shape[0] != n_band
+        except Exception:
+            # truncated write (killed mid-save): a corrupt cube is no cube
+            cube_path.unlink(missing_ok=True)
+            stale = True
     if stale:
         r = subprocess.run([sys.executable, str(builder), str(series)],
                            capture_output=True, text=True)

@@ -167,13 +167,7 @@ def main():
                 if other and other != args.night:
                     print(f"refusing mixed-night mosaic dir: {cd} has {other}, requested {args.night}", flush=True)
                     sys.exit(1)
-                try:
-                    otherf = str(json.loads(mj.read_text()).get("filter", ""))[:1]
-                except Exception:
-                    otherf = ""
-                if otherf and args.filter and otherf != args.filter[:1]:
-                    print(f"refusing mixed-band mosaic dir: {cd} has {otherf}, requested {args.filter}", flush=True)
-                    sys.exit(1)
+
     # Orphaned partial downloads from killed runs: each retry uses a fresh
     # pid-named tmp path, so without cleanup repeated truncations fill the disk.
     for orphan in args.out.glob("bulk.*.fits.fz"):
@@ -421,6 +415,17 @@ def main():
                 if args.filter and str(m.get("filter", ""))[:1] != args.filter[:1]:
                     continue
                 idx.append(m)
+            if not idx:
+                # no frames of the requested night/band in this chip: any
+                # existing index describes a different series and its derived
+                # products must not survive as if they were this band's
+                sidx = cd / "series-index.json"
+                if args.night and sidx.exists():
+                    sidx.unlink()
+                    for stale in ("residual-cube.npz", "scan-results.npz", "scan-hits.json",
+                                  "triage-results.json"):
+                        (cd / stale).unlink(missing_ok=True)
+                continue
             if idx:
                 cur = cd / "series-index.json"
                 try:

@@ -167,6 +167,13 @@ def main():
                 if other and other != args.night:
                     print(f"refusing mixed-night mosaic dir: {cd} has {other}, requested {args.night}", flush=True)
                     sys.exit(1)
+                try:
+                    otherf = str(json.loads(mj.read_text()).get("filter", ""))[:1]
+                except Exception:
+                    otherf = ""
+                if otherf and args.filter and otherf != args.filter[:1]:
+                    print(f"refusing mixed-band mosaic dir: {cd} has {otherf}, requested {args.filter}", flush=True)
+                    sys.exit(1)
     # Orphaned partial downloads from killed runs: each retry uses a fresh
     # pid-named tmp path, so without cleanup repeated truncations fill the disk.
     for orphan in args.out.glob("bulk.*.fits.fz"):
@@ -416,9 +423,12 @@ def main():
                 idx.append(m)
             if idx:
                 cur = cd / "series-index.json"
-                prior = cur.read_text() if cur.exists() else ""
+                try:
+                    prior_idx = json.loads(cur.read_text()) if cur.exists() else None
+                except Exception:
+                    prior_idx = None
                 newtext = json.dumps(idx, indent=1, default=str)
-                if prior != newtext:
+                if prior_idx != idx:
                     cur.write_text(newtext)
                     # index composition changed: the cube references specific
                     # epochs and load_series rejects mismatches, so derived

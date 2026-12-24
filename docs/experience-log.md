@@ -149,3 +149,76 @@ ZTF 确认扫描最初下载的是科学像(sciimg)而非差分像(scimrefdiffim
 12. **Batch archive downloads can trigger host-level egress blocks.** After round-4's thousands of ZTF cutout requests, ipac.caltech.edu became unreachable from the VM (verified up globally) — consistent with rate-limit banning. Throttle batch archive access (spacing, parallelism caps), prefer bulk/quota-aware endpoints where they exist, and treat watchdog-armed resumable drivers as standard so a block costs time, not the campaign.
 
 13. **Scan sensitivity saturates: matched-filter over hundreds of frames detects movers far below per-frame pixel noise.** Completeness becomes geometry-dominated, which simplifies density-limit conversions but means cutout size and epoch spacing — not depth — are the design levers for discovery volume.
+
+## Round-7 DECam 适配经验（2026-12-21/22）
+
+10. 逆方差加权在稀疏多历元数据上会结构性失效：重投影帧间 iv 差异达 2000 倍，"匹配滤波"退化成单帧探测器——正中宇宙线单帧事件下怀。正确默认是等权 z 组合 + 单帧 z 封顶（zcap=5）：噪声地板可达高斯理论值，注入恢复精确。教训推广：任何跨仪器的 stacking 都要先验证各帧权重分布的均匀性。
+11. 硬截断（clip-sigma）不能作为伪影防御——被削平的宇宙线信号在 chi2 检验里看起来"很一致"，截断破坏了 veto 的证据基础。防御必须在统计量内部（封顶/降权），不能在前处理。
+12. DECam 厚硅片的宇宙线不是尖点而是扩展团块（10-16px，比 PSF 宽），存在于原始帧而非减除产物，单帧可出现多个——形态学区分不可靠，只能靠多帧一致性统计拒绝。
+13. 静态源掩膜的正确目标不是"亮星"而是"能产生超噪残差的源"：阈值 60 噪声 sigma 以上 + 持续伪影像素（mean-abs-residual > 2x median）合并掩膜只需遮 1.9% 像素。持久伪影掩膜是自校准的，与成因无关。
+14. 数据侦察优先于算法假设：DES 超新星巡天的滤片轮换节奏意味着"连续几夜每晚多帧同滤片"的数据根本不存在——跨夜序列必须按滤片跨夜合并（2015-11 窗口 i 带 8 帧/16 天）。先摸清档案节奏再设计验证方案，否则会下载一堆用不上的数据。
+15. 生产架构由此定型：静态参考用全部历史同滤片帧（中位数噪声随帧数下降，天空不动），扫描只用紧凑时间窗口内的帧（运动保持线性+不出图）。深参考 + 窗口扫描，两者帧集分离。
+
+16. **重投影插值污染噪声统计（课课相连的最终答案）**：bilinear 重投影让白噪声产生 0.46 的 lag-1 自相关、视在方差缩到 0.52——独立像素假设下的卷积噪声方差被低估 2 倍以上，z 统计量系统性虚高，且空间上不均匀（边缘更糟），任何"分区噪声估计"都修不好。**正确解法是从源头换成最近邻重投影**（order=0）：噪声严格保持白（自相关 0.000，std 1.001），代价仅 0.5px 以内对齐抖动（相对 2-5px PSF 可忽略）。教训：信号链里任何重采样步骤都要检查它对噪声做了什么，不只是对信号做了什么。
+17. **经验 z 校准的方向陷阱**：用实测 z 分布 MAD 反推膨胀因子修正 iv 时，iv 该乘 factor²（噪声变大→z 变小）。方向搞反会把 z 放大两倍还自以为校准了——验证校准时必须重新测校准后的 z-std 是否真回到 1，不能只做一半。
+18. **切片面积决定猎场**：512px DECam 切片只有 0.0014 deg²，主带小行星期望 0.001-0.003 个——盲扫在几何上必零。下载成本与切片大小无关（档案按整帧分发），**正确做法是每次下载抽出最大面积**。CCD 宽 2046px 是尺寸上限的硬约束（2048 切片永远提取失败）。
+19. **速度网格要按目标距离分型**：15 AU 以远慢速目标 ±40 px/day 细密网格；主带天团在 opposition 附近 -27..-76"/h ≈ 2500-7000 px/day，需要 ±5000 粗网格。短基线（1.4h）速度分辨率本征差，粗网格不损失任何东西。SkyBoT 圆锥查询是扫描前的必备侦察——同一场里有没有已知天体、多亮、多快，一查便知，是最便宜的阳性对照。
+
+20. **卷积渗漏污染覆盖边缘**：有效性掩膜必须先按核半径腐蚀再卷积——否则核把有效通量带进空洞边缘，那里的噪声统计完全破坏，扫描榜首全是这种边缘假象（曾出现假 10.2σ"命中"）。
+21. **巡天扫描数据的覆盖经济学**：全帧覆盖比例常常不到 10%（像素有 3+ 帧覆盖）；密度深度双优的猎场是凝视型序列，不是巡天扫描。选择猎场先查覆盖直方图再决定下载。
+22. **阳性对照要挑慢速已知天体**：快速主带天体过夜横穿出参考帧，median 位置出界就永远扫不到——这是几何盲区不是灵敏度问题。慢速目标（TNO 速度）无此问题。
+
+## Lesson 23: median subtraction is statistically degenerate at low coverage (round-7)
+
+With coverage 2-3 frames, the per-pixel median CANNOT reject artifacts: a cosmic ray or misalignment dipole in one frame becomes the median itself, so artifacts enter the sky reference and residuals across all frames. Measured on real window data: cov2-3 pixels have 90-93% beyond 3 sigma vs 0.5-1.3% at cov4+ (z-std 1.8-3.7 vs ~1.0). Fix: scan only coverage>=4 pixels. Cost in deep-field geometry: ~32% of area, but that area was noise-poisoned anyway.
+
+## Lesson 24: exact-zero residuals are mostly legitimate data (round-7)
+
+Median subtraction produces exact zeros whenever a frame coincides with the median (certain at odd coverage for the median frame). Blanket zero-exclusion cost 18.5% of valid coverage. The ONLY truly invalid exact zeros are coverage-1 self-subtractions — discriminate on (coverage==1 AND zero), not zero alone.
+
+## Lesson 25: scan-noise medians can saturate even when per-frame z is white (round-7)
+
+A scan can show median-of-maxima 7+ with 15-28% of rows above 8 even when per-frame z-std measures ~1.0. Per-frame spatial whiteness does NOT guarantee track-level gaussianity: heavy-tail artifacts (even at 1% per-frame rates) dominate sums over millions of pixel-positions × thousands of velocities. Diagnose at scan level with injection separation tests, not per-frame statistics alone. The zcap parameter is the lever on artifact-tail contributions; tuning must be injection-calibrated per data regime (nuse 4-8 multi-night windows are intrinsically weaker than 14-frame single nights).
+
+## Lesson 26: catalog census must dedupe processing variants AND use region coverage (round-7)
+
+NOIRLab archive rows multiply-count exposures: raw/ooi/osi processing versions of the same exposure inflate counts ~7x (14 apparent "exposures" per night were really 2). Always dedupe by distinct exposure timestamp, and query coverage over a REGION (radius ~0.35 deg) not exact-point: full-CCD extraction makes every frame valuable across its whole footprint, so point-coverage census massively undercounts usable data (2 vs 18 exposures for the key night).
+
+## Lesson 27: hit multiplicity is the fundamental noise floor of blind scans (round-7)
+
+A full-frame DECam scan explores ~2e11 pixel-velocity tracks. Even 1% per-frame artifact tails guarantee thousands of noise tracks threading artifacts by pure coincidence: (1e-2)^4 x 2e11 = 2000 expected saturated rows. No scan statistic escapes this — separation must come from per-frame artifact suppression at the source, hit clustering (100 hits -> 3-5 real objects), and cross-epoch consistency, not from raising thresholds.
+
+## Lesson 28: galaxy subtraction dipoles mimic moving objects — the dominant false-positive class (2026-12-22)
+The first full-CCD dense-night scan (2012-10-20, 14 frames) produced exactly 3 top-significance clustered "objects", all with textbook per-frame consistency (11-12 frames positive flux, combined z 12.7-26.1). ALL THREE were falsified by visual inspection: each sat on an extended source (galaxy) whose frame-to-frame subtraction leaves a wandering dipole; the positive lobe drifts smoothly and the shift-stack threads it into a spurious moving detection with a clean linear fit (residuals ~1px). Key facts: (1) per-frame positive-flux verification does NOT reject them — the dipole positive lobe is genuinely positive in every frame; (2) the wander is smooth, so linear/curved orbit fits pass; (3) static-sky aperture flux at the hit position separates them perfectly: artifacts 38-91 vs random-sky p99 = 2.7 (5px aperture, median-over-frames static image). Mandatory defenses: static-aperture veto in triage (STATIC_ARTIFACT verdict, threshold 10), and visual inspection of raw-frame patches before any candidate is reported. Never report a scan hit as a lead without eyeballing the raw frames — significance means nothing against this class.
+
+## Lesson 29: artifact suppression belongs at the scan input, not just triage (2026-12-22)
+Masking bright static cores at triage time only relabels the hits; the same artifacts still saturate the scan statistic and hide the real noise floor. Moving the static mask upstream (empirically calibrated: static median flux > 6 noise-sigmas per pixel, dilated 8px for the dipole wander radius, cost <1% of pixels) and rescanning the same night flipped the hit list from 100/100 galaxy artifacts at robust 9.5 to zero interior candidates at the noise floor. The two remaining artifact populations after galaxy suppression are edge-of-coverage reprojection noise (hits at frame edges, need wider margin or coverage-fraction weighting) and vanilla noise at threshold. A scan is not calibrated until its hit list on real data is empty-or-explainable; only then does a hit mean something.
+
+### Lesson 30: velocity self-consistency is the cross-night linking truth test
+SNC2 pair linking (2019-11-22/23) produced 24 two-night chains — all spurious. Decisive test: a real mover shows the SAME speed within a night (scan vx,vy) as across nights (chain fit). Every chain failed: chain/member speed ratios scattered 0.17-51 instead of clustering at 1.0. The cause: edge-of-coverage artifacts recur at the same sky positions both nights (x~2000 px one night, x~34 px the other — the pointing shifted), and the linker fits garbage velocities to noise-level position offsets. Two-point chains fit a line exactly, so chi2 is no defense; self-consistency is. Veto now in link_dense_nights.py (skip members <30 px/day — too coarsely gridded to test; a real slow lead must not die to measurement error). Also: repeated hits at the same sky position across nights with different intra-night velocities are the signature of STATIC artifacts threading, not movers.
+
+### Lesson 31: full-CCD series must be single-CCD — mixed chips poison everything downstream
+DECam mosaic CCDs cover DIFFERENT sky. When a target drifts across chip boundaries between exposures, per-frame nearest-CCD extraction mixes chips into one series; their footprints barely overlap, so reprojection onto the reference grid is honestly all-NaN — 12 of 14 frames in the first C1 night. The scan then runs on the 2 survivors with noise median exactly 0.00 and reports zero hits that mean nothing. Detected only because noise scales printed NaN per frame. Fixes: fetcher locks the series to the first frame's CCD (series-ccd-lock.json); cube builder drops epochs with <50% finite overlap. Diagnostic invariant: a healthy scan shows nonzero noise scales for EVERY frame and noise median >> 0; NaN noise scales or zero median = broken input, never a clean sky.
+
+### Lesson 32: faint galaxy dipoles sit below the static veto — suspect band is flux 3-10
+Deep-scan (40f) falsification rounds: the TNO-rate slow cluster at static flux 7.5 and fast clusters at 5.5-6.9 all visually falsified as faint galaxy dipoles, well under the veto threshold 10 calibrated on BRIGHT artifacts (37-91). The veto as calibrated only catches bright cores. Treat any UNKNOWN hit with static_flux in 3-10 as suspect-by-default; eyeballing remains the only final truth. Also diagnostic: the same sky patch produced dipole hits in multiple nights with INCONSISTENT velocities (n03: -930,-775; n05: +1030,+1045) — real movers cannot reverse direction night to night; dipole wander can.
+
+### Lesson 33: single-CCD campaigns are 60x undersized — the mosaic is already paid for
+Deep-scan campaign verdict math: one DECam CCD is 9×18 arcmin = 0.045 deg², NOT the ~0.5 deg² assumed all along. SkyBoT cone check at field center: ZERO catalogued asteroids in the entire scanned patch — the zero-result campaign was mathematical expectation, not machine failure (expected TNO count ~0.1 at any plausible density). The decisive fact: every exposure download already contains all 62 CCDs (bulk.fits.fz ~2GiB) — full-CCD extraction uses one and discards 98.4% of the sky coverage already paid for. Correct hunting ground = full mosaic (2.8 deg²/exposure, 60x area for zero added download cost). Constraint: naive scan cost also scales ~60x (35min/night → ~36h) so mosaic scanning requires scan-throughput engineering first (vector-grid reduction, kernel optimization, or selective multi-CCD extraction as an intermediate step).
+
+## Lesson 34: mosaic-scale campaigns are disk-shaped, not compute-shaped
+
+The naive mosaic expansion (62 chips x 40 frames x 28 MB) needs ~70 GB per
+night — impossible on campaign hardware. What actually works: restrict to the
+chips inside a radius of the target (~0.45 deg keeps ~12 central chips),
+scan each chip series independently, and delete raw cutouts plus the residual
+cube the moment a chip's scan finishes, keeping only scan products. Archive
+data is reproducible; scan outputs are not. Peak disk drops from impossible
+to ~5 GB per night. Design rule for archival mining: storage architecture
+decides feasibility before sensitivity does.
+
+Operational companions, bought with real failures: concurrent download
+shards must never share a tmp file name (pid/shard-suffixed); orphan tmp
+cleanup must use a staleness guard or it deletes live downloads of sibling
+shards; pkill patterns that appear in your own shell's command line kill
+the invoking shell — use pidfiles for service restart logic.

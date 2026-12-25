@@ -1,0 +1,62 @@
+# Data-source registry for moving-object archival mining
+
+Selection criteria that matter, in order:
+1. **Ecliptic latitude of the field** — asteroid/TNO surface density falls off
+   steeply beyond ±20 deg of the ecliptic. A field at |beta|>40 deg is a
+   near-desert no matter how deep the data. (Measured: DES C1 is at beta -45.5,
+   X1 at -18.0 — see below.)
+2. **Dense same-night sequencing** — many exposures of the same pointing in
+   one night, enabling single-night tracklets; consecutive nights enable linking.
+3. **Depth per night after stacking** — sets the limiting magnitude.
+4. **Positive-control density** — catalogued objects in the field validate the
+   machine end-to-end; deserts cannot be validated.
+5. **Access cost** — public API, rate limits, data volume per frame.
+
+## Registered sources
+
+### TESS (NASA/MAST) — in production since round-1
+- Coverage: near-all-sky sectors, 27-day campaigns, 10-30 min cadence
+- Depth: shallow for movers (mag ~15-16) — main-belt-sized objects only, no TNOs
+- Role in project: sector scanning + round-5/6 campaign source
+- Access: TESScut API, rate-limited, cutouts ~100-700 MB per request
+- Note: brightness ceiling means TESS can never validate the TNO-scale regime
+
+### ZTF public survey (IPAC/IRSA) — in production since round-6
+- Coverage: northern sky, g/r to ~20.5 mag single epoch, multi-year cadence
+- Role: cross-archive confirmation of TESS candidates
+- Access: IRSA API, intermittent rate-limiting/blocking observed
+- Lesson: confirmation downloads are bulk-heavy; cache WCS headers as json and
+  delete raw cutouts immediately (see ztf_confirmation.py)
+
+### DECam/DES archive (NOIRLab) — in production since round-7
+- Coverage: southern hemisphere; DES supernova fields have dense sequences
+  (100-250 exposures/night) but sit at ecliptic latitudes -45 deg (C1/SNC2)
+  — asteroid-poor by construction (supernova surveys avoid crowded planes)
+- Depth: g ~23-23.5 after stacking 40 frames — genuine TNO regime
+- Access: NOIRLab astroquery API, ~450 MB bulk mosaic per exposure,
+  extraction cost dominated by download bandwidth
+- Verdict: machine validated end-to-end but hunting grounds are deserts;
+  dense sequences near the ecliptic must be census-selected instead
+
+### CFHT MegaPrime / CFHTLS deep fields (CADC) — candidate, unevaluated
+- The classic TNO-discovery dataset (D1-D4 deep fields); straddles the ecliptic
+- Public via CADC; access cost unmeasured
+
+### HSC-SSP (Subaru) — candidate, unevaluated
+- Deep narrow fields, public data releases
+
+### Pan-STARRS — candidate, unevaluated
+- 3pi survey, sparse cadence for moving-object work
+
+## The ecliptic-latitude lesson (2026-12-26)
+
+Ecliptic latitude of campaign fields so far:
+- C1 (53.2, -28.1): beta = -45.5 deg — DESERT
+- SNC2 (53.8, -27.1): beta = -44.7 deg — DESERT
+- X1 (36.45, -4.6): beta = -18.0 deg — workable
+
+SkyBoT census at C1 (2019-12-03 epoch): zero catalogued objects within 0.5 deg,
+exactly one within 1.0 deg. Zero-results from the C1 mosaic campaign therefore
+cannot even be validated against positive controls at mosaic scale. Future
+field selection must filter on ecliptic latitude first: |beta| < 20 deg,
+preferably < 10 deg.

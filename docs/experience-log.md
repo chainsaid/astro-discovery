@@ -223,7 +223,7 @@ cleanup must use a staleness guard or it deletes live downloads of sibling
 shards; pkill patterns that appear in your own shell's command line kill
 the invoking shell — use pidfiles for service restart logic.
 
-## Lesson 34 — field selection: ecliptic latitude first (2026-12-26)
+## Lesson 35 — field selection: ecliptic latitude first (2026-12-26)
 
 A moving-object survey designed to avoid crowded planes is an asteroid desert.
 DES supernova fields sit at ecliptic latitude -45 deg; SkyBoT census at C1 found

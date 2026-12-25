@@ -48,6 +48,30 @@ Selection criteria that matter, in order:
 ### Pan-STARRS — candidate, unevaluated
 - 3pi survey, sparse cadence for moving-object work
 
+### Apollo flight-film archive (ASU/NASA) — registered 2026-12-26
+- What it is: complete high-resolution scans of all Apollo flight film
+  (missions 8-17, Hasselblad 70mm magazines), hosted by Arizona State
+  University (apollo.sese.asu.edu) with per-frame metadata; NASA/JSC
+  photographic index catalogs carry per-frame timestamps
+- Role in the wider paradigm: the 2026-12 proof-of-concept for archival
+  anomaly mining — Claude-assisted cross-referencing of these scans located
+  the Apollo-8 sequence of the 1968-12-27 Lop Nur test flash (AS08-16-2650/51/52)
+- Relevance to moving-object mining: none directly (photographic film, seconds-scale
+  transients, cislunar geometry) — registered because the *methodological lessons*
+  transfer and because it is the canonical validated case of the project's core thesis
+- Transferable lessons (the actual reason this entry exists):
+  1. Archive metadata can be wrong — NASA's 1969 index mislabeled the return-leg
+     frames as outbound; the frames sat unexamined for 58 years partly for that
+     reason. NEVER trust catalog metadata over what the pixels themselves say.
+  2. Winning evidence was triple cross-validation (position + timing + decay
+     lightcurve consistency) — same logic as our cross-night linking +
+     velocity self-consistency + per-frame flux verification
+  3. Value came from systematic bulk re-examination, not from new data —
+     "工作量极其庞大却看不到成功可能性" is exactly the niche machines fill
+- Access: web interface live (apollo.sese.asu.edu); programmatic bulk access
+  cost unmeasured — evaluate if a project line ever targets photographic-film
+  transients
+
 ## The ecliptic-latitude lesson (2026-12-26)
 
 Ecliptic latitude of campaign fields so far:

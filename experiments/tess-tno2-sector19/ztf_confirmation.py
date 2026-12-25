@@ -78,27 +78,38 @@ def ensure_discovery_wcs(scan_metrics, cache_dir=ACQUIRE_CACHE):
     # (Devin Review finding, would have poisoned every same-sector batch scan)
     out = cache_dir / f"discovery-s{sector}-{size}px-{float(scan_metrics['center_ra']):.4f}-{float(scan_metrics['center_dec']):.4f}.fits"
     wcs_json = cache_dir / (out.stem + ".wcs.json")
-    if wcs_json.exists():
+    for _attempt in range(3):
+        if wcs_json.exists():
+            try:
+                hdr = json.loads(wcs_json.read_text())
+                # a warm header cache makes any leftover bulk cutout dead weight
+                out.unlink(missing_ok=True)
+                return WCS(hdr).celestial, out
+            except Exception:
+                wcs_json.unlink(missing_ok=True)  # fall through to the fits path
+        if not out.exists():
+            acquire_tess_cutout(
+                float(scan_metrics["center_ra"]), float(scan_metrics["center_dec"]),
+                size, sector, out,
+            )
         try:
-            hdr = json.loads(wcs_json.read_text())
-            return WCS(hdr).celestial, out
-        except Exception:
-            wcs_json.unlink(missing_ok=True)  # fall through to the fits path
-    if not out.exists():
-        acquire_tess_cutout(
-            float(scan_metrics["center_ra"]), float(scan_metrics["center_dec"]),
-            size, sector, out,
-        )
-    with fits.open(out) as hdul:
-        w = WCS(hdul[2].header).celestial
-        # the multi-hundred-MB cutout exists only for its astrometric header:
-        # persist the WCS keys as json and delete the bulk file immediately —
-        # batch scans otherwise fill the disk with single-use cutouts
-        hdr = {k: v for k, v in hdul[2].header.items()
-               if isinstance(v, (int, float, str)) and len(str(v)) < 70}
-    wcs_json.write_text(json.dumps(hdr))
-    out.unlink(missing_ok=True)
-    return w, out
+            with fits.open(out) as hdul:
+                w = WCS(hdul[2].header).celestial
+                # the multi-hundred-MB cutout exists only for its astrometric header:
+                # persist the WCS keys as json and delete the bulk file immediately —
+                # batch scans otherwise fill the disk with single-use cutouts
+                hdr = {k: v for k, v in hdul[2].header.items()
+                       if isinstance(v, (int, float, str)) and len(str(v)) < 70}
+        except FileNotFoundError:
+            # a concurrent shard consumed and deleted the shared cutout between
+            # the exists() check and the open; retry — its wcs json should appear
+            continue
+        tmp_json = wcs_json.parent / (wcs_json.name + ".tmp")
+        tmp_json.write_text(json.dumps(hdr))
+        tmp_json.replace(wcs_json)  # atomic: readers never see a partial header
+        out.unlink(missing_ok=True)
+        return w, out
+    raise FileNotFoundError(f"discovery cutout cache unstable for {out}")
 
 
 def fan_geometry_at_epoch(detection, scan_metrics, discovery_wcs, tess_ephemeris,

@@ -222,3 +222,16 @@ shards must never share a tmp file name (pid/shard-suffixed); orphan tmp
 cleanup must use a staleness guard or it deletes live downloads of sibling
 shards; pkill patterns that appear in your own shell's command line kill
 the invoking shell — use pidfiles for service restart logic.
+
+## Lesson 34 — field selection: ecliptic latitude first (2026-12-26)
+
+A moving-object survey designed to avoid crowded planes is an asteroid desert.
+DES supernova fields sit at ecliptic latitude -45 deg; SkyBoT census at C1 found
+zero catalogued objects within 0.5 deg, so a zero-result there can never be
+validated against positive controls. Selection rule, in order: (1) |beta|<20 deg,
+preferably <10; (2) dense same-night sequencing; (3) stacked depth; (4) positive
+control density; (5) access cost. Census of the DECam archive along the ecliptic
+found a compact dense-drilling footprint at (207.9, -11.5), beta=0.0 deg:
+2021-07-21/22 consecutive nights, 70-90 exposures/night across g/r/i, with 186
+catalogued objects within 0.5 deg. Registry and census method live in
+docs/data-sources.md.

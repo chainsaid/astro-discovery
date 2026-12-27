@@ -84,3 +84,21 @@ exactly one within 1.0 deg. Zero-results from the C1 mosaic campaign therefore
 cannot even be validated against positive controls at mosaic scale. Future
 field selection must filter on ecliptic latitude first: |beta| < 20 deg,
 preferably < 10 deg.
+
+## X1 deep-drilling field — primary hunting ground (2026-12-27)
+
+Corrected census (unique files, Chilean observing nights) found the archive's
+richest moving-object dataset: DES SN field X1 (36.45, -4.6, ecliptic beta -18 deg).
+2014 season: weekly repeat sequences of g9 r9 i10 z33 (61 exposures/night)
+running Oct-Dec, with consecutive-night pairs and one z=69 night (2014-09-30).
+The weekly cadence matches TNO kinematics: at 0.05 deg/day a slow mover stays
+inside the 2.8 deg2 mosaic for weeks, enabling season-long linking — a stronger
+confirmation channel than consecutive nights. z-band is favorable for red TNOs.
+Positive controls: dozens of catalogued main-belt objects per mosaic scan,
+brightest mag 20.6, within detection range.
+
+Census method notes: NOIRLab query rows must be deduplicated by
+archive_filename (multiple rows per exposure); nights must be grouped by
+Chilean observing night (UTC evening + next morning), not UTC calendar date —
+the fetcher previously discarded half of every night (fixed in
+fetch_cutout_series.py).

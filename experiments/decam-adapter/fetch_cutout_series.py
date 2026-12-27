@@ -85,7 +85,19 @@ def main():
         deduped.append(c)
     chosen = deduped
     if args.night:
-        chosen = [r for r in chosen if str(r["file_dateobs"])[:10] == args.night]
+        # Chilean observing night N spans UTC date N evening (hour>=18) through
+        # UTC date N+1 morning (hour<12) — a bare UTC-date match throws away
+        # half the night and mislabels evening exposures of the previous night
+        import datetime as _dt
+        nxt = (_dt.date.fromisoformat(args.night) + _dt.timedelta(days=1)).isoformat()
+        def _in_night(r):
+            d = str(r["file_dateobs"])
+            try:
+                hh = int(d[11:13])
+            except Exception:
+                return False
+            return (d[:10] == args.night and hh >= 18) or (d[:10] == nxt and hh < 12)
+        chosen = [r for r in chosen if _in_night(r)]
     if len(chosen) > args.epochs:
         idx = np.linspace(0, len(chosen) - 1, args.epochs).round().astype(int)
         chosen = [chosen[i] for i in sorted(set(idx))]
@@ -161,7 +173,12 @@ def main():
                 continue
             for mj in sorted(cd.glob("cutout-*.json"))[:1]:
                 try:
-                    other = json.loads(mj.read_text()).get("date_obs", "")[:10]
+                    raw = json.loads(mj.read_text()).get("date_obs", "")
+                    odate, ohh = raw[:10], int(raw[11:13] or 0)
+                    import datetime as _dt2
+                    other = odate if ohh >= 18 else (
+                        (_dt2.date.fromisoformat(odate) - _dt2.timedelta(days=1)).isoformat()
+                        if ohh < 12 else odate)
                 except Exception:
                     continue
                 if other and other != args.night:

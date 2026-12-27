@@ -11,40 +11,41 @@ import numpy as np
 
 
 def load_controls(ra, dec, jd_epochs, radius_arcsec=2700):
-    """Query SkyBoT at several epochs; stitch objects into rate-fitted tracks."""
+    """Query SkyBoT once per epoch; positions are hms/dms strings, rates are
+    given directly in arcsec/hr. Objects are re-derived per epoch — averaging
+    rates across epochs is unnecessary since SkyBoT provides them."""
     sys.path.insert(0, '/home/ubuntu/repos/astro-discovery/experiments/decam-adapter')
-    from check_skybot import skybot_cone
-    tracks = {}
+    from check_skybot import skybot_cone, format_matches
+    from astropy.coordinates import Angle
+    import astropy.units as u
+
+    def parse_pos(o):
+        ra_deg = Angle(o['RA (hms)'], unit=u.hourangle).deg
+        dec_deg = Angle(o['DEC (dms)'], unit=u.deg).deg
+        return ra_deg, dec_deg
+
+    controls = {}
     for jd in jd_epochs:
-        objs = skybot_cone(ra, dec, jd, radius_arcsec) or []
+        objs = format_matches(skybot_cone(ra, dec, jd, radius_arcsec))
         for o in objs:
-            name = o.get('name')
+            name = o.get('Name')
             if not name:
                 continue
-            ora = float(o.get('ra', o.get('RA', np.nan)))
-            odec = float(o.get('dec', o.get('DEC', np.nan)))
-            mag = float(o.get('mag', o.get('vmag', np.nan)) or np.nan)
-            if not np.isfinite(ora):
+            try:
+                ora, odec = parse_pos(o)
+                vra = float(o['dRA (arcsec/h)'])
+                vdec = float(o['dDEC (arcsec/h)'])
+                mag = float(o['VMag (mag)'])
+            except Exception:
                 continue
-            tracks.setdefault(name, {'pos': [], 'mag': mag})
-            tracks[name]['pos'].append((jd, ora, odec))
-    out = []
-    for name, t in tracks.items():
-        if len(t['pos']) < 2:
-            continue
-        pts = sorted(t['pos'])
-        jds = np.array([p[0] for p in pts])
-        ras = np.array([p[1] for p in pts])
-        decs = np.array([p[2] for p in pts])
-        vra = np.polyfit(jds, ras, 1)[0]      # deg/day
-        vdec = np.polyfit(jds, decs, 1)[0]
-        jd0 = jds.mean()
-        ra0 = np.interp(jd0, jds, ras)
-        dec0 = np.interp(jd0, jds, decs)
-        out.append({'name': name, 'jd0': float(jd0), 'ra0': float(ra0), 'dec0': float(dec0),
-                    'vra': float(vra), 'vdec': float(vdec), 'mag': t['mag'],
-                    'speed_arcsec_hr': float(np.hypot(vra, vdec) * 3600 / 24)})
-    return out
+            # accumulate per-epoch rates; use the epoch closest to night middle
+            cur = controls.get(name)
+            entry = {'name': name, 'jd0': float(jd), 'ra0': ora, 'dec0': odec,
+                     'vra': vra / 3600.0, 'vdec': vdec / 3600.0, 'mag': mag,
+                     'speed_arcsec_hr': float(np.hypot(vra, vdec))}
+            if cur is None or abs(jd - np.mean(jd_epochs)) < abs(cur['jd0'] - np.mean(jd_epochs)):
+                controls[name] = entry
+    return list(controls.values())
 
 
 def score(controls, scan_hits, pos_tol_arcsec=30, vel_tol_ratio=1.5):

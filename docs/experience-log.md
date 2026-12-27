@@ -235,3 +235,13 @@ found a compact dense-drilling footprint at (207.9, -11.5), beta=0.0 deg:
 2021-07-21/22 consecutive nights, 70-90 exposures/night across g/r/i, with 186
 catalogued objects within 0.5 deg. Registry and census method live in
 docs/data-sources.md.
+
+## Lesson 36 — frame-preservation logic must be tested against real triage formats (2026-12-28)
+
+The scan driver's keep-frames-on-UNKNOWN logic silently failed for weeks: the
+triage-results.json is a bare list, but the shell inline python called
+`tr.get(...)` on it, raising AttributeError, which the except branch mapped to
+keep=0 — frames were ALWAYS deleted, even for chips with unknown hits, making
+the mandated visual inspection impossible. Two rules: (1) shell-embedded python
+with try/except-pass is a bug amplifier — test the exception paths; (2) after
+scanning, verify preservation actually happened before relying on it.

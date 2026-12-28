@@ -245,3 +245,17 @@ keep=0 — frames were ALWAYS deleted, even for chips with unknown hits, making
 the mandated visual inspection impossible. Two rules: (1) shell-embedded python
 with try/except-pass is a bug amplifier — test the exception paths; (2) after
 scanning, verify preservation actually happened before relying on it.
+
+## Lesson 37 — saturated-star bleed trails ring as fast vertical movers (2026-12-28)
+
+X1 z-band scan UNKNOWN hits are dominated by another artifact class: bleed
+trails (charge overflow columns) from saturated stars. They are vertical in
+detector coordinates in every frame, so the scan rings them preferentially at
+high vertical velocities (vy ~1500-2000 px/day) — a telltale systematic:
+real asteroid populations never share one velocity direction. Fast veto test
+on raw frames: count pixels > sky+400 in the hit column versus columns ±40px
+away; bleed columns score >1.8x in every frame. Hits at high |vy| sitting on
+such columns are artifacts — N13/N16/N22 confirmed 6/6 frames each. Passing
+hits (no bleed) still require the full visual gate. The static-source mask
+does not catch these because the bleed is narrow and offset from the parent
+star's core.

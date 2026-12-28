@@ -76,6 +76,18 @@ def static_source_mask(cube, noise_scale, threshold_noise=60.0, dilate=6):
     sky = np.nanmedian(median_sky[finite])
     source = finite & (median_sky > sky + threshold_noise * noise_scale)
     mask = ~binary_dilation(source, iterations=dilate)
+    # Bleed trails (lesson 37): saturated stars overflow along detector columns;
+    # the trail is static, narrow, and faint per-pixel, so point-masking misses
+    # it, but the scan rings it at high vertical velocities. Detect columns with
+    # an anomalous count of elevated pixels and mask them with horizontal slack.
+    elev = np.where(finite, median_sky - sky, 0.0)
+    per_col = (elev > 0.3 * threshold_noise * noise_scale).sum(axis=0)
+    ny = median_sky.shape[0]
+    bleed_cols = per_col > 0.05 * ny
+    if bleed_cols.any():
+        colmask2d = np.zeros_like(source)
+        colmask2d[:, bleed_cols] = True
+        mask &= ~binary_dilation(colmask2d, iterations=3)
     mask &= finite
     return mask
 

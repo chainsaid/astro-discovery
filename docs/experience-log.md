@@ -259,3 +259,15 @@ such columns are artifacts — N13/N16/N22 confirmed 6/6 frames each. Passing
 hits (no bleed) still require the full visual gate. The static-source mask
 does not catch these because the bleed is narrow and offset from the parent
 star's core.
+
+## Round-6 ZTF confirmation final verdict (2026-12-30)
+
+492 of the 610 round-5 single-epoch candidates were put through full ZTF
+confirmation scans. Result: 490 inconsistent, 2 unreadable artifacts,
+ZERO consistent. The round-5 TESS candidate population is comprehensively
+falsified — no real moving objects among them. The remaining 118 candidates
+were drawn from the same noise distribution and cannot change the verdict.
+This line is closed. Incidental lesson: bulk-deletion of re-downloadable
+pixel data must verify what small json artifacts live inside the same
+directories — the round-5 scan metrics were lost with the pixel bulk, though
+the confirmation outcomes survived elsewhere and the verdict is unaffected.

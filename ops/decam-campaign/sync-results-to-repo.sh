@@ -3,7 +3,7 @@
 # frames/cubes stay on local disk (reproducible); json products are the science.
 DEST=/home/ubuntu/repos/astro-discovery/campaign-results
 mkdir -p $DEST
-for f in /home/ubuntu/hunt-xf1-*/*/scan-hits.json /home/ubuntu/hunt-xf1-*/*/triage-results.json /home/ubuntu/mosaic-links/*.json; do
+for f in /home/ubuntu/hunt-xf1-*/*/scan-hits.json /home/ubuntu/hunt-xf1-*/*/triage-results.json /home/ubuntu/hunt-xf1-*/*/final-triage.json /home/ubuntu/mosaic-links/*.json; do
   [ -f "$f" ] || continue
   rel=$(echo "$f" | sed 's|/home/ubuntu/||; s|/|__|g')
   cp -n "$f" "$DEST/$rel" 2>/dev/null || cp "$f" "$DEST/$rel"

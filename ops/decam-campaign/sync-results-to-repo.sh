@@ -8,6 +8,7 @@ for f in /home/ubuntu/hunt-xf1-*/*/scan-hits.json /home/ubuntu/hunt-xf1-*/*/tria
   rel=$(echo "$f" | sed 's|/home/ubuntu/||; s|/|__|g')
   cp -n "$f" "$DEST/$rel" 2>/dev/null || cp "$f" "$DEST/$rel"
 done
+python3 /home/ubuntu/bin/campaign-status.py >/dev/null 2>&1
 cd /home/ubuntu/repos/astro-discovery || exit 0
 git add campaign-results ops docs experiments 2>/dev/null
 if ! git diff --cached --quiet 2>/dev/null; then
